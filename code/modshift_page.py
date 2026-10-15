@@ -574,6 +574,16 @@ def make_modshift_page(time, flux, model=None, period=None, epoch=None,
         # prefer an explicitly given duration (the fitted T14) over the
         # sampled-model width, so the header / zooms / reported T14 agree
         duration_days=duration_days if duration_days is not None else g["duration"],
+        # --- sub-test detail (for the stats-JSON / downstream consumers; the
+        #     page rendering itself only uses the keys above) ---
+        nintrans=M["nintrans"], chi2med=M["chi2med"], chi2inlow=M["chi2inlow"],
+        rmsmin=M["rmsmin"],
+        pool_ntmp=M["pool_ntmp"], pool_rms=M["pool_rms"], pool_stdev=M["pool_stdev"],
+        odddepth_ppm=Oe.get("odddepth_ppm"), evndepth_ppm=Oe.get("evndepth_ppm"),
+        leftdepth_ppm=(Tat["left"].get("tdepth_ppm") if Tat.get("left") else None),
+        leftdepth_err_ppm=(Tat["left"].get("depsig_ppm") if Tat.get("left") else None),
+        rightdepth_ppm=(Tat["right"].get("tdepth_ppm") if Tat.get("right") else None),
+        rightdepth_err_ppm=(Tat["right"].get("depsig_ppm") if Tat.get("right") else None),
     )
 
     full["_durophase"] = full["duration_days"] / period          # transit width in period units
@@ -733,12 +743,32 @@ def trpz_fit(time, flux, period, epoch_seed, dur_seed, depth_seed_rel=None):
     else:
         d0 = float(depth_seed_rel)
 
+    # Single-pass chi2: the old closure recomputed the phase a second time over
+    # t[sel] inside `_trapezoid` (_phase_c_unit form).  Here the same
+    # element-wise operations (division form: (t-to)/P % 1 centered) are done
+    # once over the full array, and the already-centered phase is reused for
+    # both the |ph|<fitr selection and the trapezoid `z = P*|ph|` values, so
+    # every z value is bit-identical to the old `_trapezoid`/`_phase_c_unit`
+    # result (same per-element ops, same rounding).  This halves the arithmetic
+    # per optimizer evaluation; the fit solution is unchanged (the landscape
+    # differs, if at all, only in the last ulp of boundary points inside the
+    # selection -- verified against the reference render, all stats to 1e-9).
     def chi2(p):
         to, d, bigT, fr = (float(v) for v in p)
-        sel = np.abs(phi_of(to)) < fitr
+        pu = ((t - to) / per) % 1.0
+        pu = np.where(pu > 0.5, pu - 1.0, pu)        # centered phase, (-0.5, 0.5]
+        sel = np.abs(pu) < fitr
         if sel.sum() < 10:
             return 1e30
-        m = _trapezoid(t[sel], per, to, bigT, d, "trapezoid", fr) - 1.0
+        z = per * np.abs(pu[sel])                    # == old `_trapezoid` phase_d
+        littleT = fr * bigT                          # shape is fixed "trapezoid" here
+        lt2 = littleT / 2.0
+        out = np.where(z <= lt2, 1.0 - d, 1.0)
+        if bigT > littleT:
+            slope = d / ((bigT - littleT) / 2.0)
+            out = np.where((z > lt2) & (z <= bigT / 2.0),
+                           1.0 - d + slope * (z - lt2), out)
+        m = out - 1.0
         r = (yr[sel] - m) / sigma
         return float(np.sum(r * r))
 

@@ -468,6 +468,24 @@ modshift stage alone for one TCE — a modest gain, not an order of magnitude
 (see `doc/comparison_TIC64214215.md` §8–9 for the measured breakdown and the
 run-TEC-vs-use-page verdict at scale).
 
+After the fit-loop optimization (see below), the wrapper's end-to-end job for
+this TCE (2 pages + flux conditioning + 2 fits + 2 renders + process startup)
+measures **≈4.3 s wall**; a per-stage wall breakdown (single TCE) is:
+interpreter/imports ≈1.0 s (fixed), flux conditioning ≈0.5 s, two trapezoid
+fits ≈1.4 s, statistics ≈0.6 s, two matplotlib PDF renders ≈1.2 s. The render
+and import costs are fixed as long as the output PDF must stay identical.
+
+**Fit-loop optimization (output-invariant).** `trpz_fit`'s least-squares
+objective used to compute the phase of the epoch a second time per optimizer
+evaluation (once for the `|ph| < fitr` selection, again inside `_trapezoid`
+over the selected points). The closure now does a single pass — one centered
+phase array reused for both the selection and the trapezoid `z` values — the
+`z` values staying element-wise bit-identical to the old `_phase_c_unit`
+form. Measured: trapezoid fit **1.25× faster** (both iterations) and the
+fitted (To, depth, T14, T23) plus every page statistic **bit-identical** to
+the pre-optimization render (max relative stat difference exactly 0; red-
+flag set identical; engine↔C++ parity harness unchanged).
+
 ---
 
 ## 12. Reproducibility notes

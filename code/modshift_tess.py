@@ -332,6 +332,100 @@ def _median_condition(time, flux, period=None, epoch=None, width_phase=None,
 # ============================================================================
 #  main
 # ============================================================================
+def _write_page_stats(out_pdf, period, epoch, time_ref, label, fit, full):
+    """Write a machine-readable stats summary next to a rendered page.
+
+    Every page gets a sibling ``<page-stem>.stats.json`` carrying the
+    ephemeris context, the trapezoid-fit parameters (when a fit was run) and
+    the full model-shift result vector (sig*, FA1/FA2, FRed, DMM, Shape, TAT,
+    odd/even and left/right class depths, feature phases in period units,
+    tdepth/depsig and the red-flag set).  Batch consumers (e.g.
+    ``tec_wrapper.py``) read these instead of parsing the console output.
+
+    Parameters
+    ----------
+    out_pdf : str
+        Path of the page PDF just written.
+    period : float
+        Period in days (fixed by the seeds).
+    epoch : float
+        The page epoch (fitted ``To`` when a fit was run, else the seed) in
+        ``time_ref`` units.
+    time_ref : str
+        Human-readable time reference of ``epoch``.
+    label : str
+        Target label shown in the page header.
+    fit : dict or None
+        ``trpz_fit`` result (keys ``epoch/depth/bigT/littleT/...``) or None
+        when the page used a caller-supplied model.
+    full : dict
+        The ``make_modshift_page`` result vector (stats + flags inputs).
+
+    Returns
+    -------
+    str
+        The path of the JSON file written.
+    """
+    import json
+
+    def _num(v):
+        """Coerce numpy scalars to JSON-safe Python numbers/bools."""
+        if isinstance(v, (bool, np.bool_)):
+            return bool(v)
+        if isinstance(v, (int, np.integer)):
+            return int(v)
+        if isinstance(v, (float, np.floating)):
+            f = float(v)
+            return f if np.isfinite(f) else None
+        return v
+
+    stats = {
+        "label": label,
+        "period_days": _num(period),
+        "epoch_days": _num(epoch),
+        "epoch_reference": time_ref,
+        "fit": (None if fit is None else {
+            "To_days": _num(fit["epoch"]),
+            "depth_ppm": _num(fit["depth"] * 1e6),
+            "T14_days": _num(fit["bigT"]),
+            "T23_days": _num(fit["littleT"]),
+            "T23_over_T14": _num(fit["littleT"] / fit["bigT"]) if fit["bigT"] else None,
+            "sigma_ppm": _num(fit.get("sigmadat", 0.0) * 1e6),
+            "chi2": _num(fit.get("chi2", 0.0)),
+        }),
+        "stats": {k: _num(v) for k, v in full.items()
+                  if not k.startswith("_") and k != "pdf"},
+        "flags": {k: bool(v) for k, v in _flags_safe(full).items()},
+        "flags_red": {k: v for k, v in _flags_safe(full).items() if v},
+        "pdf": out_pdf,
+    }
+    path = out_pdf[:-4] + ".stats.json" if out_pdf.lower().endswith(".pdf") else out_pdf + ".stats.json"
+    with open(path, "w") as fh:
+        json.dump(stats, fh, indent=2, sort_keys=False)
+    return path
+
+
+def _flags_safe(full):
+    """Return the red-flag mapping for a page result (empty on failure).
+
+    Parameters
+    ----------
+    full : dict
+        ``make_modshift_page`` result vector.
+
+    Returns
+    -------
+    dict
+        Mapping flag-name -> bool for every rule (red where True); an empty
+        dict if the result vector does not carry the needed keys.
+    """
+    import modshift_page as _ms
+    try:
+        return {k: bool(v) for k, v in _ms._flags(full).items()}
+    except Exception:
+        return {}
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(
         description="TEC model-shift page for a TESS target using the SPOC DV XML ephemeris."
@@ -533,6 +627,7 @@ def main(argv=None):
             shape=args.shape, label=label, out_pdf=out_pdf,
             b=b, rp=rp_val, u=u, law=law,
         )
+        _write_page_stats(out_pdf, period, ep_page, time_ref, label, fit, full)
         return full, fit, ep_page
 
     stem = args.out[:-4] if args.out.lower().endswith(".pdf") else args.out
