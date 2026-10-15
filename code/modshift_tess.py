@@ -360,7 +360,13 @@ def main(argv=None):
     # page
     ap.add_argument("--shape", choices=["trapezoid", "box"], default="trapezoid")
     ap.add_argument("--label", default="")
-    ap.add_argument("-o", "--out", default="modshift_tess.pdf")
+    ap.add_argument("-o", "--out", default="modshift_tess.pdf",
+        help="output stem for the iteration-2 (alternate-detrend) page. "
+             "Convention: modshift_<tic_id>_<planet>_<sector_run>_<detrend>.pdf, "
+             "e.g. modshift_0000000064214215_01_S75_alt.pdf; the iteration-1 page "
+             "is written to the sibling name with the detrend option swapped "
+             "(..._med.pdf). A stem with no _alt/_med suffix gets the legacy "
+             "<stem>_med.pdf")
     args = ap.parse_args(argv)
 
     # ---- resolve TIC (needed if MAST is the source of anything) ----
@@ -530,14 +536,26 @@ def main(argv=None):
         return full, fit, ep_page
 
     stem = args.out[:-4] if args.out.lower().endswith(".pdf") else args.out
+
+    def _sibling(stem):
+        # naming convention: modshift_<tic>_<planet>_<sector>_<detrend>.pdf
+        # if the primary page is named for one detrend option, name the
+        # sibling page for the other one (med <-> alt)
+        for suf in ("_alt", "_med"):
+            if stem.endswith(suf):
+                other = "_med" if suf == "_alt" else "_alt"
+                return stem[: len(stem) - len(suf)] + other
+        return stem + "_med"
+
+    sibling = _sibling(stem) + ".pdf"
     pages = []
     if model is None:
         # iteration 2 -- alternate detrended LC  (the plain TEC page)
         pages.append(("page 1 -- iteration 2: alternate detrend", epoch, args.out,
                       _one_page(flux_alt, epoch, args.out, True)))
         # iteration 1 -- DV median-filtered LC  (the TEC '_med' page)
-        pages.append(("page 2 -- iteration 1: DV median-filtered flux", epoch, stem + "_med.pdf",
-                      _one_page(flux_med, epoch, stem + "_med.pdf", True)))
+        pages.append(("page 2 -- iteration 1: DV median-filtered flux", epoch, sibling,
+                      _one_page(flux_med, epoch, sibling, True)))
     else:
         # caller-supplied model: single page, caller's epoch
         pages.append(("page 1 -- given model", epoch, args.out,

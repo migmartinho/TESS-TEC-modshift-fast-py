@@ -34,22 +34,37 @@ best removes stellar/systematic signal will give the more secure statistics.
 | SPOC **DV XML** (`...dvr.xml`) | MAST | **the ephemeris / seeds only**: period, transit epoch `E`, transit duration (→ T14 seed), depth, plus shape parameters `b`, `rp`, limb‑darkening coefficients. Note the CLI wins: `--period/--epoch/--duration/--depth`, when given, override the XML values (the epoch is then taken in the light‑curve's time reference). |
 | nothing else | — | Python ≥3 with `numpy`, `scipy`, `matplotlib`, `astropy`. The pipeline stages are ported in `code/dvt_fluxes.py` (dvts bulk resample + ses_mes smoothn detrend; see `code/dvts_bulk_resamp.py`, `code/ses_mes_stats.py` L404‑559), `code/tec_detrend.py` (smoothn detrend, `robust_mad = 1.4826·MAD`). |
 
-Example (TOI‑3530 / TIC 64214215, s55+s75+s82 federation) — the actual run
-used the ephemeris `E = 2459796.457956, P = 1.357045 d` given on the command
-line (overriding the DV‑XML values `2459797.8187, 1.3570308877`); the
-duration seed (1.186 h) and depth seed (1832 ppm) came from the DV XML:
+Example (TOI‑3530 / TIC 64214215, s55+s75+s82 federation).  Page file naming
+convention (see §10): `modshift_<tic_id>_<planet>_<sector_run>_<detrend>.pdf`.
+The **canonical** pages use the DV‑XML seeds (the seeds the TEC pipeline uses):
+
+| page (files in `pages/`) | detrend |
+|---|---|
+| `modshift_0000000064214215_01_S75_med.pdf`  | iteration 1 (DV median) |
+| `modshift_0000000064214215_01_S75_alt.pdf`  | iteration 2 (alternate) |
+| `modshift_0000000064214215_01_S75_cli_med.pdf` (diagnostic: CLI ephemeris) | 1 |
+| `modshift_0000000064214215_01_S75_cli_alt.pdf` (diagnostic: CLI ephemeris) | 2 |
 
 ```bash
 cd code
+# canonical run -- DV-XML seeds (what the TEC pipeline uses):
 python modshift_tess.py \
-  --dvt tess...s0055..._0055dvt.fits tic64214215_dvt_0075.fits tic64214215_dvt_s82.fits \
+  --dvt tess...s0055..._0055vt.fits tic64214215_dvt_0075.fits tic64214215_dvt_s82.fits \
   --dvxml tess...s0055..._0055dvr.xml \
-  --epoch 2459796.457956 --period 1.357045 \
   --label "TIC 64214215 TCE p1" \
-  -o /tmp/opencode/tec_final.pdf
-# -> tec_final.pdf    (iteration 2: alternate-detrended flux, plain page)
-# -> tec_final_med.pdf (iteration 1: DV-median-detrended flux)
+  -o ../pages/modshift_0000000064214215_01_S75_alt.pdf
+# -> modshift_0000000064214215_01_S75_alt.pdf  (iteration 2: alternate detrend)
+# -> modshift_0000000064214215_01_S75_med.pdf  (iteration 1: DV median)
+
+# diagnostic run -- CLI seeds override the XML:
+python modshift_tess.py --dvt ... --dvxml ... \
+  --epoch 2459796.457956 --period 1.357045 \
+  -o ../pages/modshift_0000000064214215_01_S75_cli_alt.pdf
 ```
+
+(The driver writes the iteration‑1 page **itself**: the `_alt`/`_med`
+suffix of –o is swapped for the sibling page; a stem without either
+suffix falls back to the legacy `<stem>_med.pdf`.)
 
 Useful options: `--period/--epoch/--duration/--depth` (override the DV‑XML
 seeds; epoch in the light‑curve’s time reference), `--resamp` (dvts bulk
@@ -254,6 +269,38 @@ off the best dips (fluctuations). `χ²_med` is the out‑of‑transit χ² medi
 improvements expressed in units of `depsig = rms / √n_intrans` (the 1‑σ of a
 single in‑transit point’s depth measurement).
 
+**Exact definitions (verified against the C++ tool):**
+
+- **Baseline rule.** The C++ reads its input file *as-is*: the flux is
+  relative (OOT ≈ 0), the model is relative with base exactly 0.0, hence
+  `baseflux = MODE(model) = 0.0`. The engine therefore analyses
+  `flux − MODE(model)` (not the flux median-relevelled first — offsetting by
+  the flux median would bias every scale by ~`offset·Σ(model)`, a few % here,
+  corrupting depths, FRed and the TAT/OE splits). All depths are in ppm
+  relative to the *model* baseline, as in TEC.
+- **`tstart`/`tend` (the primary band).** In phase order, the first and last
+  point of the *phase-0 transit* whose model deviates from the base (the
+  engine restricts deviating points to |phase| < 0.25·P so other transits or
+  wrap copies cannot leak in). This band sizes the 2×(tstart,tend) exclusion
+  region, the shift-scan window, the zoom windows (1.5×) and `depsig`
+  (n in-band points ≈ 574 for TOI-3530 it1).
+- **the `χ²_med` / FRed pool.** All points **outside** a fixed 2·(tstart,tend)
+  band around the found primary **and** around the found secondary, each with
+  its ±P wrap copies (six half-plane clauses). The C++ `widthfac` while-loop
+  (starts at 2.00, decrements **once per pass**, not per point) is a
+  shrink-until-10%-of-n safety valve; the first pass already holds far more
+  than 10 % on real data, so the pool is exactly the fixed-2× description
+  (ntmp ≈ 8107 for TOI-3530 it1; the engine reproduces the C++ pool values
+  to 0.1-1.5 %).
+- **Odd/Even parity.** `while(epoch > tmin) epoch -= P` (C++ MAIN) steps the
+  epoch back to just past the first data point by *whole periods* before the
+  OE test; the “odd” class is the transit on that normalized epoch. The
+  engine does the same, so odd/even depths are labelled exactly as in TEC
+  (otherwise label-swapped).
+- **Phase frame.** The engine works in (−0.5, 0.5]; the C++ historical frame
+  is (−0.25, 0.75] — a feature at −0.222396 (engine) is 0.777604 (C++),
+  identical mod 1: engine phases are the same physical phases.
+
 | column | meaning | flagged (red) when |
 |---|---|---|
 | **Pri** | primary transit significance (σ). | **not secured**: `sigpri / FRed < FA1` — the primary is weak against the OOT fluctuation level. |
@@ -268,7 +315,7 @@ single in‑transit point’s depth measurement).
 | **Sec‑Ter** | `sigsec − sigter`. | `> FA2` — the secondary is significantly *different* from the tertiary (distinct features; consistent with a real sec + ter pair). |
 | **Sec‑Pos** | `sigsec − sigpos`. | `> FA2`. |
 | **Odd‑Evn** | `|depth_odd − depth_even| / √(σ_o² + σ_e²)` — odd‑vs‑even transit depth difference (even = `2·P` parity classes, each folded on its own grid). | `> FA1` — odd/even transits inconsistent (e.g. ellipsoidal‑like or systematics tied to cadence). |
-| **DMM** | per‑event depth **depth‑median/mean ratio**: each transit event is measured individually (model scaled to the event), `mean/median` of the event depths. | `> 1.5` — event depths scatter strongly (variable signal / clipped / systematics). |
+| **DMM** | per‑event depth **mean/median** (`depthsmean/depthsmed`, C++ L326): each transit is measured individually (model scaled to that event, ±1.5·T14 window) and the ~55 per-transit depths are reported as their mean/median. | `> 1.5` — event depths scatter strongly (variable signal / clipped / systematics). |
 | **Shape** | sharpness of the model‑shift χ² profile: `max(conv)/ (max(conv) − min(conv))` (a sharp transit gives a deep, narrow χ² dip at the transit → small ratio). | `> 0.3` — the shift signal is weak/flat (box‑like or poorly detrended signal). |
 | **TAT** | **transit‑asymmetry (left/right) test**: `|depth_left − depth_right| / √(σ_L² + σ_R²)`, where each half is the depth measured using only the left (ingress, phase ≤0 ∪ >0.5) or right (egress) side data. | `> FA1` — ingress/egress depths disagree (asymmetry; visualised by the red/green halves in the Primary zoom). |
 
@@ -278,10 +325,13 @@ secured”; **red on Sec/Ter/Pos** = “there is another significant feature”
 features are (or are not) consistent”; red on Odd‑Evn/DMM/Shape/TAT =
 “the signal is self‑inconsistent”.
 
-For TOI‑3530 (this run): `Pri 37.4–38.0` (flagged red on the plain page:
-`sigpri/FRed < FA1`), `Sec ≈ 30–32`, `Ter ≈ 29–31`, `Pos ≈ 32`,
-`FA1 ≈ 4.7`, `FA2 ≈ 2.0`, `FRed ≈ 8.4–8.6`, `Odd‑Evn ≈ 1.4–2.8`,
-`DMM ≈ 0.95–0.98`, `Shape ≈ 0.46` (flagged), `TAT ≈ 0.41`.
+For TOI‑3530 (this run, canonical DV‑XML seeds): the primary is strong
+(`Pri 40.8 / 41.4` on alt / med; **not flagged**: `sigpri/FRed` = 36–37 ≫ FA1),
+while a **significant secondary** at phase ≈ 0.50 is flagged on both pages
+(`Sec 5.25 / 8.26`, `Ter 2.82 / 2.62`, `Pos 1.57 / 2.23`, `FA1 4.70`, `FA2 1.94–1.95`,
+`FRed 1.06 / 1.12`, `Odd‑Evn 2.74 / 1.19`, `DMM 0.985 / 0.97`, `Shape 0.068 / 0.055`,
+`TAT 0.395 / 1.25` — TAT is the To-sensitive one, see §12 and
+doc/comparison_TIC64214215.md §7.1). Flags: `Sec`, `Sec–Ter`, `Sec–Pos`.
 
 ---
 
@@ -301,8 +351,12 @@ For TOI‑3530 (this run): `Pri 37.4–38.0` (flagged red on the plain page:
 
 - **Odd/Even** (`_oe`): fold onto the `2·P` grid, wrap phase > 0.75 → −0.25
   side, and keep `phase < 0.25` of every same‑parity transit (both halves of
-  each transit are retained). Odd class folds on `E`, even on `E − P`; each is
-  depth‑measured separately.
+  each transit are retained). The epoch is first normalized
+  (`while epoch > tmin: epoch −= P`, C++ MAIN) so the **“odd” class is the
+  transit on the normalized epoch** — the engine reproduces this, giving
+  TEC-identical odd/even labelling. Odd class folds on the normalized `E`,
+  even on `E − P`; each is depth‑measured separately (a model-shift on
+  that subset — no separate shape fit).
 - **DMM** (`_dmm`): for every transit in the light curve, measure its
   individual depth (model scaled to the event, window ±1.5·T14); report
   mean/median of those depths (and collect the per‑event depths for the row‑1
@@ -310,81 +364,110 @@ For TOI‑3530 (this run): `Pri 37.4–38.0` (flagged red on the plain page:
 - **TAT** (`_tat`): full model‑shift run on the left‑side‑only points
   (phase ≤ 0 or > 0.5) and on the right‑side‑only points (0 < phase ≤ 0.5);
   the two depths and their σ’s give the asymmetry statistic and the red/green
-  half‑model scalings in the Primary zoom.
+  half‑model scalings in the Primary zoom. TAT is the **most To-dependent**
+  statistic on the page — its numerator is the difference of two correlated
+  ~full-depth half-transit measurements, so a sub-second epoch spread between
+  independently fitted epochs can change it from 0.03 to ~1 while every other
+  statistic moves < 1 % (see doc/comparison_TIC64214215.md §7.1).
 
 ---
 
-## 9. Reproducibility notes
-
-- Engines: `code/modshift_page.py` (`_do_shift`, `_oe`, `_dmm`, `_tat`,
-  `trpz_fit`, `_bin`, `_render`, `_zoom`, `make_modshift_page`).
-- Driver: `code/modshift_tess.py` (DV XML parse, flux build, two‑page loop).
-- Flux variants: `code/dvt_fluxes.py` (`make_fluxes`) over
-  `code/dvts_bulk_resamp.py` + `code/tec_detrend.py`.
-- Ground‑truth reference: `code/modshift.cpp` (TEC C++ tool) and
-  `code/modshift_test.py` (pipeline driver) — the page engine ports both;
-  zoom window/ticks from `modshift.cpp` L1075‑1076, Primary red/green halves
-  from L1087, feature windows from L748‑843.
-
----
-
-## 10. Worked example: TOI‑3530 / TIC 64214215 (SPOC TCE)
+## 9. Worked example: TOI‑3530 / TIC 64214215 (SPOC TCE)
 
 Built from the public SPOC products, three sectors (s55 + s75 + s82,
-762 d, 10 436 valid points, ~57 transits):
+762 d baseline, 10 436 valid points, SPOC fit: 19 transits, SNR 14.8):
 
-- sectors: `tess...s0055..._0055dvt.fits`, `tic64214215_dvt_0075.fits`,
+- photometry: `tess...s0055...0055vt.fits`, `tic64214215_dvt_0075.fits`,
   `tic64214215_dvt_s82.fits`
-- seeds: `tess...s0055..._0055dvr.xml` (DV XML: `P = 1.3570308877 d`,
-  `E = 2459797.8187 BJD`, duration 1.186 h, depth 1832 ppm,
-  `b = 0.749`, `rp = 0.0427`)
+- seeds: `tess...s0055...0055dvr.xml` (DV XML: `P = 1.3570308877 d`,
+  `E = 2459797.8187 BJD` = 2797.8187 in BJD−2457000, duration 1.186 h,
+  depth 1832 ppm, `b = 0.749`, `rp = 0.0427`)
 
-Run twice to show how seed‑sensitive the results are:
+Canonical pages (DV‑XML seeds — the seeds the TEC pipeline uses):
 
-1. **CLI ephemeris** (the values used so far here):
-   `--epoch 2459796.457956 --period 1.357045` + XML duration/depth →
-   `tec_final.pdf` (plain) and `tec_final_med.pdf`.
-2. **DV XML seeds only** (no `--period/--epoch`):
-   → `tec_xml.pdf` (plain) and `tec_xml_med.pdf`.
-
-| (plain page) | run 1: CLI seeds | run 2: XML seeds |
+| quantity | `_alt` (it2) | `_med` (it1) |
 |---|---|---|
-| To (BJD−2457000) | 2796.4580675 (seed transit) | 2797.8193023 (seed transit + 1 period) |
-| depth | 1803 ppm | 1840 ppm (+2 %) |
-| T14 / T23 / T23:T14 | 1.668 h / 0.694 h / 0.416 | 1.687 h / 0.669 h / 0.396 |
-| sig Pri/Sec/Ter/Pos | 37.4 / 32.3 / 28.9 / 32.1 | 36.5 / 27.7 / 27.6 / 30.0 |
-| Odd‑Evn / DMM / Shape / TAT | 2.78 / 0.95 / 0.463 / 0.41 | 2.44 / 1.00 / 0.451 / 0.10 |
-| **sec / ter / pos phase** | **0.4915 / 0.7200 / 0.2079** | **0.7170 / 0.2841 / 0.3021** |
-| flags | Pri, Sec‑Ter, Shape | Pri, Shape |
+| To (BJD−2457000) | 2797.8193023 | 2797.8181911 |
+| depth (fit) | 1840.3 ppm | 1900.8 ppm |
+| T14 / T23 / ratio | 1.687 h / 0.669 h / 0.396 | 1.723 h / 0.613 h / 0.356 |
+| sig Pri/Sec/Ter/Pos | 40.8 / **5.25** / 2.82 / 1.57 | 41.4 / **8.26** / 2.62 / 2.23 |
+| Odd‑Evn / DMM / Shape / TAT | 2.74 / 0.985 / 0.0683 / 0.395 | 1.19 / 0.97 / 0.055 / 1.25 |
+| FA1 / FA2 / FRed | 4.70 / 1.95 / 1.06 | 4.70 / 1.94 / 1.12 |
+| **pri / sec / ter / pos phase** | 0.00 / **0.5045** / −0.2206 / 0.1912 | 0.00 / **0.5047** / −0.2201 / 0.1922 |
+| flags | Sec, Sec‑Ter, Sec‑Pos | Sec, Sec‑Ter, Sec‑Pos |
+| tdepth / depsig | 1887 ppm / 46.3 ppm | 1941 ppm / 46.9 ppm |
 
-| (`_med` page) | run 1: CLI seeds | run 2: XML seeds |
-|---|---|---|
-| To (BJD−2457000) | 2796.4575401 | 2797.8181911 |
-| depth | 1875 ppm | 1901 ppm (+1.4 %) |
-| T14 / T23 / T23:T14 | 1.688 h / 0.706 h / 0.418 | 1.723 h / 0.613 h / 0.356 |
-| sig Pri/Sec/Ter/Pos | 38.0 / 30.8 / 29.5 / 31.9 | 37.6 / 30.5 / 29.2 / 29.3 |
-| Odd‑Evn / DMM / Shape / TAT | 1.36 / 0.98 / 0.457 / 0.41 | 1.05 / 0.99 / 0.438 / 0.32 |
-| **sec / ter / pos phase** | **0.4919 / 0.2450 / 0.2083** | **0.4894 / 0.2466 / 0.3029** |
-| flags | Pri, Shape | Pri, Shape |
+The same run, with the CLI ephemeris (`--epoch 2459796.457956 --period 1.357045`,
+i.e. a transit 5.4 min off the XML seed (mod P) and a +1.2 s period) — the diagnostic
+`..._S75_cli_{alt,med}.pdf` pages: Pri stays at 39.5–39.7, depths within 2 %,
+and sec/ter/pos identities and phases stay stable (sec ≈ 0.503 both fluxes,
+ter ≈ −0.221; only pos moves, 0.197 ↔ 0.207). So for this TCE every
+*conclusion* on the page (primary strong; significant mid‑orbit feature at
+phase ≈ 0.50, i.e. the pipeline's albedo/dayside candidate, `calbedo` ≈
+183–420 ppm) is seed-robust.
 
-**What differs, and why.**
+**Agreement with the real TEC output for this TCE** (full tables, timing and
+verdict in `doc/comparison_TIC64214215.md`):
 
-- The **primary transit is robust** to the seed choice: depth within ~2 %,
-  T14 within ~2 %, `sigpri ≈ 37–38`, same flags (Pri, Shape) on both fluxes.
-  The two seed sets differ by 0.14 s in period and land on transits
-  ~11–15 min apart absolute — negligible at transit level.
-- The **secondary/tertiary/positive are NOT stable on the plain (alt) flux**:
-  with the two seeds the roles even *swap* (the 0.72 dip is “Sec” in run 2 and
-  “Ter” in run 1). Their χ² strengths are all comparable (27–32, within a few
-  % of each other), so a 0.14 s period change — which re‑weights which points
-  fall in each phase window across 762 d — re‑orders a near‑tie. The ranking
-  also cascades: the Sec position sets the exclusion windows used to find Ter
-  and Pos.
-- On the **`_med` flux they ARE stable**: Sec 0.492/0.489, Ter 0.245/0.247
-  in both runs (only Pos moves, 0.208 ↔ 0.303). The median‑based conditioning
-  suppresses the wiggles enough that the ranking survives a 0.14 s seed change.
-- Take‑away: at sub‑percent amplitudes, “Sec/Ter/Pos phase” on the plain page
-  is “which of several comparable wiggles is currently strongest”, not a
-  repeatable position; the `_med` pages are the stable reference. (This is
-  also why two TEC pages produced with slightly different ephemerides or flux
-  choices can legitimately point at different secondary/tertiary phases.)
+| | mine (this page) | TEC pipeline | engine vs C++ *with TEC's own model/To* |
+|---|---|---|---|
+| sig Pri (alt / med) | 40.8 / 41.4 | 43.33 / 42.91 | 43.31 / 43.00 (−0.03 %/+0.06 %) |
+| sig Sec (alt / med) | 5.25 / 8.26 | 5.48 / 8.54 | 5.49 / 8.56 (+0.2 %/+0.01 %) |
+| odd/even class depths (med) | — (zoom-scaling input) | — | −1997.06/−1893.28 vs −1997.03/−1893.27 ppm (**<0.0015 %**) |
+| FA1/FA2 | 4.70 / 1.95 | 4.6827 / 1.9063 | **10⁻⁵ %** |
+| verdict | primary good; significant sec @ ≈0.50 (Sec-flagged) | primary good (`primaryGd=1`); significant sec → **albedo override** (calbedo 183–420 ppm) | — |
+
+The 2–6 % end-to-end spread is the epoch/shape spread of two independent
+multi-start fits (31–116 s, i.e. 0.5–2 min, in To); the port itself is sub-percent.
+
+---
+
+## 10. File naming convention (pages)
+
+The standalone pages are named:
+
+```
+modshift_<tic_id>_<planet_number>_<sector_run>_<detrend_option>.pdf
+```
+
+- `<tic_id>`: the 16-digit zero-padded TIC (SPOC/TEC house style, as in TEC's
+  own `tess_0000000064214215_01-modshift.pdf`);
+- `<planet_number>`: zero-padded (01, 02, …);
+- `<sector_run>`: the sector run, e.g. `S75`;
+- `<detrend_option>`: `med` (iteration 1, DV‑median conditioning) or
+  `alt` (iteration 2, alternate conditioning).
+
+The driver derives the sibling page name itself (giving the iteration‑2
+file as `..._alt.pdf` writes `..._med.pdf`, and vice-versa). Variants that
+differ in a second axis (e.g. CLI vs XML ephemeris) get an infix before the
+detrend suffix — see the `..._S75_cli_med.pdf` / `..._S75_cli_alt.pdf`
+diagnostics for TOI‑3530.
+
+---
+
+## 11. Parity with the C++ tool, performance, and code map
+
+**Parity (same inputs, ground truth).** Feeding the engine *the pipeline's own
+fitted model and To* (its trpzdfit file), the engine reproduces the C++
+`modshift` binary's numbers in the same run: primary/secondary/tertiary
+significances to **0.01–1 %**; FA1/FA2 to **10⁻⁵ %**; odd/even class depths
+to **<0.0015 %** (−1997.06 vs −1997.03 ppm, etc.); ingress/egress
+(TAT) depths to **<0.003 %**; feature phases to ~10⁻⁴. The 1–6 % residuals sit
+only in the noisy subset statistics (DMM, sigpos, FRed) — consistent with the
+engine keeping 10 435 vs the C++ 's 10 436 points in that harness (one-point
+σ-window difference at JD 2459797.12–.24, the data artifact) and the
+ensemble nature of those statistics.
+
+**Performance (this TCE, same machine, hot caches).** Standalone page:
+**5.75 s wall for both pages** (flux conditioning + 2 trapezoid fits + 2
+statistics runs + 2 matplotlib renders; 36 s CPU multi-threaded). TEC
+pipeline modshift stage: **4.32 s (it1) + 4.65 s (it2) = 8.97 s** for fit +
+C++ + gnuplot per iteration, *excluding* the flux-conditioning stage that the
+engine includes. So the standalone path is ≈1.6× faster than the pipeline's
+modshift stage alone for one TCE — a modest gain, not an order of magnitude
+(see `doc/comparison_TIC64214215.md` §8–9 for the measured breakdown and the
+run-TEC-vs-use-page verdict at scale).
+
+---
+
+## 12. Reproducibility notes

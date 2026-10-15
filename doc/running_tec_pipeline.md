@@ -1,0 +1,217 @@
+# How to run the TEC (TESS-ExoClass) pipeline — inputs, steps, outputs
+
+Reference doc for running the TESS-ExoClass (TEC) pipeline — in particular its
+**modshift stage**, which produces the `tess_<tic>_<pn>[-_med]-modshift.pdf`
+pages and the `spoc_modshift[_med]_*.txt` statistic tables. Written for the
+S75 run (TIC 64214215 / TOI-3530); the same steps apply to any sector.
+Companion to `doc/comparison_TIC64214215.md`.
+
+## 1. What the pipeline is
+
+TEC is a per-sector batch pipeline that vetts **every** SPOC Threshold
+Crossing Event (TCE) and known planet (TOI): it re-conditions the fluxes,
+re-fits transits, and runs a battery of independent tests (skyline,
+self-match, MES statistics, flux triage, **model-shift (modshift)**, Sweet
+search, centroid form, ranking) before merging results into the T-EV
+catalogs. It runs in production on a cluster over `/pdo/spoc-data` (the
+per-sector data directories are listed in `code/tec_datafile_paths.dat`) with
+`parallel -n 20` jobs per stage.
+
+The canonical command sequence (from `code/tec_commands.dat`):
+
+```bash
+git clone https://github.com/christopherburke/TESS-ExoClass.git
+python gather_tce_fromdvxml.py     # TCE seeds (from DV XMLs) -> sector*_tce.h5
+python dump_tce_info.py
+python dvts_bulk_resamp.py         # resample SPOC _dvt.fits -> tess_dvts_*.h5d
+python skyline_spoc.py
+python selfMatch_spoc.py
+python federate_toiWtce.py         # TOI federation
+python tpf_bulk_resamp.py
+seq 0 19 | parallel -n 20 python ses_mes_stats.py -w {}   # SES/MES stats + smoothn detrend
+python flux_triage.py              # -> spoc_fluxtriage_*.txt
+python modshift_test.py 1          # <<< iteration 1: DV-median (LC_DETREND) flux
+python sweet_test.py
+python grab_flxwcent.py
+python modump_check.py
+python gen_twexo.py
+python modshift_test.py 2          # <<< iteration 2: alternate (altDetrend) flux
+seq 0 19 | parallel -n 20 python centroid_form_basic.py -w {}
+python rank_tces.py
+seq 0 19 | parallel -n 20 python merge4tev.py -w {}
+```
+
+**Iteration 1 vs 2** (the two modshift pages): the pipeline re-runs the
+trapezoid fit *and* the model-shift statistics **twice per target**, on two
+different conditionings of the same photometry:
+
+| iteration | input flux | stats file | page |
+|---|---|---|---|
+| 1 | `1 + LC_DETREND` (DV-median detrend) | `spoc_modshift_med_{tecfile}.txt` | `tess_<tic>_<pn>_med-modshift.pdf` |
+| 2 | `altDetrend` (SES/smoothn edge-detrend of PDCSAP) | `spoc_modshift_{tecfile}.txt` | `tess_<tic>_<pn>-modshift.pdf` |
+
+Both use the **same fixed period** (the DV-XML/TCE-seed period) and the same
+epoch seed; they land at slightly different `To`, which is why the two pages
+differ slightly.
+
+## 2. Inputs needed
+
+### Per sector (all stages)
+
+| input | source |
+|---|---|
+| SPOC photometry: `tess…sNNNN-sNNNN-<TIC>_<NNNN>vt.fits` | MAST / `/pdo/spoc-data/sector-NNN` (path + work chunk in `tec_datafile_paths.dat`) |
+| SPOC DV time series: `…<TIC>_<NNNN>dvt.fits` (federation of sectors for a TCE) | MAST SPOC release |
+| SPOC DV XML: `…<TIC>_<NNNN>dvr.xml` (ephemeris seeds: P, E, duration, depth, b, rp, …) | MAST SPOC release |
+| TOI/TCE catalogs | the SPOC releases above (gathered by `gather_tce_fromdvxml.py`) |
+
+### Per TCE, for the modshift stage specifically
+
+| input | produced by | used for |
+|---|---|---|
+| `sector-NN_YYYYMMDD_tce.h5` | `gather_tce_fromdvxml.py` | seeds: period (fixed), epoch, duration, depth, stellar parameters |
+| `spoc_fluxtriage_sector-NN_YYYYMMDD.txt` | `flux_triage.py` | the list of TCEs that pass flux triage (only these get the modshift stage) |
+| `spocvet/{tecdir}/S{NN}/{epic/1000:04d}/{tic:04d}/tess_dvts_*.h5d` | `dvts_bulk_resamp.py` | resampled flux columns (`LC_INIT`, `LC_DETREND`, PDCSAP) |
+| `…/tess_sesmes_*.h5d` | `ses_mes_stats.py` (+ `tec_detrend.py`) | the **`altDetrend`** column (smoothn edge-detrend, in-transit points de-weighted) — the iteration-2 flux |
+| `modshift` (C++ binary) | compiled from `code/modshift.cpp` | the statistics + the gnuplot page |
+| `tec_used_params.py` + sector config | per-sector run setup | `sector`, `tecdir`, `tecfile`, `resamp = 5`, data prefixes |
+
+### Software environment
+
+- Python 3 with `numpy`, `scipy`, `h5py`, `statsmodels`, `matplotlib`
+  (+ the bundled `pgmcmc` in `code/`), `astropy` for the FITS products.
+- `g++` (≥11) to compile `modshift.cpp`; `gnuplot` for the page; `sort`,
+  `parallel` (GNU) for the batch stages.
+- NumPy version matters for one legacy re-run path (see §5, note 5).
+
+## 3. What one TCE's modshift stage actually does
+
+`python modshift_test.py {1|2}` loops over every triage-passing TCE; for the
+TIC 64214215 run, per TCE:
+
+1. **Seeds in** — from the TCE h5: epic/planet, **fixed period**
+   (`ioblk.fixed[0] = 1`), epoch seed, duration, depth, r★, logg, …
+2. **Flux in** — valid (finite) points of the iteration's flux column
+   (`altDetrend[idxGd]` for it2, `1 + LC_DETREND` for it1) with their times,
+   cadence = median step of the kept points.
+3. **Trapezoid fit** (`pgmcmc` χ² minimizer, *not* MCMC): free
+   **To, depth, BigT (T14), littleT (T23)**; period fixed; `fitregion = 4.0`
+   (fit |phase| < 4·T14/P); `samplen = 15` (model subsampled: 15 points per
+   cadence interval — the model file is that box-averaged trapezoid); σ =
+   robust MAD; 6 random-start minimizations; bounds on To/depth/BigT/littleT.
+   Output: `tess_trpzdfit_<tic>_<pn>_{1|2}.txt` = `time, flux−1, model−1`
+   (flux relative to 1.0; **model relative to its base 1.0 → baseflux = 0.0**).
+   The pgmcmc state at start is pickled to
+   `modshift_{1|2}_runstart.{pkl,hd5}` (a debug snapshot, not the result).
+4. **C++ model-shift** —
+   `modshift <trpzdfit.txt> <pngprefix> <tic>_<pn> <period> <To> 1`:
+   - `DO_SHIFT()`: scale the model to the data (one scalar, `MODSCALE =
+     Σ(fx·mo)/Σ(mo²)`), then shift-scan the model by phase and score every
+     position by χ² improvement `conv = tdepth·(χ²−χ²med)/(χ²inlow−χ²med)`;
+     the primary, then the strongest secondary/tertiary/positive features are
+     read off that profile, with exclusion windows (2×T14 for the primary
+     band; 4×/6×T14 windows for ter/pos searches).
+   - `TAT()`, `OE()`, `DMM()` sub-tests on left/right, odd/even and
+     per-transit subsets (each = a model-shift measurement on a subset).
+   - `χ²med` **pool**: all points outside a fixed `2·(tstart…tend)` band around
+      the found primary *and* secondary (each band with its +P and −P wrap
+      copies); the C++ `widthfac` while-loop (start 2.00, decrement once per
+      pass) is a shrink-until-10%-of-n safety valve that in practice never
+      triggers (the first pass already holds ≫10 % of the data). `FRed` =
+      coherence of that OOT pool.
+   - stdout: 17 values — `sigpri sigsec sigter sigpos sigoe DMM Shape siglr
+     FA1 FA2 FRed priPhase secPhase terPhase posPhase secDepth depsig`.
+   - `PLOT()` → gnuplot one-page PDF under the pngprefix (stat table +
+     full-phase + folded-average + six zoom panels), sorting/cleaning its
+     `-outfile2/3.dat` profile files (on re-run it `rm`s the basenames' old
+     `.dat` first).
+5. **Decisions** — the driver turns the numbers into pass/fail reasons:
+   - `primaryGd` / `primaryBdRsn`: primary OK unless
+     `sigpri/FRed < FA1` (r1) or `sigpri − sigter < FA2` (r+2) or
+     `sigpri − sigpos < FA2` (r+4); `FRed == 0` forces bad (r8).
+   - `secondaryGd` / `secondaryBdRsn`: same tests on the secondary.
+   - **albedo override**: if a significant secondary exists near mid-orbit,
+     its depth is interpreted as stellar albedo — `secOvrRid`,
+     `secOvrRidRsn` (reason 2 = albedo), and `calbedo` percentiles (p5/p50)
+     are written — this is how a phase-0.5 feature is *not* a false-alarm
+     companion.
+6. **Hail-mary**: if the C++ call fails, retry once with **P/2** (halved
+   period); failing that the TIC goes on the `badTic` list.
+7. **Row out** — appended to `spoc_modshift[_med]_{tecfile}.txt`:
+   `tic pn <the 17 C++ values> primaryGd primaryBdRsn secondaryGd
+   secondaryBdRsn secOvrRid secOvrRidRsn calbedo_p5 calbedo_p50`.
+
+## 4. Outputs (per TCE, modshift stage)
+
+| artifact | meaning |
+|---|---|
+| `spoc_modshift_{tecfile}.txt`, `spoc_modshift_med_{tecfile}.txt` | the two statistics + decision rows (one line per TCE; columns above) |
+| `tess_<tic>_<pn>-modshift.pdf`, `tess_<tic>_<pn>_med-modshift.pdf` | the two TEC pages (this is the reference the standalone page replicates) |
+| `tess_trpzdfit_<tic>_<pn>_{1|2}.txt` | time / flux−1 / model−1 — the exact fluxes + fitted trapezoid the C++ ran on |
+| `modshift_{1|2}_runstart.{pkl,hd5}` | pgmcmc state at fit start (debug snapshot; contains seeds, ioblk config) |
+| `<basename>-outfile{1,2,3}.dat`, `-binned2*.dat`, `-bininput*.dat`, `ModShift.gnu` | C++ shift-scan profiles + gnuplot script (intermediate; re-runs clean the basenames' `.dat`) |
+
+## 5. Notes and gotchas (learned by running it locally)
+
+1. **Paths are baked in.** `modshift_test.py` references
+   `/pdo/users/cjburke/spocvet/{tecdir}` and a hard-coded `modshift` binary
+   path. A local run means copying the script and `sed`-rewriting those two
+   (exactly what was done for the S75 local run: `modshift_local.py` with
+   `/tmp` paths). `tec_used_params.py` (in `code/`) carries the sector
+   (`75`), `tecdir` (`sector75`), `tecfile` (`sector-75_20240320`),
+   `resamp 5` — one instance per sector run.
+2. **Compile line**: `g++ -std=c++11 -Wno-unused-result -O3 -o modshift
+   modshift.cpp`. On a modern toolchain `std::erfc` may not resolve without
+   `<cmath>` in scope — an `-include mathfix.h` shim (17 bytes:
+   `#include <cmath>`) fixes it (see `mathfix.h` in the local run dir).
+3. **C++ frame conventions**: phases are reported in (−0.25, 0.75]; the
+   driver's `while(epoch > data[0].time) epoch -= period;` shifts the epoch by
+   a whole period before the odd/even test — the OE "odd" class is the transit
+   on the *normalized* epoch. The standalone engine reproduces both.
+4. **Model baseline**: the C++ reads the trpzdfit file **as-is**: flux is
+   relative (OOT ≈ 0 but not exactly), the model is relative with base 0.0 →
+   `baseflux = MODE(model) = 0.0`. `MODSCALE` and all depths are measured
+   against *that* baseline — offsetting the flux by its own median first
+   biases every depth by ~offset·Σ(model) (a few percent here).
+5. **NumPy ≥ 2 re-run crash**: on re-run (with an existing
+   `spoc_modshift*.txt`) the driver does
+   `np.genfromtxt(fileOut, dtype=[…27 fields…])` and indexes
+   `dataBlock['f0'][-1]`; on a one-row output file NumPy 2.x returns a 0-d
+   array → `IndexError`. The production first-run path (file absent → open
+   `'w'`) is unaffected. Workaround: delete the two `spoc_modshift*.txt`
+   before a re-run (as was done for the local timing runs), or patch the
+   re-run branch with `np.atleast_1d(...)`.
+6. **Determinism check**: re-running `modshift_test.py {1|2}` on the same
+   inputs reproduced the production rows to the 4th–5th significant figure
+   (it1 `sigpri` 42.90570 vs production 42.90556; it2 43.33023 vs 43.32966) —
+   the multi-start fits land on the same minimum here; do not assume that for
+   pathological light curves (the period-halved hail-mary exists exactly
+   because some do not).
+7. **Cost per TCE (one modern workstation, hot caches)**: iteration ≈
+   4.3–4.7 s each (trapezoid fit + C++ statistics + gnuplot page). Flux
+   conditioning (resample + detrend) is a separate earlier stage. In
+   production this is amortized over all TCEs of the sector across 20
+   parallel chunks.
+
+## 6. The standalone alternative (for reference)
+
+`code/modshift_tess.py` + `code/modshift_page.py` reproduce the two TEC pages
+(and their numbers, to well inside the fit's own parameter uncertainties —
+see `doc/comparison_TIC64214215.md`) from public SPOC products with
+**no** C++ build, **no** gnuplot, **no** `/pdo`, and **no** other pipeline
+stages:
+
+```bash
+cd code
+python modshift_tess.py \
+  --dvt <s55 vt.fits> <s75 dvt.fits> <s82 dvt.fits> \
+  --dvxml <SPOC dvr.xml> \
+  -o ../pages/modshift_0000000064214215_01_S75_alt.pdf
+# -> pages/modshift_0000000064214215_01_S75_alt.pdf   (iteration 2)
+# -> pages/modshift_0000000064214215_01_S75_med.pdf   (iteration 1)
+```
+
+It does **not** produce the decision layer (albedo override, twexo, skyline,
+rank…), and at scale it is only ≈1.6× faster for one TCE — so: run TEC when
+you have an environment and want the full vetting; use the standalone page
+when you want just the page, with no pipeline, on any machine.

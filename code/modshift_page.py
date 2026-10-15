@@ -93,7 +93,13 @@ def _phase_c_unit(t, period, epoch):
 
 
 def _scale(flux_rel, model_rel):
-    """Closed-form RMS-optimal scale (exact version of MODSCALE, L471)."""
+    """MODSCALE (L471): RMS-optimal scale  argmin_s sum((flux - s*model)^2)
+    = sum(flux*model)/sum(model^2), where flux/model sit in the SAME
+    zero-baseline representation as the C++ (model normalised to its own
+    out-of-transit level via baseflux = MODE(model), flux offset by that
+    same baseflux -- NOT by the flux median; a different flux offset
+    biases the numerator by  offset*sum(model), a ~3% scale error here).
+    The closed form equals the C++'s search to its 1e-8 convergence."""
     fx = np.asarray(flux_rel, float); mo = np.asarray(model_rel, float)
     den = float(np.sum(mo * mo))
     if den <= 0.0:
@@ -131,19 +137,42 @@ def _outlier_keep(resid, phase, window):
 # ============================================================================
 def _center_and_geometry(t, flux, model, period, epoch):
     t = np.asarray(t, float); flux = np.asarray(flux, float); model = np.asarray(model, float)
+    # C++ MAIN L165-167: the epoch is stepped back by whole periods until it
+    # does not precede the first data point.  This does not move any transit
+    # relative to phase 0, but it DEFINES THE ODD/EVEN PARITY of the OE
+    # subtest ("odd" = the transit riding the normalized epoch), so it must
+    # be reproduced to keep the engine's odd/even depths aligned with the
+    # C++ output.
+    nstep = math.ceil((float(epoch) - float(np.min(t))) / period)
+    if nstep > 0:
+        epoch = float(epoch) - nstep * period
     baseflux = _mode(model)                                 # L182
     model_rel = model - baseflux
-    oot = np.abs(model_rel) < 1e-12
-    flux_ref = float(np.median(flux[oot])) if np.any(oot) else float(np.median(flux))
+    # C++ reads flux and model on the SAME zero baseline -- the model's own
+    # out-of-transit level (baseflux = MODE(model), so model oot == 0.0 and
+    # flux oot keeps its offset, e.g. +56ppm here).  MODSCALE then computes
+    # sum(flux*model)/sum(model^2) on THOSE values; offsetting the flux by
+    # anything else (e.g. the flux median) biases the numerator by
+    # offset*sum(model) -- a ~3% scale error corrupting tdepth, the TAT/OE
+    # depth tests and FRed.  Display re-centres on the OOT median in _render.
+    flux_ref = float(baseflux)
     flux_rel = flux - flux_ref
+    oot = np.abs(model_rel) < 1e-12
 
     phase_d = period * _phase_c_unit(t, period, epoch)      # DAYS, [-0.5P,0.5P)
     cadence = float(np.median(np.diff(t))) if t.size > 1 else 0.0
     dev = np.abs(model_rel) > 1e-12
 
     if int(np.sum(dev)) > 1:                                 # L193
-        idx = np.where(dev)[0]
-        tstart = float(phase_d[idx[0]]); tend = float(phase_d[idx[-1]])
+        # C++ (MAIN L195-228) takes the FIRST/LAST deviating point in PHASE
+        # order -- i.e. from the single transit that surrounds phase 0 in
+        # its phase frame.  (Taking them in TIME order can land on a
+        # different transit, whose sample grid shifts tstart/tend by up to
+        # a cadence -- ~18 in-transit points for the nintrans count.)
+        dev_ph = phase_d[np.where(dev)[0]]
+        near = np.abs(dev_ph) < 0.25 * period
+        dev_ph = dev_ph[near] if near.any() else dev_ph
+        tstart = float(dev_ph.min()); tend = float(dev_ph.max())
         if tstart > 0:
             tstart = -tend
         if tend < 0:
@@ -196,17 +225,20 @@ def _do_shift(t, flux_rel, model_rel, geom):
     tdepth = float(model_rel[midti])                          # L667 (baseflux=0 rel.)
     halfwidth = 0.5 * dur                                     # days
 
-    # transit start/end indices (L683-700)
-    startti = 0
+    # transit start/end indices (C++ L683-700): a SINGLE gated scan in
+    # ascending phase -- startti is the point just before phase crosses
+    # -halfwidth, and endti is the FIRST point AFTER that with |phase| >
+    # halfwidth (the egress edge).  Scanning endti from index 0 instead
+    # picks the head of the array (phase head) and collapses the window to 1.
+    startti = endti = 0
+    sw1 = 0
     for j in range(n):
-        if phase[j] > -halfwidth:
+        if sw1 == 0 and phase[j] > -halfwidth:
             startti = max(0, j - 1)
-            break
-    endti = n
-    for j in range(n):
-        if abs(phase[j]) > halfwidth:
+            sw1 = 1
+        if sw1 == 1 and abs(phase[j]) > halfwidth:
             endti = j
-            break
+            sw1 = 2
     if endti <= startti:
         startti, endti = midti, min(n, midti + 1)
     W = max(1, endti - startti)
@@ -292,32 +324,60 @@ def _do_shift(t, flux_rel, model_rel, geom):
         if off_prisec(pr, 6.0) and chi2[k] > chiouthigh:
             chiouthigh = chi2[k]; sechigh = pr
 
-    # chi2 median out of pri+sec (L811-825)
-    wf = 2.0
-    pool = []
-    while len(pool) < max(3, 0.1 * n) and wf > 0.0:
-        for k in range(n):
-            pr = shph[k]
-            if off_prisec(pr, wf):
-                pool.append(chi2[k])
-        wf -= 0.01
-    chi2med = float(np.median(pool)) if len(pool) else chi2inlow
+    # chi2med + FRed pool (C++ L811-843): a "outside primary & secondary"
+    # selection with widthfac starting at 2.  NOTE THE C++ SYNTAX: the
+    # for-loop body is the single `if (...) { ... }` statement; the
+    # `widthfac -= 0.01;` on the following line (cosmetically indented as
+    # if, but a SIBLING after the loop) runs ONCE PER WHILE-PASS, i.e. the
+    # band width is FIXED within a pass.  Pass 1 (band = 2x the transit
+    # width around the primary and secondary phases) already collects
+    # >= 0.1*ndat points (8107/10436 here), so the while loop STOPS at
+    # widthfac == 2.  The pool is therefore everything OUTSIDE two fixed
+    # 2x-transit bands -- NOT all points and NOT a per-index shrinking
+    # scan.  (Both the chi2med loop and the FRed loop do exactly this;
+    # they produce identical index sets.)
+    #  Also: the C++ secondary "+period" clause is a C-precedence
+    #  tautology --  (A||B)+period  is always nonzero  -- so the
+    #  secondary contributes only its base and -period window tests.
+    def _pool_mask(wf_):
+        a1 = prlo + wf_ * tstart_p; b1 = prlo + wf_ * tend_p
+        a2 = seclo + wf_ * tstart_p; b2 = seclo + wf_ * tend_p
+        # NOTE: the C++ secondary "+period" clause is a C-precedence
+        # tautology  ((A||B)+period, always nonzero)  in THEIR phase frame
+        # (−0.25, 0.75]*P, where the sec band [0.61, 0.76] sits fully
+        # in-range and the +P copy is out of range.  In OUR centred frame
+        # (−0.5, 0.5]*P that same physical band is the base copy OR the
+        # +P copy (whichever wraps in-range) -- so we MUST keep a real +P
+        # clause for the secondary, exactly like the primary's.
+        return (((shph < a1) | (shph > b1)) &
+                ((shph < a1 + P) | (shph > b1 + P)) &
+                ((shph < a1 - P) | (shph > b1 - P)) &
+                ((shph < a2) | (shph > b2)) &
+                ((shph < a2 + P) | (shph > b2 + P)) &
+                ((shph < a2 - P) | (shph > b2 - P)))
+    wf0 = 2.0                                     # C++: widthfac = 2 at start
+    pool = _pool_mask(wf0)
+    ntmp = int(pool.sum())
+    while ntmp < 0.1 * n and wf0 > -1.0e3:        # C++ while; cap = safety
+        wf0 -= 0.01                               # once per pass (after the for)
+        pool = _pool_mask(wf0)
+        ntmp = int(pool.sum())
+    if ntmp == 0:
+        pool = np.ones(n, dtype=bool); ntmp = n
 
-    # FRed (L828-843)
-    wf = 2.0
-    oot_resid = []; oot_depth = []
-    while len(oot_resid) < 3 and wf > 0.0:
-        for k in range(n):
-            pr = shph[k]
-            if off_prisec(pr, wf):
-                jx = (k + midti) % n
-                oot_resid.append(flux_rel[jx] - model_rel[jx])
-                oot_depth.append(tdepth * (chi2[k] - chi2med) / (chi2inlow - chi2med))
-        wf -= 0.01
-    oot_resid = np.array(oot_resid); oot_depth = np.array(oot_depth)
-    rms_oot = math.sqrt(np.mean(oot_resid ** 2)) if oot_resid.size else rmsmin
-    stdev_d = math.sqrt(np.mean((oot_depth - np.mean(oot_depth)) ** 2)) if oot_depth.size > 1 else 0.0
-    fred = float(np.sqrt(nintrans) * stdev_d / rms_oot) if rms_oot > 0 else 0.0
+    chi2med = float(np.median(chi2[pool]))       # L825: median of the pool
+
+    # FRed (C++ L831-843): SAME index pool -> rms of the residuals
+    # (flux - model with the FINAL scaled model, L836) and the stdev of
+    # the convolved depths  tdepth*(chi2-chi2med)/(chi2inlow-chi2med).
+    #  C++ OVERWRITES rmsmin at L842, and depsig (L863) uses that value.
+    all_resid = flux_rel - model_rel
+    denmed = (chi2inlow - chi2med)
+    conv_pool = tdepth * (chi2[pool] - chi2med) / denmed if denmed != 0 else np.zeros(ntmp)
+    rms_oot = float(math.sqrt(np.mean(all_resid[pool] ** 2)))
+    stdev_d = float(math.sqrt(np.mean((conv_pool - conv_pool.mean()) ** 2))) if ntmp > 1 else 0.0
+    fred = float(math.sqrt(nintrans) * stdev_d / rms_oot) if rms_oot > 0 else 0.0
+    rmsmin = rms_oot                                      # C++ L842: overwritten
 
     # FA thresholds (L846-847)
     sigfa1 = math.sqrt(2.0) * _inverfc(dur / (period * 20000.0))
@@ -359,6 +419,7 @@ def _do_shift(t, flux_rel, model_rel, geom):
              prilowtime=prilowtime, seclowtime=seclowtime,
              terlowtime=terlowtime, sechightime=sechightime,
              nintrans=nintrans, chi2med=chi2med, chi2inlow=chi2inlow, rmsmin=rmsmin,
+             pool_ntmp=ntmp, pool_rms=rms_oot, pool_stdev=stdev_d,
              conv_phase=conv_phase, conv_ppm=conv * 1e6)
     return R
 
@@ -748,7 +809,13 @@ def _render(full, M, Tat, Oe, g, time, period, epoch, binsize_unit, label,
     # full-phase data: kept points (phase unit, flux ppm) + binned; the plot
     # model (flat-bottom trapezoid) is built below from the kept model curve
     kp = M["kept_phase"] / period
-    kf = M["kept_flux"] * 1e6
+    # The kept flux sits on the C++ baseline (flux offset by MODE(model), so
+    # out-of-transit ~ +56ppm here, NOT zero).  Statistics are computed on
+    # that baseline (MODSCALE/chi2/FRed must match the C++); the DISPLAY is
+    # re-centred so the OOT median rides the red 0 line, as on the TEC pages.
+    _ootm = np.abs(M["kept_model"]) < 1e-12
+    fbase_ppm = float(np.median(M["kept_flux"][_ootm])) * 1e6 if _ootm.any() else 0.0
+    kf = M["kept_flux"] * 1e6 - fbase_ppm
 
     def _wrap(x):
         x = np.asarray(x, float)
@@ -756,12 +823,12 @@ def _render(full, M, Tat, Oe, g, time, period, epoch, binsize_unit, label,
         return np.where(out < -0.5, out + 1.0, out)
 
     kp = _wrap(kp)
-    bins_full = _bin(_wrap(M["kept_phase"] / period), M["kept_flux"] * 1e6, binsize_unit)
+    bins_full = _bin(_wrap(M["kept_phase"] / period), M["kept_flux"] * 1e6 - fbase_ppm, binsize_unit)
 
     # per-event binned curves + model scale (relative to primary tdepth)
     def event_binned(sub):
         if sub.get("ok") and sub["kept_phase"].size:
-            return _bin(_wrap(sub["kept_phase"] / period), sub["kept_flux"] * 1e6, binsize_unit)
+            return _bin(_wrap(sub["kept_phase"] / period), sub["kept_flux"] * 1e6 - fbase_ppm, binsize_unit)
         return (np.array([]), np.array([]), np.array([]))
 
     b_odd = event_binned(Oe["odd"])
@@ -815,7 +882,7 @@ def _render(full, M, Tat, Oe, g, time, period, epoch, binsize_unit, label,
     # the dip is at 0 and the seam is 0.25+ away from every feature.
     fold_ph = M["kept_phase"] / period
     fold_ph = np.where(fold_ph < -0.25, fold_ph + 1.0, fold_ph)
-    fold_x, fold_y = _folded_smooth(fold_ph, M["kept_flux"] * 1e6)
+    fold_x, fold_y = _folded_smooth(fold_ph, M["kept_flux"] * 1e6 - fbase_ppm)
     if fold_x.size:
         # The robust-GCV smoother rings just outside the steep transit edges
         # (Gibbs plateaus, +50..+110 ppm one side, -80..-130 the other); a
