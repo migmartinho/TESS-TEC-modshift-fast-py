@@ -2,49 +2,79 @@
 
 Runs the standalone TEC modshift page engine
 (`modshift_tess.py` -> `modshift_page.py`, see
-`doc/modshift_page.md`) over a **CSV list of TCEs**, downloading the SPOC
-DV-TCE products for each target, and writing **all per-run products into one
-folder per (target, sector-run)**.
+`doc/modshift_page.md`) over a **CSV list of TCEs** (e.g. the output of the
+ExoMiner SPOC TCE vetter: one row per TCE + prediction), and writes **all
+per-run products into one folder per (target, sector-run)**.
 
 Each (target, sector-run, planet) job runs in its own **worker process**
-(`ProcessPoolExecutor`), so different targets/sector-runs run in parallel on
+(`ProcessPoolExecutor`), so different targets/runs execute in parallel on
 multiple cores.
 
-## 1. Input CSV
+## 1. What a job does
+
+For a row `<tic>-<planet> run=NN[-MM]`:
+
+1. **Seed XML (the run's DV XML).** Scans the run's sectors most-recent
+   first (from `end` down to `start`); the first DV XML — user
+   `--xml-dir`, then MAST cache, then a live MAST download — that
+   *carries the TCE record for that planet* is the run's ephemeris seed
+   (period/epoch/duration/depth + limb darkening), exactly what
+   `modshift_tess.py --dvxml` consumes.
+2. **Data sectors (what to federate).**
+   - if a sector list was given (CSV `sectors` column or `--sectors`) →
+     **use it** (overwrites everything else);
+   - else the run's DV XML root `sectorsObserved` bitmask, decoded to
+     sectors and restricted to the run range `start..end`;
+   - else auto-discovery: sectors with a TCE FITS product in the user
+     `--fits-dir` / MAST cache / MAST, restricted to the run range.
+3. **FITS per data sector** (`…dvt.fits` preferred over `…vt.fits` when
+   both match), resolved in order: user `--fits-dir` → MAST cache → live
+   MAST download with retries. `--local-only` disables the network.
+4. Runs the page engine on the federated flux → two pages
+   (`_alt`, `_med`) + one `<page>.stats.json` each + the driver log, all in
+   the run's folder.
+
+Product resolution order (per file): **user directories → MAST cache →
+MAST live**.  A job whose products cannot be resolved fails *that job only*;
+all failures are recorded in `summary.json` with their log path.
+
+## 2. Input CSV
 
 Header row required. Columns:
 
 | column      | required | meaning                                                                 |
 |-------------|----------|-------------------------------------------------------------------------|
-| `uid`       | yes      | TCE unique id `<tic_id>-<planet_number>_S<sector_run>[-…]`, e.g. `12345678-1-S2-6`. Parsed with the regex `^(\d+)-(\d+)[-_]S(\d+)`; trailing tokens are ignored. |
-| `target_id` | yes      | TIC id (numeric). Must match the tic in `uid` (strict check).           |
-| `sector_run`| yes      | the sector that labels/triggers this run (`75` or `S75`). Must match the sector in `uid`. Used for the folder and page names. |
-| `planet`    | no       | planet number; overrides the `uid`-parsed value (defaults to its value) |
-| `sectors`   | no       | explicit federation, e.g. `S55,S75,S82`. If omitted the wrapper auto-discovers every sector with a SPOC product for the target and federates them (the TEC default: a run uses the target's full multi-sector baseline — for TOI-3530 the S75 run federates S55+S75+S82). |
+| `uid`       | yes      | TCE unique id `<tic_id>-<planet_number>_S<start>[-end]` — the single-sector form `…_S75` means `start=end=75`; e.g. `12345678-1-S2-6` = TIC 12345678, planet 1, run S2–S6. Trailing tokens are ignored. |
+| `target_id` | yes      | TIC id (numeric). Must match the tic in `uid`.                          |
+| `sector_run`| yes      | the sector run `<start>-<end>` (or a single `75`). Identifies *which run* the TCE belongs to (seed-XML selection + range for the default sectors). Must match the `uid` parse. |
+| `planet`    | no       | planet number; overrides the `uid`-parsed value                        |
+| `sectors`   | no       | explicit FEDERATED sector list (e.g. `"S55,S75,S82"` — quoted, it contains commas). **Overwrites** the DV XML's `sectorsObserved` information (and auto-discovery). |
 
 Example:
 
 ```csv
 uid,target_id,sector_run,sectors
-64214215-1_S75,64214215,75,"S55,S75,S82"
-12345678-2-S30,12345678,30,
+64214215-1_S55-82,64214215,55-82,
+12345678-1-S2-6,12345678,2-6,"2,3,4,5,6"
 ```
 
-(`sectors` cells contain commas, so they must be quoted in the CSV; leaving
-the column empty = auto-discover the target's sectors.)
-
-(The user-side id `12345678-1-S2-6` parses to TIC 12345678, planet 1,
-S2 — the final `-6` is a trailing token and ignored.)
-
-## 2. Usage
+## 3. Usage
 
 ```bash
-# normal run (downloads from MAST, 2 parallel workers, default dirs):
-python tec_wrapper.py --csv tce_list.csv --workdir /data/tec_out --nproc 2
+# default: DV-XML sectorsObserved, MAST as needed (ExoMiner-style input):
+python tec_wrapper.py --csv tce_list.csv --workdir /data/tec_out --nproc 4
 
-# explicit federation, offline (the products must already be in the cache):
-python tec_wrapper.py --csv tce_list.csv --sectors S55,S75,S82 \
-    --cache-dir /data/tec_cache --local-only
+# user-supplied product directories (no network at all):
+python tec_wrapper.py --csv tce_list.csv --nproc 4 \
+    --xml-dir /data/dvxml --fits-dir /data/tess_phot --local-only
+
+# several dirs per kind (all searched, in order):
+python tec_wrapper.py --csv tce_list.csv \
+    --fits-dir /data/spoc_r4 --fits-dir /data/spoc_r5 \
+    --xml-dir  /data/dvxml   --cache-dir /data/mastrace
+
+# explicit data sectors for every job (overrides the DV XML):
+python tec_wrapper.py --csv tce_list.csv --sectors S55,S75,S82
 
 # parse + group + print the plan, run nothing:
 python tec_wrapper.py --csv tce_list.csv --dry-run
@@ -52,68 +82,73 @@ python tec_wrapper.py --csv tce_list.csv --dry-run
 
 Key options:
 
-| option        | default        | meaning                                                    |
-|---------------|----------------|------------------------------------------------------------|
-| `--csv`       | (required)     | the TCE list CSV                                            |
-| `--workdir`   | `tec_out`      | root output folder (one `<tic16>_S<NN>` folder per job)     |
-| `--cache-dir` | `_mastrace_cache` | MAST product cache (`<tic16>` subdir per target)        |
-| `--nproc`     | min(4, cores)  | parallel workers                                           |
-| `--sectors`   | auto-discover  | federated sectors for every job (comma list)               |
-| `--label`     | `TIC <tic> TCE p<planet>` | page header label; supports `%T`, `%P`, `%S`  |
-| `--local-only`| off            | never touch the network; products must be in the cache     |
-| `--retries`   | 2              | per-product download retries                                |
-| `--timeout-s` | 1800           | per-job wall timeout                                        |
-| `--dry-run`   | off            | parse + group + print the plan; run nothing                 |
+| option         | default          | meaning                                                  |
+|----------------|------------------|----------------------------------------------------------|
+| `--csv`        | (required)       | the TCE list CSV                                          |
+| `--workdir`    | `tec_out`        | root output folder                                        |
+| `--cache-dir`  | `_mastrace_cache`| MAST product cache (`tess_phot_<tic16>` subdir)          |
+| `--fits-dir`   | (none)           | dir with DV-TCE FITS files; repeatable; searched before MAST |
+| `--xml-dir`    | (none)           | dir with DV XML files; repeatable; searched before MAST  |
+| `--nproc`      | min(4, cores)    | parallel workers                                         |
+| `--sectors`    | DV-XML default   | explicit data sectors for every job (override)           |
+| `--label`      | `TIC <tic> TCE p<planet>` | page label; supports `%T`, `%P`, `%S`            |
+| `--local-only` | off              | never touch the network; user dirs + cache only          |
+| `--retries`    | 2                | per-product download retries                               |
+| `--timeout-s`  | 1800             | per-job wall timeout                                       |
+| `--dry-run`    | off              | parse + group + print the plan; run nothing                |
 
 Exit code: 0 if every job produced its pages, 1 if any job failed, 2 on
 CSV/argument errors.
 
-## 3. What a job produces
+## 4. What a job produces
 
-For a row `<tic>-<planet>_S<sector>`:
+For `64214215-1_S55-82` (run S55–S82):
 
 ```
 workdir/
-  <tic16>_S<NN>/                          # one folder per (target, sector-run)
-    modshift_<tic16>_<pn>_S<NN>_alt.pdf   # page: alternate detrend (iteration 2)
-    modshift_<tic16>_<pn>_S<NN>_alt.stats.json
-    modshift_<tic16>_<pn>_S<NN>_med.pdf   # page: DV median-filtered flux (iteration 1)
-    modshift_<tic16>_<pn>_S<NN>_med.stats.json
-    run_S<NN>_p<pn>.log                   # full driver console output
-  summary.json                            # batch status + all result dicts
-cache_dir/
-  tess_phot_<tic16>/                      # SPOC products (dvt|vt .fits + .dvr.xml)
+  0000000064214215_S55-82/          # one folder per (target, run)
+    modshift_0000000064214215_01_S55-82_alt.pdf      # alternate detrend (iteration 2)
+    modshift_0000000064214215_01_S55-82_alt.stats.json
+    modshift_0000000064214215_01_S55-82_med.pdf      # DV median-filtered flux (iteration 1)
+    modshift_0000000064214215_01_S55-82_med.stats.json
+    run_S55-82_p1.log                # full driver console output
+  summary.json                       # per-job status, data sectors, seed XML, pages
+cache-dir/
+  tess_phot_0000000064214215/        # MAST-resolved products
 ```
 
-The `<page>.stats.json` files are machine-readable (machine-written by
-`modshift_tess.py`): ephemeris + `fit` block (To, depth, T14, T23, sigma,
-chi2) + the full stat vector (sig\*, FA1/FA2, FRed, DMM, Shape, TAT,
-odd/even and left/right class depths, pool stats, feature phases) + the
-red-flag set. Batch consumers should read these instead of parsing the log.
+The `<page>.stats.json` files (machine-written by `modshift_tess.py`)
+carry: ephemeris, the `fit` block (To, depth, T14, T23, sigma, chi2), the
+full stat vector (sig\*, FA1/FA2, FRed, DMM, Shape, TAT, odd/even and
+left/right class depths, pool stats, feature phases) and the red-flag set.
+`summary.json` also records, per job, the data sectors actually used and
+the seed XML path.
 
-### Federation note
+## 5. Notes and caveats
 
-The page for a `(target, sector_run)` pair is computed on the **federated**
-photometry of the target (all requested/auto-discovered sectors, conditioned
-per-visit and concatenated — exactly what `make_fluxes` in `dvt_fluxes.py`
-and the real pipeline's `federate_toiWtce.py` do). `sector_run` labels the
-run (folder name, page name) and selects the DV-XML ephemeris seed; it is
-not restricted to a single sector.
-
-## 4. Notes and caveats
-
-- **MAST live path** uses the same astroquery query pattern as the repo's
-  existing `fetch_dvxml` helper (`Observations.query_criteria(target_name=…)`
-  + product-list filter for `…dvt.fits`/`…vt.fits`/`…dvr.xml`). In some
-  sandboxed environments MAST cannot resolve a TIC as a `target_name`; the
-  `--local-only` path (pre-seeded cache) is the verified fallback and is what
-  the end-to-end test runs used.
-- **Per-job isolation:** a failed target/sector (missing product, driver
-  crash, timeout) never affects other jobs; the failure is recorded in
-  `summary.json` with its log path.
-- **Parallelism model:** one OS process per (target, sector-run, planet)
-  job. Each worker pays the interpreter/imports cost once and then runs all
-  jobs assigned to it (so large lists amortize startup).
-- The engine and its output contract are documented in `doc/modshift_page.md`;
-  `doc/comparison_TIC64214215.md` has the validation against the real
-  pipeline and the C++ ground truth.
+- **Filenames:** user-dir files may use any naming scheme — they are matched
+  by TIC (padded or not) + a sector token (1–4 digits, `s`-optional) in the
+  name; `…dvt.fits` is preferred over `…vt.fits` when both match a sector.
+- **Seeds:** if a target directory holds *different* TCE records for the
+  same sector (as happens with mixed vintages of SPOC releases), the
+  first one in (sorted-filename) order carrying the planet wins — keep one
+  record per sector per target in the same directory for deterministic
+  seeds.
+- **MAST live path** uses the same astroquery query as the repo's existing
+  `fetch_dvxml` helper (`query_criteria(target_name=…)` + product filter).
+  In some sandboxed environments MAST cannot resolve a TIC by name; the
+  `--local-only` + `--xml-dir/--fits-dir` path is the verified fallback
+  (used for the end-to-end tests below).
+- `sectorsObserved` is the DV-XML *root* attribute, a bitmask
+  (bit `i` from the right = sector `i`); legacy/derived XMLs may carry a
+  degraded bitmask — the wrapper then falls back to auto-discovery within
+  the run range (visible in `summary.json` → `sectors`).
+- **Parallelism:** one OS process per (target, run, planet) job; each
+  worker pays the interpreter/imports cost once and serves all jobs
+  assigned to it, so long lists amortize startup well.
+- Validated end-to-end (TOI-3530 / TIC 64214215, three-sector federation,
+  user dirs, offline): page statistics **bit-identical** to the
+  single-page reference runs (`doc/comparison_TIC64214215.md`) for the
+  identical seed+data configuration, via both the explicit-sector and the
+  DV-XML-`sectorsObserved` default paths; a bogus-TIC job failing in
+  isolation (error isolated, `summary.json` populated) is also covered.
