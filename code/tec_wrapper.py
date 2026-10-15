@@ -3,7 +3,8 @@
 tec_wrapper.py -- run the standalone TEC modshift page across a list of TCEs.
 
 Reads a CSV of TCEs (one row per TCE) and, for each distinct
-(target, sector-run) job, selects the DV-XML ephemeris seed of *that run*,
+(target, sector-run, mode) job, selects the DV-XML ephemeris seed of *that run*
+(in the row's SPOC product family),
 decides the set of sectors to federate (the target's `sectorsObserved` from
 that DV XML by default, or an explicit user-provided sector list), resolves
 the per-sector SPOC DV-TCE FITS products (from user-supplied directories,
@@ -13,7 +14,7 @@ their machine-readable ``.stats.json``.
 
 Jobs are split across separate OS processes
 (``concurrent.futures.ProcessPoolExecutor``), one per
-(target, sector-run, planet), so many TCEs run in parallel without the GIL.
+(target, sector-run, planet, mode), so many TCEs run in parallel without the GIL.
 
 CSV format
 ----------
@@ -35,6 +36,12 @@ sector_run   required    the sector run as ``<start>-<end>`` (or a single
                          XML, most recent sector first that carries the TCE)
                          and the range in which the default data sectors are
                          taken.  Must agree with the ``uid`` parse.
+mode         required    SPOC search mode ``2min`` or ``ffi`` — selects the
+                         product family (2-min ``tess<targetid>…`` vs FFI
+                         ``hlsp_tess-spoc_…``) for both the DV XML seed and
+                         the per-sector FITS, downloaded from MAST or
+                         matched in the user directories.  A ``--mode`` CLI
+                         value is used when the column is absent.
 planet       optional    planet number; overrides the ``uid``-parsed value.
 sectors      optional    explicit FEDERATED sector list, e.g. ``S55,S75,S82``.
                          If given (here or via ``--sectors``) it OVERWRITES
@@ -50,9 +57,21 @@ Product resolution order (per file)
 -----------------------------------
 1. user directories: ``--xml-dir`` (DV XMLs) and ``--fits-dir`` (DV-TCE
    FITS; ``…dvt.fits`` preferred over ``…vt.fits`` when both exist) — files
-   are matched by TIC id + sector token in the filename, any naming scheme;
+   are matched by TIC id + sector token in the filename;
 2. the MAST product cache (``--cache-dir`` / ``_mastrace_cache``);
 3. a live MAST download (astroquery), with retries.
+
+Mode (``2min``/``ffi``) selects the SPOC product FAMILY on the filename
+prefix — FFI products are ``hlsp_tess…`` and 2-min products
+``tess<targetid>…``.  Same-family files are always preferred over
+unrecognized ones (a fallback use is flagged in ``summary.json``).
+
+SPOC reprocessing runs: a (target, sector) may carry several DV XML files
+(one per SPOC run) — the newest run wins, i.e. the highest root
+``pipelineTaskId`` (then mtime, then name; all deterministic).  For FITS
+files the marker is the ``DVVERSN`` build (version + date), then mtime.  If
+there is also a FITS for the same sector from an older run, keep ONE
+product per (target, sector, mode) per directory to be unambiguous.
 
 With ``--local-only`` only step 1 (and the cache) is used.
 
@@ -100,13 +119,14 @@ PYTHON = sys.executable
 # ----------------------------------------------------------------------------
 @dataclasses.dataclass
 class TceRow:
-    """One row of the TCE list: a TCE (target, planet, sector-run range)."""
+    """One row of the TCE list: a TCE (target, planet, sector-run, mode)."""
 
     uid: str
     tic16: str                        # 16-digit zero-padded TIC (MAST style)
     planet: int                       # planet number (1-based)
     run_start: int                    # run range start sector (<= run_end)
     run_end: int                      # run range end sector
+    mode: str                         # data mode: "2min" or "ffi"
     sectors: Optional[Tuple[int, ...]]  # explicit data sectors, or None = default
     source_line: int                  # 1-based CSV line (for diagnostics)
 
@@ -117,9 +137,9 @@ class TceRow:
             else "%d-%d" % (self.run_start, self.run_end)
 
     @property
-    def key(self) -> Tuple[str, int, int]:
-        """Grouping key: (target, run start, run end)."""
-        return (self.tic16, self.run_start, self.run_end)
+    def key(self) -> Tuple[str, int, int, str]:
+        """Grouping key: (target, run start, run end, mode)."""
+        return (self.tic16, self.run_start, self.run_end, self.mode)
 
 
 # ----------------------------------------------------------------------------
@@ -219,7 +239,35 @@ def parse_uid(uid: str) -> Optional[Tuple[int, int, Tuple[int, int]]]:
     return int(m.group("tic")), int(m.group("pn")), (min(s1, s2), max(s1, s2))
 
 
-def parse_csv(path: str, default_sectors: Optional[Tuple[int, ...]] = None
+def _parse_mode(tok: str) -> str:
+    """Normalize a data-mode token to ``"2min"`` or ``"ffi"``.
+
+    Parameters
+    ----------
+    tok : str
+        The CSV/CLI mode token (``2min``, ``2-min``, ``2 min``, ``ffi``, ...).
+
+    Returns
+    -------
+    str
+        ``"2min"`` or ``"ffi"``.
+
+    Raises
+    ------
+    ValueError
+        If the token is not a recognized SPOC mode.
+    """
+    m = tok.strip().lower().replace("-", " ").replace("_", " ")
+    m = re.sub(r"\s+", " ", m)
+    if m in ("2min", "2 min", "2min mode"):
+        return "2min"
+    if m in ("ffi", "ffis", "fast", "fast mode", "ffi mode"):
+        return "ffi"
+    raise ValueError("unknown mode %r (want '2min' or 'ffi')" % tok)
+
+
+def parse_csv(path: str, default_sectors: Optional[Tuple[int, ...]] = None,
+              default_mode: Optional[str] = None
               ) -> List[TceRow]:
     """Read and validate the TCE list CSV into ``TceRow`` records.
 
@@ -251,6 +299,9 @@ def parse_csv(path: str, default_sectors: Optional[Tuple[int, ...]] = None
                    if c not in (reader.fieldnames or [])]
         if missing:
             raise ValueError("CSV is missing required column(s): %s" % ", ".join(missing))
+        if "mode" not in (reader.fieldnames or []) and default_mode is None:
+            raise ValueError("CSV has no 'mode' column and no --mode was given "
+                             "(need '2min' or 'ffi')")
         for i, raw in enumerate(reader, start=2):
             uid = (raw.get("uid") or "").strip()
             target = (raw.get("target_id") or "").strip()
@@ -279,6 +330,22 @@ def parse_csv(path: str, default_sectors: Optional[Tuple[int, ...]] = None
 
             planet = int((raw.get("planet") or "").strip() or uid_pn)
 
+            mode_field = (raw.get("mode") or "").strip()
+            if mode_field:
+                try:
+                    mode = _parse_mode(mode_field)
+                except ValueError as e:
+                    raise ValueError("line %d: %s" % (i, e))
+            elif default_mode is not None:
+                try:
+                    mode = _parse_mode(default_mode)
+                except ValueError as e:
+                    raise ValueError("%s" % e)
+            else:
+                raise ValueError(
+                    "line %d: missing 'mode' (need '2min' or 'ffi'; set the CSV "
+                    "column or --mode)" % i)
+
             sec_field = (raw.get("sectors") or "").strip()
             if sec_field:
                 sectors = tuple(_parse_sector(x) for x in re.split(r"[,\s]+", sec_field) if x)
@@ -290,7 +357,7 @@ def parse_csv(path: str, default_sectors: Optional[Tuple[int, ...]] = None
             rows.append(TceRow(
                 uid=uid, tic16=_pad_tic(tic), planet=planet,
                 run_start=col_run[0], run_end=col_run[1],
-                sectors=sectors, source_line=i,
+                mode=mode, sectors=sectors, source_line=i,
             ))
     if not rows:
         raise ValueError("CSV has a header but no data rows")
@@ -350,10 +417,132 @@ def _name_sectors(name: str) -> Set[int]:
     return out
 
 
+def _family_of(name: str) -> Optional[str]:
+    """SPOC product family from the filename convention.
+
+    The two SPOC DV data modes ship with different filename prefixes: FFI
+    (fast) products are ``hlsp_tess-spoc_…`` while the 2-min cadence
+    products are ``tess<targetid>…`` — the prefix is the mode selector.
+
+    Parameters
+    ----------
+    name : str
+        A filename (any case).
+
+    Returns
+    -------
+    ``"ffi"`` or ``"2min"`` or None
+        ``None`` when the name follows neither SPOC convention (e.g. an
+        internally generated ``tic…dvt…`` file) — such files are still
+        usable, but never preferred over a same-mode SPOC product.
+    """
+    low = name.lower()
+    if low.startswith("hlsp_tess"):
+        return "ffi"
+    if re.match(r"^tess\d", low):
+        return "2min"
+    return None
+
+
+def _xml_run_id(path: str) -> Optional[int]:
+    """Return the DV XML root's ``pipelineTaskId`` (SPOC reprocessing id).
+
+    SPOC assigns a new (monotonically increasing) task id to each DV run,
+    so a target/sector can end up with several DV XMLs — the highest id is
+    the latest reprocessing result.
+
+    Parameters
+    ----------
+    path : str
+        The DV XML file.
+
+    Returns
+    -------
+    int or None
+        The pipeline task id, or None if absent/unreadable.
+    """
+    try:
+        root = ET.parse(path).getroot()
+    except Exception:
+        return None
+    try:
+        v = int(root.get("pipelineTaskId") or 0)
+        return v or None
+    except (TypeError, ValueError):
+        return None
+
+
+def _fits_dversion(path: str) -> Optional[Tuple[Tuple[int, ...], int]]:
+    """Return the FITS ``DVVERSN`` as (version, build-date) for ordering.
+
+    SPOC builds are versioned (``spoc-5.0.104-20240131`` — version + date);
+    a newer SPOC build reprocessed the target later, so this is the
+    FITS-side "latest run" marker.
+
+    Parameters
+    ----------
+    path : str
+        The FITS file.
+
+    Returns
+    -------
+    (tuple of int, int) or None
+        (version components, build-date integer) or None if unreadable.
+    """
+    try:
+        from astropy.io import fits
+        v = fits.getval(path, "DVVERSN", 0)
+    except Exception:
+        return None
+    if not v:
+        return None
+    m = re.search(r"(\d+(?:\.\d+)*)(?:-(\d+))?", str(v))
+    if not m:
+        return None
+    ver = tuple(int(x) for x in m.group(1).split("."))
+    date = int(m.group(2) or 0)
+    return (ver, date)
+
+
+def _latest_pick(paths: List[str], kind: str) -> str:
+    """Pick the most recent product among candidates (deterministic ties).
+
+    Ordering: reprocessing marker first (``pipelineTaskId`` for DV XMLs,
+    ``DVVERSN`` for FITS — higher = newer SPOC run), then file mtime, then
+    filename — all descending, so identical products are still chosen with
+    a defined (last-resort alphabetical) order.
+
+    Parameters
+    ----------
+    paths : list of str
+        Candidate files (at least one).
+    kind : str
+        ``"xml"`` or ``"fits"`` — selects the reprocessing marker used.
+
+    Returns
+    -------
+    str
+        The most recent candidate path.
+    """
+    def _key(h: str) -> tuple:
+        if kind == "xml":
+            rid = _xml_run_id(h)
+            score = (rid is not None, rid if rid is not None else -1)
+        else:
+            dv = _fits_dversion(h)
+            score = (True, dv) if dv else (False, ((), 0))
+        return (score, os.path.getmtime(h), os.path.basename(h).lower())
+    return sorted(paths, key=_key, reverse=True)[0]
+
+
 def find_file_in_dirs(dirs: Sequence[str], tic16: str, sector: int,
-                      exts: Sequence[str], prefer: Optional[str] = None
-                      ) -> Optional[str]:
-    """Find the first file in ``dirs`` matching tic + sector + extensions.
+                      exts: Sequence[str], prefer: Optional[str] = None,
+                      family: Optional[str] = None) -> Optional[str]:
+    """Find the newest product in ``dirs`` matching tic + sector (+ family).
+
+    Directory order is significant (user dirs before cache): the first
+    directory that contains at least one match wins, and within it the most
+    recent product is chosen (``pipelineTaskId``/``DVVERSN``, then mtime).
 
     Parameters
     ----------
@@ -368,12 +557,17 @@ def find_file_in_dirs(dirs: Sequence[str], tic16: str, sector: int,
     prefer : str or None
         If given (e.g. ``"dvt.fits"``), files containing that substring are
         preferred over the others.
+    family : str or None
+        SPOC mode family (``"2min"``/``"ffi"``) to match on the filename
+        prefix; when given the search is STRICT — only same-family files are
+        returned (callers do the any-family fallback pass explicitly).
 
     Returns
     -------
     str or None
-        The first matching absolute path, or None.
+        The absolute path of the most recent matching file, or None.
     """
+    kind = "xml" if any(e.lower() == ".xml" for e in exts) else "fits"
     for d in dirs:
         if not d or not os.path.isdir(d):
             continue
@@ -393,11 +587,16 @@ def find_file_in_dirs(dirs: Sequence[str], tic16: str, sector: int,
             hits.append(os.path.join(d, n))
         if not hits:
             continue
+        if family:
+            fam = [h for h in hits if _family_of(os.path.basename(h)) == family]
+            if not fam:                   # strict family pass: this dir loses
+                continue
+            hits = fam
         if prefer:
             pref = [h for h in hits if prefer.lower() in os.path.basename(h).lower()]
             if pref:
                 hits = pref
-        return sorted(hits)[0]
+        return _latest_pick(hits, kind)
     return None
 
 
@@ -553,7 +752,8 @@ def discover_sectors(tic: str, cache_dir: Optional[str] = None) -> List[int]:
     return sorted(found)
 
 
-def _product_uri(obs, tag: str, wanted: str) -> Optional[Tuple[str, str]]:
+def _product_uri(obs, tag: str, wanted: str,
+                 family: Optional[str] = None) -> Optional[Tuple[str, str]]:
     """Find ``(dataURI, filename)`` for a sector tag + file type in a MAST table.
 
     Parameters
@@ -564,127 +764,48 @@ def _product_uri(obs, tag: str, wanted: str) -> Optional[Tuple[str, str]]:
         Sector tag substring to match in the product filename, e.g. ``s0075``.
     wanted : str
         File extension to match (case-insensitive), e.g. ``dvt.fits``.
+    family : str or None
+        SPOC mode family — restrict candidates to the matching filename
+        prefix (``hlsp_tess…`` for FFI, ``tess<targetid>…`` for 2-min).
 
     Returns
     -------
     (uri, basename) or None
     """
     from astroquery.mast import Observations
+    # candidates ranked by (same SPOC family, releaseVersion) — newest wins;
+    # on ties the first product-list entry is kept (stable, deterministic).
+    best: Optional[Tuple[tuple, str]] = None
     for p in Observations.get_product_list(obs):
         fn = str(p.get("productFilename", ""))
-        if tag in fn and fn.lower().endswith(wanted):
-            uri = p.get("dataURI")
-            if uri:
-                return (uri, os.path.basename(uri))
-    return None
-
-
-def fetch_products(tic: str, sectors: Sequence[int], cache_dir: str,
-                   fits_dirs: Sequence[str] = (),
-                   xml_dir: Optional[str] = None,
-                   local_only: bool = False, retries: int = 2
-                   ) -> Tuple[List[str], str]:
-    """Resolve the per-sector DV-TCE FITS files + one DV-XML for the target.
-
-    Per file: user directories first, then the MAST cache, then a live MAST
-    download (skipped for ``local_only``).
-
-    Parameters
-    ----------
-    tic : str
-        TIC id (padded or not).
-    sectors : sequence of int
-        Sectors to federate (each should yield one ``…dvt.fits``/``…vt.fits``).
-    cache_dir : str
-        MAST cache directory (created if absent).
-    fits_dirs : sequence of str
-        User-supplied FITS directories (searched before MAST).
-    xml_dir : str or None
-        User-supplied DV-XML directory (searched before MAST).
-    local_only : bool
-        If True, never touch the network; missing files raise.
-    retries : int
-        Retry attempts per product on download failure.
-
-    Returns
-    -------
-    (list of fits paths, xml path)
-    """
-    os.makedirs(cache_dir, exist_ok=True)
-    tic16 = _pad_tic(tic)
-
-    def _mast_obs():
-        from astroquery.mast import Observations
-        return Observations.query_criteria(target_name=tic16)
-
-    def _dl(uri: str, dest: str, tries: int) -> None:
-        """Download with retries + linear backoff; raise if all attempts fail."""
-        last = None
-        from astroquery.mast import Observations
-        for k in range(tries + 1):
-            try:
-                Observations.download_file(uri, local_path=dest, cache=True, verbose=False)
-                if os.path.exists(dest):
-                    return
-            except Exception as e:      # noqa: BLE001 - retry on MAST hiccups
-                last = e
-                time.sleep(1.5 * (k + 1))
-        raise RuntimeError("download failed for %s: %s" % (uri, last))
-
-    fits: List[str] = []
-    for s in sectors:
-        got = find_file_in_dirs(list(fits_dirs), tic16, s, (".fits",), prefer="dvt.fits")
-        if got is None:
-            got = find_file_in_dirs([cache_dir], tic16, s, (".fits",), prefer="dvt.fits")
-        if got is None and not local_only:
-            obs = _mast_obs()
-            tag = "s%04d" % s
-            for wanted in ("dvt.fits", "vt.fits"):
-                hit = _product_uri(obs, tag, wanted)
-                if hit:
-                    uri, base = hit
-                    dest = os.path.join(cache_dir, base)
-                    if not os.path.exists(dest):
-                        _dl(uri, dest, retries)
-                    got = dest
-                    break
-        if got is None:
-            raise RuntimeError(
-                "no FITS product for TIC %s sector %d (checked %d dir(s), cache%s)"
-                % (tic, s, len(list(fits_dirs) + [cache_dir]),
-                   ", no MAST (local-only)" if local_only else ""))
-        fits.append(got)
-
-    # DV XML: the caller already resolved the run's seed XML when possible;
-    # as a fallback pick any sector's dvr.xml (first sector wins).
-    for s in sectors:
-        got = (find_file_in_dirs([xml_dir] if xml_dir else [], tic16, s, (".xml",))
-               or find_file_in_dirs([cache_dir], tic16, s, (".xml",)))
-        if got:
-            return fits, got
-    if not local_only:
-        obs = _mast_obs()
-        for s in sectors:
-            hit = _product_uri(obs, "s%04d" % s, "dvr.xml")
-            if hit:
-                uri, base = hit
-                dest = os.path.join(cache_dir, base)
-                if not os.path.exists(dest):
-                    _dl(uri, dest, retries)
-                return fits, dest
-    raise RuntimeError("no DV-XML product found for TIC %s" % tic)
+        if not (tag in fn and fn.lower().endswith(wanted)):
+            continue
+        uri = p.get("dataURI")
+        if not uri:
+            continue
+        fam_ok = (family is None) or (_family_of(fn) == family)
+        rel = str(p.get("releaseVersion", "") or "")
+        if best is None or (fam_ok, rel) > best[0]:
+            best = ((fam_ok, rel), str(uri))
+    if best is None:
+        return None
+    return best[1], os.path.basename(best[1])
 
 
 def resolve_seed_xml(tic: str, planet: int, run_start: int, run_end: int,
                      xml_dirs: Sequence[str], cache_dir: str,
-                     local_only: bool = False
-                     ) -> Tuple[Optional[str], List[int]]:
+                     local_only: bool = False,
+                     mode: Optional[str] = None
+                     ) -> Tuple[Optional[str], List[int], Optional[str]]:
     """Resolve the DV-XML seed of the run + its observed-sector list.
 
     Scans the run's sectors most-recent-first; the first XML (user dirs,
     then MAST cache, then a live MAST download) that carries the TCE record
-    for ``planet`` is the run's XML.  Its root ``sectorsObserved`` list is
-    returned alongside (possibly empty for legacy files).
+    for ``planet`` is the run's XML.  When ``mode`` is given, a first pass
+    accepts only same-mode SPOC XMLs (``hlsp_tess…`` for FFI, ``tess…`` for
+    2-min); if no sector yields one, a second pass accepts any DV XML (the
+    fallback is reported so the summary can flag it).  Within a sector, the
+    newest SPOC run wins (highest root ``pipelineTaskId``, then mtime).
 
     Parameters
     ----------
@@ -700,26 +821,38 @@ def resolve_seed_xml(tic: str, planet: int, run_start: int, run_end: int,
         The MAST cache root.
     local_only : bool
         If True, MAST (cache and live) is not used.
+    mode : str or None
+        Data mode ``"2min"``/``"ffi"`` (family filter), or None.
 
     Returns
     -------
-    (xml path or None, list of int)
+    (xml path or None, list of int, note or None)
+        The seed XML, its ``sectorsObserved`` sectors, and the note
+        ``"seed-family-fallback"`` when the seed came from the any-XML pass
+        (None when the same-mode family matched).
     """
     tic16 = _pad_tic(tic)
-    for s in range(run_end, run_start - 1, -1):
-        got = find_file_in_dirs(xml_dirs, tic16, s, (".xml",))
-        if got is None:
-            got = find_file_in_dirs([cache_dir], tic16, s, (".xml",))
-        if got is None and not local_only:
-            got = _mast_xml(tic16, s, cache_dir)
-        if got is None:
-            continue
-        if xml_has_planet(got, planet):
-            return got, xml_observed_sectors(got)
-    return None, []
+    # pass 1: same-mode SPOC family only; pass 2: any DV XML.
+    fam = mode if mode in ("2min", "ffi") else None
+    for family in ([fam, None] if fam else [None]):
+        for s in range(run_end, run_start - 1, -1):
+            got = find_file_in_dirs(xml_dirs, tic16, s, (".xml",), family=family)
+            if got is None:
+                got = find_file_in_dirs([cache_dir], tic16, s, (".xml",),
+                                        family=family)
+            if got is None and not local_only:
+                got = _mast_xml(tic16, s, cache_dir, family)
+            if got is None:
+                continue
+            if xml_has_planet(got, planet):
+                note = None if family is not None \
+                    else ("seed-family-fallback" if fam is not None else None)
+                return got, xml_observed_sectors(got), note
+    return None, [], None
 
 
-def _mast_xml(tic16: str, sector: int, cache_dir: str) -> Optional[str]:
+def _mast_xml(tic16: str, sector: int, cache_dir: str,
+              family: Optional[str] = None) -> Optional[str]:
     """Download one sector's ``…dvr.xml`` from MAST into the cache.
 
     Parameters
@@ -730,6 +863,8 @@ def _mast_xml(tic16: str, sector: int, cache_dir: str) -> Optional[str]:
         The sector.
     cache_dir : str
         Cache directory (created if absent).
+    family : str or None
+        SPOC mode family to filter on (``"2min"``/``"ffi"``).
 
     Returns
     -------
@@ -739,7 +874,7 @@ def _mast_xml(tic16: str, sector: int, cache_dir: str) -> Optional[str]:
     try:
         from astroquery.mast import Observations
         obs = Observations.query_criteria(target_name=tic16)
-        hit = _product_uri(obs, "s%04d" % sector, "dvr.xml")
+        hit = _product_uri(obs, "s%04d" % sector, "dvr.xml", family)
         if not hit:
             return None
         uri, base = hit
@@ -767,7 +902,7 @@ def build_driver_cmd(tic: str, planet: int, run_label: str,
         Planet number within the DV XML.
     run_label : str
         The run label (``75`` or ``55-82``), used in the ``-o`` stem so the
-        page filename follows ``modshift_<tic>_<pn>_S<run>_<detrend>.pdf``.
+        page filename follows ``modshift_<tic>_<pn>_S<run>_<mode>_<detrend>.pdf``.
     fits : sequence of str
         The federated DV-TCE FITS files (one per sector).
     xml : str
@@ -804,7 +939,8 @@ def run_one_page(task: Dict) -> Dict:
     ----------
     task : dict
         Keys: ``tic`` (str), ``planet`` (int), ``run_start`` (int),
-        ``run_end`` (int), ``run_label`` (str), ``sectors``
+        ``run_end`` (int), ``run_label`` (str), ``mode`` (str),
+        ``sectors``
         (list[int] or None = DV-XML default), ``cache_dir`` (str),
         ``fits_dirs`` (list[str]), ``xml_dirs`` (list[str]),
         ``workdir`` (str), ``label`` (str), ``local_only`` (bool),
@@ -813,7 +949,7 @@ def run_one_page(task: Dict) -> Dict:
     Returns
     -------
     dict
-        ``{"tic","planet","run","status","out_dir","pages","wall_s",
+        ``{"tic","planet","run","mode","status","out_dir","pages","wall_s",
         "exit_code","error"}`` with ``status`` ``"ok"`` or ``"error"``.
     """
     tic = task["tic"]
@@ -821,35 +957,40 @@ def run_one_page(task: Dict) -> Dict:
     planet = int(task["planet"])
     run_start, run_end = int(task["run_start"]), int(task["run_end"])
     run_label = task["run_label"]
+    mode = task["mode"]
     cache_dir = task["cache_dir"]
     fits_dirs = list(task.get("fits_dirs") or [])
     xml_dirs = list(task.get("xml_dirs") or [])
     workdir = task["workdir"]
-    label = task["label"] or "TIC %s TCE p%d" % (tic, planet)
+    label = task["label"] or "TIC %s TCE p%d (%s)" % (tic, planet, mode)
 
-    out_dir = os.path.join(workdir, "%s_S%s" % (tic16, run_label))
+    page_tag = "S%s_%s" % (run_label, mode)
+    out_dir = os.path.join(workdir, "%s_%s" % (tic16, page_tag))
     os.makedirs(out_dir, exist_ok=True)
-    log_file = os.path.join(out_dir, "run_S%s_p%d.log" % (run_label, planet))
+    log_file = os.path.join(out_dir, "run_%s_p%d.log" % (page_tag, planet))
 
     result: Dict = {
         "tic": str(int(tic)), "planet": planet, "run": run_label,
-        "status": "error", "out_dir": out_dir, "pages": [],
+        "mode": mode, "status": "error", "out_dir": out_dir, "pages": [],
         "wall_s": 0.0, "exit_code": None, "error": None, "log": log_file,
     }
 
     try:
         # 1) the run's seed XML (most recent sector in the run range that
         #    carries this TCE), plus its observed-sector list (the default
-        #    data sectors).
-        xml_path, xml_secs = resolve_seed_xml(
+        #    data sectors).  Only same-mode SPOC XMLs are preferred; the
+        #    newest SPOC reprocessing run wins within a sector.
+        xml_path, xml_secs, seed_note = resolve_seed_xml(
             tic, planet, run_start, run_end, xml_dirs, cache_dir,
-            local_only=task["local_only"])
+            local_only=task["local_only"], mode=mode)
         if xml_path is None:
             raise RuntimeError(
                 "no DV XML carrying TIC %s planet %d in run sectors %d-%d "
                 "(checked %d xml dir(s) + MAST cache%s)"
                 % (tic, planet, run_start, run_end, len(xml_dirs),
                    ", no MAST (local-only)" if task["local_only"] else ""))
+        if seed_note:
+            result["seed_note"] = seed_note
 
         # 2) the data sectors: user override > DV XML sectorsObserved (within
         #    the run range) > auto-discover within the run range.
@@ -875,41 +1016,58 @@ def run_one_page(task: Dict) -> Dict:
 
         result["sectors"] = data_sectors
         result["seed_xml"] = xml_path
+        result["seed_task_id"] = _xml_run_id(xml_path)
 
         # 3) per-sector FITS (dvt preferred over vt): user dirs, cache, MAST.
         prod_cache = os.path.join(cache_dir, "tess_phot_%s" % tic16)
         os.makedirs(prod_cache, exist_ok=True)
 
         def _fits_for(s: int) -> str:
-            hit = find_file_in_dirs(fits_dirs, tic16, s, (".fits",), prefer="dvt.fits")
+            def _try(family: Optional[str]) -> Optional[str]:
+                h = find_file_in_dirs(fits_dirs, tic16, s, (".fits",),
+                                      prefer="dvt.fits", family=family)
+                if h is None:
+                    h = find_file_in_dirs([prod_cache], tic16, s, (".fits",),
+                                          prefer="dvt.fits", family=family)
+                if h is None and not task["local_only"]:
+                    from astroquery.mast import Observations
+                    tag = "s%04d" % s
+                    obs = Observations.query_criteria(target_name=tic16)
+                    for wanted in ("dvt.fits", "vt.fits"):
+                        u = _product_uri(obs, tag, wanted, family)
+                        if u:
+                            dest = os.path.join(prod_cache, u[1])
+                            if not os.path.exists(dest):
+                                Observations.download_file(u[0], local_path=dest,
+                                                            cache=True, verbose=False)
+                            if os.path.exists(dest):
+                                return dest
+                return h
+
+            hit = _try(mode)
+            fam_note = None
             if hit is None:
-                hit = find_file_in_dirs([prod_cache], tic16, s, (".fits",), prefer="dvt.fits")
-            if hit is None and not task["local_only"]:
-                from astroquery.mast import Observations
-                tag = "s%04d" % s
-                obs = Observations.query_criteria(target_name=tic16)
-                for wanted in ("dvt.fits", "vt.fits"):
-                    u = _product_uri(obs, tag, wanted)
-                    if u:
-                        dest = os.path.join(prod_cache, u[1])
-                        if not os.path.exists(dest):
-                            Observations.download_file(u[0], local_path=dest,
-                                                        cache=True, verbose=False)
-                        if os.path.exists(dest):
-                            hit = dest
-                            break
+                hit = _try(None)                        # last resort: any naming
+                fam_note = "fits-family-fallback"
             if hit is None:
                 raise RuntimeError(
                     "no FITS product for TIC %s sector %d "
                     "(checked %d dir(s) + MAST cache%s)"
                     % (tic, s, 1 + len(fits_dirs),
                        ", no MAST (local-only)" if task["local_only"] else ""))
+            if fam_note:
+                result.setdefault("notes", []).append(fam_note)
+            result.setdefault("fits_detail", {})[str(s)] = {
+                "path": hit,
+                "family": _family_of(os.path.basename(hit)) or "unrecognized",
+                "dversion": _fits_dversion(hit),
+            }
             return hit
 
         fits = [_fits_for(s) for s in data_sectors]
 
-        stem = os.path.join(out_dir, "modshift_%s_%02d_S%s_alt.pdf"
-                            % (tic16, planet, run_label))
+        stem = os.path.join(out_dir, "modshift_%s_%02d_%s_alt.pdf"
+                            % (tic16, planet, page_tag))
         cmd = build_driver_cmd(tic16, planet, run_label, fits, xml_path, label, stem)
     except Exception as e:      # noqa: BLE001 - setup/download failure
         result["error"] = "setup/download failed: %s" % e
@@ -930,16 +1088,16 @@ def run_one_page(task: Dict) -> Dict:
     result["exit_code"] = p.returncode
     result["wall_s"] = round(time.time() - t0, 3)
     for det in ("alt", "med"):
-        cand = os.path.join(out_dir, "modshift_%s_%02d_S%s_%s.pdf"
-                            % (tic16, planet, run_label, det))
+        cand = os.path.join(out_dir, "modshift_%s_%02d_%s_%s.pdf"
+                            % (tic16, planet, page_tag, det))
         if os.path.exists(cand):
             result["pages"].append(cand)
     result["stats"] = {
-        det: os.path.join(out_dir, "modshift_%s_%02d_S%s_%s.stats.json"
-                          % (tic16, planet, run_label, det))
+        det: os.path.join(out_dir, "modshift_%s_%02d_%s_%s.stats.json"
+                          % (tic16, planet, page_tag, det))
         for det in ("alt", "med")
-        if os.path.exists(os.path.join(out_dir, "modshift_%s_%02d_S%s_%s.stats.json"
-                                       % (tic16, planet, run_label, det)))
+        if os.path.exists(os.path.join(out_dir, "modshift_%s_%02d_%s_%s.stats.json"
+                                       % (tic16, planet, page_tag, det)))
     }
     result["status"] = "ok" if (p.returncode == 0 and result["pages"]) else "error"
     if result["status"] == "error":
@@ -956,19 +1114,19 @@ def group_tasks(rows: List[TceRow], workdir: str, cache_dir: str, label: str,
                 local_only: bool, retries: int, timeout_s: float,
                 sectors_override: Optional[Tuple[int, ...]]
                 ) -> List[Dict]:
-    """Collapse the CSV rows into one task per (target, run, planet).
+    """Collapse the CSV rows into one task per (target, run, planet, mode).
 
     Parameters
     ----------
     rows : list of TceRow
         Parsed CSV rows.
     workdir : str
-        Root output directory (a folder per target/run is created).
+        Root output directory (a folder per target/run/mode is created).
     cache_dir : str
         MAST product cache root.
     label : str
         Optional page label template (``%T``=tic, ``%P``=planet,
-        ``%S``=run label).
+        ``%S``=run label, ``%M``=mode).
     fits_dirs : sequence of str
         User-supplied DV-TCE FITS directories (forwarded to the worker).
     xml_dirs : sequence of str
@@ -985,25 +1143,26 @@ def group_tasks(rows: List[TceRow], workdir: str, cache_dir: str, label: str,
     Returns
     -------
     list of dict
-        One JSON-serialisable task dict per unique (tic, run, planet).
+        One JSON-serialisable task dict per unique (tic, run, planet, mode).
     """
     tasks: List[Dict] = []
     seen = set()
     for r in rows:
-        k = (r.tic16, r.run_start, r.run_end, r.planet)
+        k = (r.tic16, r.run_start, r.run_end, r.planet, r.mode)
         if k in seen:
-            continue                      # de-duplicate identical (tic, run, pn)
+            continue                      # de-duplicate identical tasks
         seen.add(k)
         sectors = r.sectors if r.sectors is not None else sectors_override
         lab = label
         if lab:
             lab = (lab.replace("%T", str(int(r.tic16)))
                    .replace("%P", str(r.planet))
-                   .replace("%S", r.run_label))
+                   .replace("%S", r.run_label)
+                   .replace("%M", r.mode))
         tasks.append({
             "tic": str(int(r.tic16)), "planet": r.planet,
             "run_start": r.run_start, "run_end": r.run_end,
-            "run_label": r.run_label,
+            "run_label": r.run_label, "mode": r.mode,
             "sectors": (list(sectors) if sectors else None),
             "cache_dir": cache_dir,
             "fits_dirs": list(fits_dirs or []),
@@ -1025,7 +1184,8 @@ def _summarise(results: Sequence[Dict], path: str) -> None:
     path : str
         Destination path of the summary file.
     """
-    ordered = sorted(results, key=lambda r: (r["tic"], r["run"], r["planet"]))
+    ordered = sorted(results, key=lambda r: (r["tic"], r["run"], r["planet"],
+                                             r.get("mode", "")))
     n_ok = sum(1 for r in ordered if r["status"] == "ok")
     with open(path, "w") as fh:
         json.dump({"n_tasks": len(ordered), "n_ok": n_ok,
@@ -1045,8 +1205,8 @@ def _report_one(i: int, n: int, r: Dict) -> None:
     tag = "ok  " if r["status"] == "ok" else "FAIL"
     pages = ", ".join(os.path.basename(x) for x in r["pages"]) or "-"
     err = (r.get("error") or "")[:80]
-    print("[%d/%d] %s TIC%-16s p%-2s S%-6s  %7.1fs  %s %s"
-          % (i, n, tag, r["tic"], r["planet"], r["run"],
+    print("[%d/%d] %s TIC%-16s p%-2s S%-6s %-4s %7.1fs  %s %s"
+          % (i, n, tag, r["tic"], r["planet"], r["run"], r.get("mode", "-"),
              r.get("wall_s", 0.0), pages, err))
 
 
@@ -1069,11 +1229,13 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     """
     ap = argparse.ArgumentParser(
         description="Run the standalone TEC modshift page across a list of TCEs "
-                    "(CSV), in parallel, one job per (target, sector-run, planet).")
+                    "(CSV), in parallel, one job per (target, sector-run, planet, mode).")
     ap.add_argument("--csv", required=True,
-                    help="TCE list CSV (uid,target_id,sector_run[,planet,sectors])")
+                    help="TCE list CSV (uid,target_id,sector_run,mode[,planet,sectors])")
+    ap.add_argument("--mode", default=None,
+                    help="data mode '2min' or 'ffi' when the CSV lacks a mode column")
     ap.add_argument("--workdir", default="tec_out",
-                    help="root output folder (one folder per target/sector-run)")
+                    help="root output folder (one folder per target/sector-run/mode)")
     ap.add_argument("--cache-dir", default="_mastrace_cache",
                     help="MAST product cache directory")
     ap.add_argument("--nproc", type=int, default=max(1, min(4, os.cpu_count() or 1)),
@@ -1098,7 +1260,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     args = ap.parse_args(argv)
 
     try:
-        rows = parse_csv(args.csv)
+        rows = parse_csv(args.csv, default_mode=args.mode)
     except ValueError as e:
         print("error: %s" % e, file=sys.stderr)
         return 2
@@ -1118,13 +1280,15 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     if args.dry_run:
         print("PLAN: %d job(s) from %d row(s); nproc=%d" % (len(tasks), len(rows), args.nproc))
-        for t in sorted(tasks, key=lambda x: (x["tic"], x["run_label"], x["planet"])):
-            print("  TIC%-16s  pn=%-2s  S%-6s  data-sectors=%s"
-                  % (t["tic"], t["planet"], t["run_label"],
+        for t in sorted(tasks, key=lambda x: (x["tic"], x["run_label"], x["planet"],
+                                              x.get("mode", ""))):
+            print("  TIC%-16s  pn=%-2s  S%-6s  %-4s  data-sectors=%s"
+                  % (t["tic"], t["planet"], t["run_label"], t.get("mode", "-"),
                      t["sectors"] or "DV-XML sectorsObserved (run %d-%d)"
                      % (t["run_start"], t["run_end"])))
             print("      -> %s" % os.path.join(args.workdir,
-                                              "%s_S%s" % (t["tic"].zfill(16), t["run_label"])))
+                                              "%s_S%s_%s" % (t["tic"].zfill(16),
+                                                            t["run_label"], t["mode"])))
         return 0
 
     os.makedirs(args.workdir, exist_ok=True)

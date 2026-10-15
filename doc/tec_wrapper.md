@@ -4,15 +4,15 @@ Runs the standalone TEC modshift page engine
 (`modshift_tess.py` -> `modshift_page.py`, see
 `doc/modshift_page.md`) over a **CSV list of TCEs** (e.g. the output of the
 ExoMiner SPOC TCE vetter: one row per TCE + prediction), and writes **all
-per-run products into one folder per (target, sector-run)**.
+per-run products into one folder per (target, sector-run, mode)**.
 
-Each (target, sector-run, planet) job runs in its own **worker process**
-(`ProcessPoolExecutor`), so different targets/runs execute in parallel on
-multiple cores.
+Each (target, sector-run, planet, mode) job runs in its own **worker
+process** (`ProcessPoolExecutor`), so different targets/runs execute in
+parallel on multiple cores.
 
 ## 1. What a job does
 
-For a row `<tic>-<planet> run=NN[-MM]`:
+For a row `<tic>-<planet> run=NN[-MM] mode=2min|ffi`:
 
 1. **Seed XML (the run's DV XML).** Scans the run's sectors most-recent
    first (from `end` down to `start`); the first DV XML — user
@@ -20,6 +20,11 @@ For a row `<tic>-<planet> run=NN[-MM]`:
    *carries the TCE record for that planet* is the run's ephemeris seed
    (period/epoch/duration/depth + limb darkening), exactly what
    `modshift_tess.py --dvxml` consumes.
+   Only the run's **same-mode SPOC family** is accepted in a first pass
+   (below "Mode and SPOC families"); if no sector of the run yields one,
+   an any-DV-XML fallback pass runs and the job's `summary.json` entry is
+   annotated.  Within a sector, the **newest SPOC run** wins
+   (highest XML root `pipelineTaskId`, then mtime, then name).
 2. **Data sectors (what to federate).**
    - if a sector list was given (CSV `sectors` column or `--sectors`) →
      **use it** (overwrites everything else);
@@ -29,7 +34,10 @@ For a row `<tic>-<planet> run=NN[-MM]`:
      `--fits-dir` / MAST cache / MAST, restricted to the run range.
 3. **FITS per data sector** (`…dvt.fits` preferred over `…vt.fits` when
    both match), resolved in order: user `--fits-dir` → MAST cache → live
-   MAST download with retries. `--local-only` disables the network.
+   MAST download with retries.  Same-mode SPOC files are preferred; if no
+   same-mode product exists for a sector, an any-naming product for that
+   sector is used and flagged (`summary.json` → `notes`).
+   `--local-only` disables the network.
 4. Runs the page engine on the federated flux → two pages
    (`_alt`, `_med`) + one `<page>.stats.json` each + the driver log, all in
    the run's folder.
@@ -37,6 +45,45 @@ For a row `<tic>-<planet> run=NN[-MM]`:
 Product resolution order (per file): **user directories → MAST cache →
 MAST live**.  A job whose products cannot be resolved fails *that job only*;
 all failures are recorded in `summary.json` with their log path.
+
+### Mode and SPOC families
+
+SPOC distributes the two DV data modes under different filename
+conventions, and one row of the CSV carries the mode (`2min` or `ffi`):
+
+| mode  | SPOC product filename convention                     |
+|-------|------------------------------------------------------|
+| `ffi` | `hlsp_tess-spoc_tess_phot_<tic16>-s<sect>_<NNNN>{vt,dvt}.fits` (+`…dvr.xml`) |
+| `2min`| `tess<targetid>-s<NNNN>-s<NNNN>-<tic16>_<NNNN>{vt,dvt}.fits` (+`…dvr.xml`) |
+
+The mode is therefore a **family selector**: when matching user
+directories, the cache, or MAST product lists, same-family files are
+always chosen first (strict); files following neither convention
+(e.g. internal `tic…dvt…` artifacts) are only a last resort and are
+flagged in `summary.json` (`notes: fits-family-fallback` /
+`seed_note: seed-family-fallback`).  The same-mode rule also **pairs the
+DV XML and the DV-TCE FITS of the same SPOC run** — both are selected
+from the same family, and within a sector the newest
+reprocessing-run product wins (below).
+
+### Newest SPOC reprocessing run
+
+A (target, sector) may carry **several** DV products — reprocessing
+releases the same sector more than once:
+
+- **DV XML:** the root attribute `pipelineTaskId` is SPOC's
+  per-run task id (monotonically increasing).  Among candidates of the
+  same (family, tic, sector), the **highest** id is the latest result.
+  Ties/absence fall back to file mtime, then filename (deterministic).
+- **FITS:** the header keyword `DVVERSN` carries the SPOC build
+  (e.g. `spoc-5.0.104-20240131` — version + date); the newest build wins,
+  then mtime, then filename.
+
+The chosen run is recorded per job: `summary.json` → `seed_task_id`
+(XML task id) and `fits_detail` (per-sector file path, its family and
+DVVERSN).  If you keep one product per (target, sector, mode) per
+directory — the normal SPOC product layout — same-run pairing is
+structural and nothing but the family filter applies.
 
 ## 2. Input CSV
 
@@ -47,16 +94,21 @@ Header row required. Columns:
 | `uid`       | yes      | TCE unique id `<tic_id>-<planet_number>_S<start>[-end]` — the single-sector form `…_S75` means `start=end=75`; e.g. `12345678-1-S2-6` = TIC 12345678, planet 1, run S2–S6. Trailing tokens are ignored. |
 | `target_id` | yes      | TIC id (numeric). Must match the tic in `uid`.                          |
 | `sector_run`| yes      | the sector run `<start>-<end>` (or a single `75`). Identifies *which run* the TCE belongs to (seed-XML selection + range for the default sectors). Must match the `uid` parse. |
+| `mode`      | yes*     | SPOC search mode `2min` or `ffi` — selects the product family (above) for the DV XML seed **and** the per-sector FITS. *If the column is absent entirely, a `--mode` CLI value is used instead (one mode for all rows). |
 | `planet`    | no       | planet number; overrides the `uid`-parsed value                        |
 | `sectors`   | no       | explicit FEDERATED sector list (e.g. `"S55,S75,S82"` — quoted, it contains commas). **Overwrites** the DV XML's `sectorsObserved` information (and auto-discovery). |
 
 Example:
 
 ```csv
-uid,target_id,sector_run,sectors
-64214215-1_S55-82,64214215,55-82,
-12345678-1-S2-6,12345678,2-6,"2,3,4,5,6"
+uid,target_id,sector_run,mode,sectors
+64214215-1_S55-82,64214215,55-82,2min,
+12345678-1-S2-6,12345678,2-6,ffi,"2,3,4,5,6"
 ```
+
+If the same TCE should be run in both modes, list it twice — the two
+jobs resolve their respective product families and land in separate
+folders (`…_S55-82_2min/`, `…_S55-82_ffi/`).
 
 ## 3. Usage
 
@@ -73,6 +125,9 @@ python tec_wrapper.py --csv tce_list.csv \
     --fits-dir /data/spoc_r4 --fits-dir /data/spoc_r5 \
     --xml-dir  /data/dvxml   --cache-dir /data/mastrace
 
+# CSV without a mode column -> one mode for every row:
+python tec_wrapper.py --csv tce_list.csv --mode 2min
+
 # explicit data sectors for every job (overrides the DV XML):
 python tec_wrapper.py --csv tce_list.csv --sectors S55,S75,S82
 
@@ -85,13 +140,14 @@ Key options:
 | option         | default          | meaning                                                  |
 |----------------|------------------|----------------------------------------------------------|
 | `--csv`        | (required)       | the TCE list CSV                                          |
+| `--mode`       | (from CSV)       | `2min` or `ffi`; used when the CSV lacks a `mode` column |
 | `--workdir`    | `tec_out`        | root output folder                                        |
 | `--cache-dir`  | `_mastrace_cache`| MAST product cache (`tess_phot_<tic16>` subdir)          |
 | `--fits-dir`   | (none)           | dir with DV-TCE FITS files; repeatable; searched before MAST |
 | `--xml-dir`    | (none)           | dir with DV XML files; repeatable; searched before MAST  |
 | `--nproc`      | min(4, cores)    | parallel workers                                         |
 | `--sectors`    | DV-XML default   | explicit data sectors for every job (override)           |
-| `--label`      | `TIC <tic> TCE p<planet>` | page label; supports `%T`, `%P`, `%S`            |
+| `--label`      | `TIC <tic> TCE p<planet> (<mode>)` | page label; supports `%T`, `%P`, `%S`, `%M` |
 | `--local-only` | off              | never touch the network; user dirs + cache only          |
 | `--retries`    | 2                | per-product download retries                               |
 | `--timeout-s`  | 1800             | per-job wall timeout                                       |
@@ -102,17 +158,19 @@ CSV/argument errors.
 
 ## 4. What a job produces
 
-For `64214215-1_S55-82` (run S55–S82):
+For `64214215-1_S55-82 mode=2min` (run S55–S82):
 
 ```
 workdir/
-  0000000064214215_S55-82/          # one folder per (target, run)
-    modshift_0000000064214215_01_S55-82_alt.pdf      # alternate detrend (iteration 2)
-    modshift_0000000064214215_01_S55-82_alt.stats.json
-    modshift_0000000064214215_01_S55-82_med.pdf      # DV median-filtered flux (iteration 1)
-    modshift_0000000064214215_01_S55-82_med.stats.json
-    run_S55-82_p1.log                # full driver console output
-  summary.json                       # per-job status, data sectors, seed XML, pages
+  0000000064214215_S55-82_2min/      # one folder per (target, run, mode)
+    modshift_0000000064214215_01_S55-82_2min_alt.pdf      # alternate detrend (iteration 2)
+    modshift_0000000064214215_01_S55-82_2min_alt.stats.json
+    modshift_0000000064214215_01_S55-82_2min_med.pdf      # DV median-filtered flux (iteration 1)
+    modshift_0000000064214215_01_S55-82_2min_med.stats.json
+    run_S55-82_2min_p1.log             # full driver console output
+  summary.json                       # per-job status, sectors, seed XML/run id,
+                                     #   per-sector FITS detail, pages
+  0000000064214215_S55-82_ffi/       # separate folder for the same TCE in FFI mode
 cache-dir/
   tess_phot_0000000064214215/        # MAST-resolved products
 ```
@@ -121,34 +179,50 @@ The `<page>.stats.json` files (machine-written by `modshift_tess.py`)
 carry: ephemeris, the `fit` block (To, depth, T14, T23, sigma, chi2), the
 full stat vector (sig\*, FA1/FA2, FRed, DMM, Shape, TAT, odd/even and
 left/right class depths, pool stats, feature phases) and the red-flag set.
-`summary.json` also records, per job, the data sectors actually used and
-the seed XML path.
+`summary.json` also records, per job, the data sectors actually used, the
+seed XML path + its SPOC `pipelineTaskId`, the per-sector FITS choice
+(path, family, DVVERSN), family-fallback notes, and the output pages.
 
 ## 5. Notes and caveats
 
-- **Filenames:** user-dir files may use any naming scheme — they are matched
-  by TIC (padded or not) + a sector token (1–4 digits, `s`-optional) in the
-  name; `…dvt.fits` is preferred over `…vt.fits` when both match a sector.
-- **Seeds:** if a target directory holds *different* TCE records for the
-  same sector (as happens with mixed vintages of SPOC releases), the
-  first one in (sorted-filename) order carrying the planet wins — keep one
-  record per sector per target in the same directory for deterministic
-  seeds.
+- **Filenames:** user-dir files are matched by TIC (padded or not) + a
+  sector token (1–4 digits, `s`-optional) in the name; `…dvt.fits` is
+  preferred over `…vt.fits` when both match a sector.  SPOC-convention
+  names (`hlsp_tess…` / `tess<targetid>…`) are preferred in their mode's
+  family (section "Mode and SPOC families"); arbitrary other names
+  (e.g. internal `tic…dvt…` artifacts) are still accepted when they are
+  the only product of a sector, and flagged.
+- **Multiple reprocessing runs:** keep products per (target, sector, mode)
+  so the latest-run selection (`pipelineTaskId`/`DVVERSN`) is
+  unambiguous — it works correctly when only the *newest* of a few
+  vintages per sector is present too (the max task id wins), but mixing
+  two-era FITS with one-era XML is not resolvable from the files alone
+  (FITS carry no `pipelineTaskId`); the chosen run is always visible in
+  `summary.json`.
 - **MAST live path** uses the same astroquery query as the repo's existing
-  `fetch_dvxml` helper (`query_criteria(target_name=…)` + product filter).
-  In some sandboxed environments MAST cannot resolve a TIC by name; the
-  `--local-only` + `--xml-dir/--fits-dir` path is the verified fallback
-  (used for the end-to-end tests below).
+  `fetch_dvxml` helper (`query_criteria(target_name=…)` + product filter);
+  product-list candidates are ranked by family match, then
+  `releaseVersion`.  In some sandboxed environments MAST cannot resolve a
+  TIC by name; the `--local-only` + `--xml-dir/--fits-dir` path is the
+  verified fallback (used for the end-to-end tests below).
 - `sectorsObserved` is the DV-XML *root* attribute, a bitmask
   (bit `i` from the right = sector `i`); legacy/derived XMLs may carry a
   degraded bitmask — the wrapper then falls back to auto-discovery within
   the run range (visible in `summary.json` → `sectors`).
-- **Parallelism:** one OS process per (target, run, planet) job; each
-  worker pays the interpreter/imports cost once and serves all jobs
+- **Parallelism:** one OS process per (target, run, planet, mode) job;
+  each worker pays the interpreter/imports cost once and serves all jobs
   assigned to it, so long lists amortize startup well.
-- Validated end-to-end (TOI-3530 / TIC 64214215, three-sector federation,
-  user dirs, offline): page statistics **bit-identical** to the
-  single-page reference runs (`doc/comparison_TIC64214215.md`) for the
-  identical seed+data configuration, via both the explicit-sector and the
-  DV-XML-`sectorsObserved` default paths; a bogus-TIC job failing in
-  isolation (error isolated, `summary.json` populated) is also covered.
+- **Validated end-to-end** (TOI-3530 / TIC 64214215, user dirs, offline):
+  - three-sector federation `mode=2min`, run S55–S82: seed XML = the
+    2-min SPOC S55 `…dvr.xml` (`pipelineTaskId` 63472), per-sector FITS
+    `tess…s0055…vt.fits` + the two (non-SPOC-named) S75/S82 products —
+    **bit-identical** page statistics (fit block, full stat vector,
+    flags) to the single-page reference runs
+    (`doc/comparison_TIC64214215.md`) for the identical configuration;
+  - `mode=ffi`, run S55: seed XML = the FFI S55 `hlsp…dvr.xml`
+    (`pipelineTaskId` 3870) + FFI S55 `hlsp…vt.fits`, valid separate
+    product set in its own folder;
+  - multiple same-sector XMLs from different SPOC runs: the highest
+    `pipelineTaskId` is selected (verified 95097 > 42447);
+  - missing/invalid `mode` → clean CSV error; bogus-TIC job failing in
+    isolation (error isolated, `summary.json` populated).
