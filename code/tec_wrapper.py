@@ -113,6 +113,13 @@ CODE_DIR = str(Path(__file__).resolve().parent)
 DRIVER = str(Path(CODE_DIR) / "modshift_tess.py")
 PYTHON = sys.executable
 
+# Shared product acquisition (also used by the reference-chain wrapper); the
+# script directory is on sys.path when run as a script -- make it explicit so
+# this also works when the module is imported from elsewhere.
+if CODE_DIR not in sys.path:
+    sys.path.insert(0, CODE_DIR)
+import tec_products  # noqa: E402
+
 
 # ----------------------------------------------------------------------------
 #  Data model
@@ -568,36 +575,15 @@ def find_file_in_dirs(dirs: Sequence[str], tic16: str, sector: int,
         The absolute path of the most recent matching file, or None.
     """
     kind = "xml" if any(e.lower() == ".xml" for e in exts) else "fits"
-    for d in dirs:
-        if not d or not os.path.isdir(d):
-            continue
-        try:
-            entries = sorted(os.listdir(d))
-        except OSError:
-            continue
-        hits = []
-        for n in entries:
-            low = n.lower()
-            if not low.endswith(tuple(e.lower() for e in exts)):
-                continue
-            if not _name_matches_target(low, tic16):
-                continue
-            if sector not in _name_sectors(low):
-                continue
-            hits.append(os.path.join(d, n))
-        if not hits:
-            continue
-        if family:
-            fam = [h for h in hits if _family_of(os.path.basename(h)) == family]
-            if not fam:                   # strict family pass: this dir loses
-                continue
-            hits = fam
-        if prefer:
-            pref = [h for h in hits if prefer.lower() in os.path.basename(h).lower()]
-            if pref:
-                hits = pref
-        return _latest_pick(hits, kind)
-    return None
+    # Delegate to the shared scanner so user dirs may be flat OR nested
+    # (e.g. an ExoMiner-style dv/xml_files/sector_runs/... or
+    # lc/sectors/... library).  The in-house wrapper keeps its STRICT
+    # family semantics (internal-named files do not qualify under a
+    # family pass).  Directory order, first-root-wins, and newest-product
+    # ranking match the previous non-recursive behavior.
+    return tec_products.find_product_in_dirs(
+        dirs, tic16, sector, kind,
+        family=family, prefer=prefer, recursive=True, strict_family=True)
 
 
 def _list_fits_in(dirpath: str) -> List[str]:
@@ -852,8 +838,16 @@ def resolve_seed_xml(tic: str, planet: int, run_start: int, run_end: int,
 
 
 def _mast_xml(tic16: str, sector: int, cache_dir: str,
-              family: Optional[str] = None) -> Optional[str]:
+              family: Optional[str] = None,
+              run_ts: Optional[str] = None) -> Optional[str]:
     """Download one sector's ``…dvr.xml`` from MAST into the cache.
+
+    Two mechanisms, tried in order:
+
+    1. the portal direct-download endpoint with derived name candidates --
+       it works WITHOUT the MAST search index, whenever the run timestamp
+       is known (or the FFI name, which is deterministic);
+    2. the classic astroquery search-based download.
 
     Parameters
     ----------
@@ -865,12 +859,22 @@ def _mast_xml(tic16: str, sector: int, cache_dir: str,
         Cache directory (created if absent).
     family : str or None
         SPOC mode family to filter on (``"2min"``/``"ffi"``).
+    run_ts : str or None
+        SPOC run timestamp (11 digits) if known; enables the direct path.
 
     Returns
     -------
     str or None
         The local path, or None if the product cannot be found/downloaded.
     """
+    fam = family if family in ("2min", "ffi") else "2min"
+    names = tec_products.mast_name_candidates(tic16, sector, "xml",
+                                              family=fam, run_ts=run_ts)
+    if names:
+        os.makedirs(cache_dir, exist_ok=True)
+        got = tec_products.download_mast_candidates(names, cache_dir)
+        if got is not None:
+            return got
     try:
         from astroquery.mast import Observations
         obs = Observations.query_criteria(target_name=tic16)
@@ -1030,6 +1034,20 @@ def run_one_page(task: Dict) -> Dict:
                     h = find_file_in_dirs([prod_cache], tic16, s, (".fits",),
                                           prefer="dvt.fits", family=family)
                 if h is None and not task["local_only"]:
+                    # Fast path: exact-name direct download (works when the
+                    # MAST search index is down), using the seed XML's run
+                    # timestamp, or the deterministic FFI spelling.
+                    fam = family if family in ("2min", "ffi") else "2min"
+                    run_ts = tec_products.run_ts_of_xml(
+                        os.path.basename(xml_path)) if (fam == "2min" and xml_path) else None
+                    names = tec_products.mast_name_candidates(tic16, s, "fits",
+                                                              family=fam,
+                                                              run_ts=run_ts)
+                    if names:
+                        os.makedirs(prod_cache, exist_ok=True)
+                        got = tec_products.download_mast_candidates(names, prod_cache)
+                        if got is not None:
+                            return got
                     from astroquery.mast import Observations
                     tag = "s%04d" % s
                     obs = Observations.query_criteria(target_name=tic16)

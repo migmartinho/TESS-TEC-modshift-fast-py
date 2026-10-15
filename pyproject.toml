@@ -13,6 +13,8 @@ dependencies = [
     "astroquery>=0.4.7",   # MAST (SPOC DV products, light curves)
     "lightkurve>=2.5",     # MAST light-curve path of modshift_tess.py
     "h5py>=3.10",          # h5 products (pgmcmc / wavelet modules)
+    "statsmodels>=0.15.0",
+    "spectrum>=0.10.0",
 ]
 
 [tool.uv]
