@@ -529,8 +529,8 @@ def main(argv=None):
         if a.shape[1] > 2:
             # A 3rd column is only taken as an embedded transit model if it is a
             # ~1.0 relative flux.  A column of sector IDs (e.g. 55/75/82) -- the
-            # format used by combine_spoc/tec_detrend -- is NOT a model and must
-            # be ignored, otherwise it corrupts the whole analysis.
+            # format used by tec_detrend / combined-SPOC LC files -- is NOT a
+            # model and must be ignored, otherwise it corrupts the whole analysis.
             c = np.asarray(a[:, 2], float)
             uniq = np.unique(np.round(c, 6)) if np.all(np.isfinite(c)) else [None]
             looks_like_model = (
