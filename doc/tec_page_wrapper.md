@@ -1,6 +1,20 @@
-# `tec_wrapper.py` — batch TEC modshift pages over a list of TCEs
+# `tec_page_wrapper.py` — batch TEC modshift **pages** over a list of TCEs
 
-Runs the standalone TEC modshift page engine
+> **Which wrapper runs what?**
+>
+> | script | what it runs | output |
+> |---|---|---|
+> | `code/tec_page_wrapper.py` (this doc) | the in-house **page stage only**: ephemeris + flux -> the two modshift pages, no upstream chain (no gather/resamp/SES/flux-triage/federation) | `_med` / `_alt` PDFs + `.stats.json` per job |
+> | `code/tec_chain_wrapper.py` | the **reference TEC production chain** (C++ `modshift`) through `modshift_test.py 2`, including flux-triage vetting | TEC pages (PNG) + all chain artifacts; jobs whose TCE is vetoed by flux-triage complete as `ok-vetted-out` with no page |
+>
+> Both share the identical CLI/CSV contract and the same product-acquisition
+> path (`code/tec_products.py`: user dirs -> cache -> MAST), so they can be
+> pointed at the same TCE list and products and compared head to head.
+>
+> Page suffixes (both wrappers, both iterations): `_med` = median detrend
+> (iteration 1), `_alt` = altDetrend (iteration 2).
+
+Runs the in-house TEC modshift page engine
 (`modshift_tess.py` -> `modshift_page.py`, see
 `doc/modshift_page.md`) over a **CSV list of TCEs** (e.g. the output of the
 ExoMiner SPOC TCE vetter: one row per TCE + prediction), and writes **all
@@ -114,25 +128,25 @@ folders (`…_S55-82_2min/`, `…_S55-82_ffi/`).
 
 ```bash
 # default: DV-XML sectorsObserved, MAST as needed (ExoMiner-style input):
-python tec_wrapper.py --csv tce_list.csv --workdir /data/tec_out --nproc 4
+python tec_page_wrapper.py --csv tce_list.csv --workdir /data/tec_out --nproc 4
 
 # user-supplied product directories (no network at all):
-python tec_wrapper.py --csv tce_list.csv --nproc 4 \
+python tec_page_wrapper.py --csv tce_list.csv --nproc 4 \
     --xml-dir /data/dvxml --fits-dir /data/tess_phot --local-only
 
 # several dirs per kind (all searched, in order):
-python tec_wrapper.py --csv tce_list.csv \
+python tec_page_wrapper.py --csv tce_list.csv \
     --fits-dir /data/spoc_r4 --fits-dir /data/spoc_r5 \
     --xml-dir  /data/dvxml   --cache-dir /data/mastrace
 
 # CSV without a mode column -> one mode for every row:
-python tec_wrapper.py --csv tce_list.csv --mode 2min
+python tec_page_wrapper.py --csv tce_list.csv --mode 2min
 
 # explicit data sectors for every job (overrides the DV XML):
-python tec_wrapper.py --csv tce_list.csv --sectors S55,S75,S82
+python tec_page_wrapper.py --csv tce_list.csv --sectors S55,S75,S82
 
 # parse + group + print the plan, run nothing:
-python tec_wrapper.py --csv tce_list.csv --dry-run
+python tec_page_wrapper.py --csv tce_list.csv --dry-run
 ```
 
 Key options:

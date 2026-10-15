@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-tec_tecwrapper.py
-=================
+tec_chain_wrapper.py
+====================
 Batch wrapper for the **reference TEC production chain** (the C++ ``modshift``
 page pipeline as run in production): per job it stages the raw SPOC products
 into the production directory layout, patches the two hardcoded ``/pdo``
@@ -10,10 +10,11 @@ paths the scripts expect, compiles ``modshift.cpp``, and runs the chain in
 ``tec_commands.dat`` order — ``gather -> resamp -> SES -> flux-triage ->
 modshift_test 1 -> (sweet/grab_flxwcent/modump/gen_twexo) -> modshift_test 2``.
 
-It is the TEC-side counterpart of ``tec_wrapper.py`` (the in-house page
-wrapper) and deliberately mirrors its CLI and CSV contract so the two can be
-pointed at the SAME TCE list and the SAME product directories and their
-outputs compared head to head:
+It is the counterpart of ``tec_page_wrapper.py`` (the in-house page-only
+wrapper: the same modshift page, generated without the upstream chain) and
+deliberately mirrors its CLI and CSV contract so the two can be pointed at
+the SAME TCE list and the SAME product directories and their outputs
+compared head to head:
 
     uid,target_id,sector_run,mode[,planet,sectors]
 
@@ -59,7 +60,7 @@ CODE_DIR = str(Path(__file__).resolve().parent)
 if CODE_DIR not in sys.path:
     sys.path.insert(0, CODE_DIR)
 import tec_products                    # shared SPOC product acquisition  # noqa: E402
-from tec_wrapper import TceRow, parse_csv   # shared CSV/row contract    # noqa: E402
+from tec_page_wrapper import TceRow, parse_csv   # shared CSV/row contract  # noqa: E402
 
 PYTHON = sys.executable
 GXX = os.environ.get("CXX", "g++")
@@ -535,7 +536,7 @@ def build_tasks(rows: List[TceRow], workdir: str, cache_dir: str,
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
-    """CLI entry point (mirrors ``tec_wrapper.py``'s contract)."""
+    """CLI entry point (mirrors ``tec_page_wrapper.py``'s contract)."""
     ap = argparse.ArgumentParser(
         description="Run the reference TEC chain (through `modshift_test.py 2`) "
                     "across a list of TCEs, in parallel, one job per "

@@ -340,7 +340,7 @@ def _write_page_stats(out_pdf, period, epoch, time_ref, label, fit, full):
     the full model-shift result vector (sig*, FA1/FA2, FRed, DMM, Shape, TAT,
     odd/even and left/right class depths, feature phases in period units,
     tdepth/depsig and the red-flag set).  Batch consumers (e.g.
-    ``tec_wrapper.py``) read these instead of parsing the console output.
+    ``tec_page_wrapper.py``) read these instead of parsing the console output.
 
     Parameters
     ----------

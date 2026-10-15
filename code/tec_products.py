@@ -3,7 +3,7 @@
 tec_products.py -- shared SPOC product acquisition for the TEC batch wrappers.
 
 Single, verified way for ANY of the batch wrappers (the in-house page wrapper
-``tec_wrapper.py`` and the reference-chain wrapper ``tec_tecwrapper.py``) to
+``tec_page_wrapper.py`` and the reference-chain wrapper ``tec_chain_wrapper.py``) to
 obtain a SPOC product (DV XML / DV-TCE FITS / 2-min light curve) for a
 (TIC, sector) pair, so both pipelines are always fed by the same products:
 

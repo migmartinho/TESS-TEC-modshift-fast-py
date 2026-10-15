@@ -1,16 +1,27 @@
 #!/usr/bin/env python3
 """
-tec_wrapper.py -- run the standalone TEC modshift page across a list of TCEs.
+tec_page_wrapper.py -- run the in-house modshift page across a list of TCEs.
 
-Reads a CSV of TCEs (one row per TCE) and, for each distinct
+A FAST, PAGE-ONLY VARIANT of the TEC pipeline: it generates exactly the two
+TEC modshift pages (``_med`` / ``_alt``) that the production chain would
+produce, but WITHOUT the upstream stages (gather / resample / SES / flux
+triage / federation) -- just the ephemeris + flux -> page fit.  Use
+``tec_chain_wrapper.py`` when you want the actual reference TEC chain
+(including its flux-triage vetting) run end to end for comparison.
+
+Same CLI/CSV contract as ``tec_chain_wrapper.py`` so the two can be pointed
+at the same TCE list and products and their pages compared head to head.
+
+It reads a CSV of TCEs (one row per TCE) and, for each distinct
 (target, sector-run, mode) job, selects the DV-XML ephemeris seed of *that run*
 (in the row's SPOC product family),
 decides the set of sectors to federate (the target's `sectorsObserved` from
 that DV XML by default, or an explicit user-provided sector list), resolves
-the per-sector SPOC DV-TCE FITS products (from user-supplied directories,
-then MAST), and runs the page engine (``modshift_tess.py`` ->
-``modshift_page.py``) to produce the two TEC pages (``_med`` / ``_alt``) plus
-their machine-readable ``.stats.json``.
+the per-sector SPOC DV-TCE FITS products (user dirs / cache / MAST, via the
+shared ``tec_products`` module), and runs the page engine (``modshift_tess.py``
+-> ``modshift_page.py``) to produce the two pages (``_med`` = median detrend,
+iteration 1; ``_alt`` = altDetrend, iteration 2) plus their
+machine-readable ``.stats.json``.
 
 Jobs are split across separate OS processes
 (``concurrent.futures.ProcessPoolExecutor``), one per
@@ -59,7 +70,8 @@ Product resolution order (per file)
    FITS; ``…dvt.fits`` preferred over ``…vt.fits`` when both exist) — files
    are matched by TIC id + sector token in the filename;
 2. the MAST product cache (``--cache-dir`` / ``_mastrace_cache``);
-3. a live MAST download (astroquery), with retries.
+3. a live MAST download with retries (shared ``tec_products`` path: exact-name
+    portal endpoint when the name is known/derivable, then astroquery).
 
 Mode (``2min``/``ffi``) selects the SPOC product FAMILY on the filename
 prefix — FFI products are ``hlsp_tess…`` and 2-min products
@@ -80,17 +92,17 @@ Examples
 .. code-block:: bash
 
     # two TCEs, 2 parallel workers; defaults: DV-XML sectorsObserved:
-    python tec_wrapper.py --csv tce_list.csv --workdir /tmp/tec_out --nproc 2
+    python tec_page_wrapper.py --csv tce_list.csv --workdir /tmp/tec_out --nproc 2
 
     # explicit user directories (ExoMiner/TEC layout) and no network:
-    python tec_wrapper.py --csv tce_list.csv --nproc 4 \\
+    python tec_page_wrapper.py --csv tce_list.csv --nproc 4 \\
         --xml-dir /data/dvxml --fits-dir /data/tess_phot --local-only
 
     # override the sectors used as data for every job:
-    python tec_wrapper.py --csv tce_list.csv --sectors S55,S75,S82
+    python tec_page_wrapper.py --csv tce_list.csv --sectors S55,S75,S82
 
     # parse + group + print the plan, run nothing:
-    python tec_wrapper.py --csv tce_list.csv --dry-run
+    python tec_page_wrapper.py --csv tce_list.csv --dry-run
 """
 from __future__ import annotations
 

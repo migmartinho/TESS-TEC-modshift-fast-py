@@ -23,7 +23,7 @@
 #    5. sanity-imports every top-level dependency.
 #
 #  Afterwards, run the code with the virtualenv interpreter, e.g.
-#    .venv/bin/python code/tec_wrapper.py --csv tce_list.csv --dry-run
+#    .venv/bin/python code/tec_page_wrapper.py --csv tce_list.csv --dry-run
 #  (or `source .venv/bin/activate` first).
 # =============================================================================
 set -euo pipefail
@@ -103,5 +103,5 @@ EOF
 
 echo
 echo "Done.  Use the virtualenv interpreter for everything in this repo, e.g.:"
-echo "  .venv/bin/python code/tec_wrapper.py --csv tce_list.csv --dry-run"
+echo "  .venv/bin/python code/tec_page_wrapper.py --csv tce_list.csv --dry-run"
 echo "or activate it first:  source .venv/bin/activate"
