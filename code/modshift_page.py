@@ -421,6 +421,15 @@ def _do_shift(t, flux_rel, model_rel, geom):
              depfacsec=depfacsec, depfacter=depfacter, depfacpos=depfacpos,
              prilowtime=prilowtime, seclowtime=seclowtime,
              terlowtime=terlowtime, sechightime=sechightime,
+             # whether each non-primary event was FOUND (C++ sentinels
+             # -2*period / zeroed depfacs).  Used by the render: when an
+             # event is absent, TEC omits its top-fold marker and its
+             # Ter/Pos zoom panel (modshift.cpp: `if(terlowtime/period >
+             # -0.25)` / `if(sechightime/period > -0.25)` panels; the markers
+             # sit at phase -2, off the [-0.25, 1.25] axis, hence invisible).
+             sec_found=(seclo != -2.0 * P),
+             ter_found=(ter_ph != -2.0 * P),
+             pos_found=(sechigh != -2.0 * P),
              nintrans=nintrans, chi2med=chi2med, chi2inlow=chi2inlow, rmsmin=rmsmin,
              pool_ntmp=ntmp, pool_rms=rms_oot, pool_stdev=stdev_d,
              conv_phase=conv_phase, conv_ppm=conv * 1e6)
@@ -574,6 +583,9 @@ def make_modshift_page(time, flux, model=None, period=None, epoch=None,
         prilowtime=M["prilowtime"], seclowtime=M["seclowtime"],
         terlowtime=M["terlowtime"], sechightime=M["sechightime"],
         depfacsec=M["depfacsec"], depfacter=M["depfacter"], depfacpos=M["depfacpos"],
+        # event presence (render: hide absent Ter/Pos panels + markers)
+        sec_found=M.get("sec_found", True), ter_found=M.get("ter_found", True),
+        pos_found=M.get("pos_found", True),
         # prefer an explicitly given duration (the fitted T14) over the
         # sampled-model width, so the header / zooms / reported T14 agree
         duration_days=duration_days if duration_days is not None else g["duration"],
@@ -932,9 +944,13 @@ def _render(full, M, Tat, Oe, g, time, period, epoch, binsize_unit, label,
         ph_u = np.mod(fold_x, 1.0)
         w = np.zeros_like(ph_u)
         r1, r2 = 1.0 * dph, 2.0 * dph
+        _found = {"prilowtime": True,
+                  "seclowtime": full.get("sec_found", True),
+                  "terlowtime": full.get("ter_found", True),
+                  "sechightime": full.get("pos_found", True)}
         for key in ("prilowtime", "seclowtime", "terlowtime", "sechightime"):
             c = full.get(key)
-            if c is None or not np.isfinite(c):
+            if not _found[key] or c is None or not np.isfinite(c):
                 continue
             d = np.minimum.reduce(np.abs(ph_u[:, None] - (float(c) + np.array([-1.0, 0.0, 1.0]))),
                                   axis=1)
@@ -1012,10 +1028,23 @@ def _render(full, M, Tat, Oe, g, time, period, epoch, binsize_unit, label,
           [0.0], 0.0 - mc, scale_even, d, dph)
     _zoom(ax_sec, "Secondary", sec_f, bins_full, tr_p, tr_mm,
           [-1.0, 0.0, 1.0], sec_f - mc, sec_scale, d, dph)
-    _zoom(ax_ter, "Tertiary", ter_f, bins_full, tr_p, tr_mm,
-          [-1.0, 0.0, 1.0], ter_f - mc, ter_scale, d, dph)
-    _zoom(ax_pos, "Positive", pos_f, bins_full, tr_p, tr_mm,
-          [-1.0, 0.0, 1.0], pos_f - mc, pos_scale, d, dph)
+    if full.get("ter_found", True):
+        _zoom(ax_ter, "Tertiary", ter_f, bins_full, tr_p, tr_mm,
+              [-1.0, 0.0, 1.0], ter_f - mc, ter_scale, d, dph)
+    else:
+        # No tertiary event found (sigter = 0): TEC omits this panel entirely
+        # (modshift.cpp: `if(results.terlowtime/period > -0.25)` guards the
+        # Ter Zoom) -- so leave the cell blank instead of centring on an
+        # arbitrary binned bump.
+        ax_ter.axis("off")
+    if full.get("pos_found", True):
+        _zoom(ax_pos, "Positive", pos_f, bins_full, tr_p, tr_mm,
+              [-1.0, 0.0, 1.0], pos_f - mc, pos_scale, d, dph)
+    else:
+        # No positive peak found (sigpos = 0): same as the tertiary panel
+        # (modshift.cpp: `if(results.sechightime/period > -0.25)` guards the
+        # Pos Zoom).
+        ax_pos.axis("off")
 
     # Header: two lines -- TCE/target name on top, ephemerides below.
     # The font shrinks to fit if the ephemeris line would run past the
@@ -1124,10 +1153,16 @@ def _draw_full(ax, kp, kf, km, kmp, bins, period, full):
                                edgecolor="none", alpha=0.35, zorder=0))
     mkr = dict(markersize=6.5, zorder=9)
     ax.plot(full["prilowtime"], lo, marker="^", color="k", ls="none", **mkr)
-    ax.plot(full["seclowtime"], lo, marker="^", color="k", ls="none", **mkr)
-    ax.plot(full["terlowtime"], lo, marker="^", mfc="white", mec="k", mew=1.1,
-            ls="none", markersize=6.5, zorder=9)
-    ax.plot(full["sechightime"], hi, marker="v", color="k", ls="none", **mkr)
+    # Absent events (sec/ter/pos significance = 0): TEC's markers sit at
+    # phase -2*period -- outside the [-0.25, 1.25] axis -- hence invisible;
+    # so we simply omit them (no marker at the -0.25 edge).
+    if full.get("sec_found", True):
+        ax.plot(full["seclowtime"], lo, marker="^", color="k", ls="none", **mkr)
+    if full.get("ter_found", True):
+        ax.plot(full["terlowtime"], lo, marker="^", mfc="white", mec="k", mew=1.1,
+                ls="none", markersize=6.5, zorder=9)
+    if full.get("pos_found", True):
+        ax.plot(full["sechightime"], hi, marker="v", color="k", ls="none", **mkr)
 
 
 def _draw_conv(ax, x, y, full):
@@ -1148,9 +1183,13 @@ def _draw_conv(ax, x, y, full):
         ph = np.mod(np.asarray(x, float), 1.0)
         dph = float(full.get("_durophase") or 0.04)
         oot = np.ones_like(ph, bool)
+        _found = {"prilowtime": True,
+                  "seclowtime": full.get("sec_found", True),
+                  "terlowtime": full.get("ter_found", True),
+                  "sechightime": full.get("pos_found", True)}
         for key in ("prilowtime", "seclowtime", "terlowtime", "sechightime"):
             c = full.get(key)
-            if c is None or not np.isfinite(c):
+            if not _found[key] or c is None or not np.isfinite(c):
                 continue
             d = np.minimum.reduce(np.abs(ph[:, None] - (float(c) + np.array([-1.0, 0.0, 1.0]))),
                                   axis=1)
@@ -1190,10 +1229,16 @@ def _draw_conv(ax, x, y, full):
                                edgecolor="none", alpha=0.35, zorder=0))
     mkr = dict(markersize=6.5, zorder=9)
     ax.plot(full["prilowtime"], lo, marker="^", color="k", ls="none", **mkr)
-    ax.plot(full["seclowtime"], lo, marker="^", color="k", ls="none", **mkr)
-    ax.plot(full["terlowtime"], lo, marker="^", mfc="white", mec="k", mew=1.1,
-            ls="none", markersize=6.5, zorder=9)
-    ax.plot(full["sechightime"], hi, marker="v", color="k", ls="none", **mkr)
+    # Absent events (sec/ter/pos significance = 0): TEC's markers sit at
+    # phase -2*period -- outside the [-0.25, 1.25] axis -- hence invisible;
+    # so we simply omit them (no marker at the -0.25 edge).
+    if full.get("sec_found", True):
+        ax.plot(full["seclowtime"], lo, marker="^", color="k", ls="none", **mkr)
+    if full.get("ter_found", True):
+        ax.plot(full["terlowtime"], lo, marker="^", mfc="white", mec="k", mew=1.1,
+                ls="none", markersize=6.5, zorder=9)
+    if full.get("pos_found", True):
+        ax.plot(full["sechightime"], hi, marker="v", color="k", ls="none", **mkr)
 
 
 def _feature_phase(bx, by, ref, positive=False, radius=0.25):
