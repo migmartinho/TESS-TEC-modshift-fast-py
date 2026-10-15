@@ -105,8 +105,30 @@ The plotted model is that fitted trapezoid: **flat at ~0 ppm out of transit,
 straight ingress/egress ramps, flat in‑transit bottom**; it is drawn over the
 full phase (it is *never* a straight line across a transit). The page’s
 reported duration is the fitted `BigT` (the header’s “Duration”), so header,
-zoom windows and stats all agree. For TOI‑3530: `Duration ≈ 0.0695–0.0703 d`
-(1.67–1.69 h) on the two pages.
+zoom windows and stats all agree. For TOI‑3530: `Duration ≈ 0.0695–0.0726 d`
+(1.67–1.72 h) across the pages.
+
+> **What is fit, and what is only scaled (important).** There is exactly **one
+> shape fit**: the primary trapezoid (`To`, depth, `T14`, `littleT`), fit to
+> the whole light curve. **Every other quantity on the page is a *model‑shift*
+> measurement using that same model shape**: the engine (i) *scales* the model
+> to the points at hand (one scalar — the pipeline's `MODSCALE`), and
+> (ii) *shift‑scans* it (χ² at every phase shift in the window — the
+> “model shift”) to find the best position, reading the depth off the scale.
+> Concretely: the Odd/Even class depths, the per‑event depths (DMM), the
+> Secondary/Tertiary/Positive detections, and the left/right (TAT) depths are
+> all measured *position + scale* of the primary shape — **no independent
+> (To, depth, T14, littleT) re‑fit is run for any of them**, and the zoom
+> panels draw the primary trapezoid scaled by those measured depths
+> (Primary 1×, Odd/Even by the odd/even depth, Sec/Ter/Pos by the local
+> feature magnitude; the red/green Primary halves by the ingress/egress
+> depths). That is the pipeline's own design (`modshift` = *model* shift; its
+> pages likewise scale the primary model for every other panel) and it is
+> deliberate: the secondary/tertiary/positive features of a TCE are
+> sub‑percent residual wiggles, for which a full shape fit would be
+> under‑determined — the statistic measured is instead “how well does the
+> scaled model explain this fluctuation, relative to the out‑of‑transit χ²
+> distribution”.
 
 ---
 
@@ -303,3 +325,66 @@ For TOI‑3530 (this run): `Pri 37.4–38.0` (flagged red on the plain page:
   `code/modshift_test.py` (pipeline driver) — the page engine ports both;
   zoom window/ticks from `modshift.cpp` L1075‑1076, Primary red/green halves
   from L1087, feature windows from L748‑843.
+
+---
+
+## 10. Worked example: TOI‑3530 / TIC 64214215 (SPOC TCE)
+
+Built from the public SPOC products, three sectors (s55 + s75 + s82,
+762 d, 10 436 valid points, ~57 transits):
+
+- sectors: `tess...s0055..._0055dvt.fits`, `tic64214215_dvt_0075.fits`,
+  `tic64214215_dvt_s82.fits`
+- seeds: `tess...s0055..._0055dvr.xml` (DV XML: `P = 1.3570308877 d`,
+  `E = 2459797.8187 BJD`, duration 1.186 h, depth 1832 ppm,
+  `b = 0.749`, `rp = 0.0427`)
+
+Run twice to show how seed‑sensitive the results are:
+
+1. **CLI ephemeris** (the values used so far here):
+   `--epoch 2459796.457956 --period 1.357045` + XML duration/depth →
+   `tec_final.pdf` (plain) and `tec_final_med.pdf`.
+2. **DV XML seeds only** (no `--period/--epoch`):
+   → `tec_xml.pdf` (plain) and `tec_xml_med.pdf`.
+
+| (plain page) | run 1: CLI seeds | run 2: XML seeds |
+|---|---|---|
+| To (BJD−2457000) | 2796.4580675 (seed transit) | 2797.8193023 (seed transit + 1 period) |
+| depth | 1803 ppm | 1840 ppm (+2 %) |
+| T14 / T23 / T23:T14 | 1.668 h / 0.694 h / 0.416 | 1.687 h / 0.669 h / 0.396 |
+| sig Pri/Sec/Ter/Pos | 37.4 / 32.3 / 28.9 / 32.1 | 36.5 / 27.7 / 27.6 / 30.0 |
+| Odd‑Evn / DMM / Shape / TAT | 2.78 / 0.95 / 0.463 / 0.41 | 2.44 / 1.00 / 0.451 / 0.10 |
+| **sec / ter / pos phase** | **0.4915 / 0.7200 / 0.2079** | **0.7170 / 0.2841 / 0.3021** |
+| flags | Pri, Sec‑Ter, Shape | Pri, Shape |
+
+| (`_med` page) | run 1: CLI seeds | run 2: XML seeds |
+|---|---|---|
+| To (BJD−2457000) | 2796.4575401 | 2797.8181911 |
+| depth | 1875 ppm | 1901 ppm (+1.4 %) |
+| T14 / T23 / T23:T14 | 1.688 h / 0.706 h / 0.418 | 1.723 h / 0.613 h / 0.356 |
+| sig Pri/Sec/Ter/Pos | 38.0 / 30.8 / 29.5 / 31.9 | 37.6 / 30.5 / 29.2 / 29.3 |
+| Odd‑Evn / DMM / Shape / TAT | 1.36 / 0.98 / 0.457 / 0.41 | 1.05 / 0.99 / 0.438 / 0.32 |
+| **sec / ter / pos phase** | **0.4919 / 0.2450 / 0.2083** | **0.4894 / 0.2466 / 0.3029** |
+| flags | Pri, Shape | Pri, Shape |
+
+**What differs, and why.**
+
+- The **primary transit is robust** to the seed choice: depth within ~2 %,
+  T14 within ~2 %, `sigpri ≈ 37–38`, same flags (Pri, Shape) on both fluxes.
+  The two seed sets differ by 0.14 s in period and land on transits
+  ~11–15 min apart absolute — negligible at transit level.
+- The **secondary/tertiary/positive are NOT stable on the plain (alt) flux**:
+  with the two seeds the roles even *swap* (the 0.72 dip is “Sec” in run 2 and
+  “Ter” in run 1). Their χ² strengths are all comparable (27–32, within a few
+  % of each other), so a 0.14 s period change — which re‑weights which points
+  fall in each phase window across 762 d — re‑orders a near‑tie. The ranking
+  also cascades: the Sec position sets the exclusion windows used to find Ter
+  and Pos.
+- On the **`_med` flux they ARE stable**: Sec 0.492/0.489, Ter 0.245/0.247
+  in both runs (only Pos moves, 0.208 ↔ 0.303). The median‑based conditioning
+  suppresses the wiggles enough that the ranking survives a 0.14 s seed change.
+- Take‑away: at sub‑percent amplitudes, “Sec/Ter/Pos phase” on the plain page
+  is “which of several comparable wiggles is currently strongest”, not a
+  repeatable position; the `_med` pages are the stable reference. (This is
+  also why two TEC pages produced with slightly different ephemerides or flux
+  choices can legitimately point at different secondary/tertiary phases.)
