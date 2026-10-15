@@ -411,6 +411,193 @@ def mast_name_candidates(tic16: str, sector: int, kind: str, family: str = "2min
     return out
 
 
+def run_dvt_name(xml_name: str) -> Optional[str]:
+    """The DV-TCE FITS name paired with a DV-XML name.
+
+    Production spelling::
+
+        ...-<dvnum>_dvr.xml  ->  ...-<dvnum>_dvt.fits
+
+    The portal serves the run's (federated) DV-TCE fit under exactly this
+    name (verified against the MAST product lists, Oct 2026), so no search
+    index is needed: the seed XML name fully determines it.
+
+    Parameters
+    ----------
+    xml_name : str
+        A DV XML path (production ``_<dvnum>_dvr.xml`` spelling).
+
+    Returns
+    -------
+    str or None
+        The exact DV-TCE FITS basename, or None when the name carries no
+        dvnum (e.g. internal spellings).
+    """
+    base = os.path.basename(str(xml_name))
+    low = base.lower()
+    if low.endswith(".xml.gz"):
+        stem = low[:-len(".xml.gz")]
+    elif low.endswith(".xml"):
+        stem = low[:-len(".xml")]
+    else:
+        return None
+    m = re.match(r"^(.*-\d+)_dvr$", stem)
+    return (m.group(1) + "_dvt.fits") if m else None
+
+
+def find_basename_in_dirs(dirs: Sequence[str], basename: str) -> Optional[str]:
+    """Walk ``dirs`` (nested OK) for one file by EXACT basename (stat-free).
+
+    Parameters
+    ----------
+    dirs : sequence of str
+        Directories to walk.
+    basename : str
+        The exact file name to look for (case-insensitive).
+
+    Returns
+    -------
+    str or None
+        The first match path found.
+    """
+    wanted = os.path.basename(str(basename)).lower()
+    for d in dirs:
+        if not d or not os.path.isdir(d):
+            continue
+        for root, _subs, files in os.walk(d):
+            for n in files:
+                if n.lower() == wanted:
+                    return os.path.join(root, n)
+    return None
+
+
+def resolve_run_dvt(xml_path: str, user_dirs: Sequence[str], cache_dir: str,
+                    local_only: bool = False) -> Optional[str]:
+    """Resolve a RUN's (federated) DV-TCE flux file.
+
+    Preference order: user directories (exact basename) -> product cache ->
+    MAST exact-name download (portal endpoint; the name is deterministic from
+    the seed XML via :func:`run_dvt_name`).
+
+    Parameters
+    ----------
+    xml_path : str
+        The run's DV XML (local or cached).
+    user_dirs : sequence of str
+        User-supplied directories to search first.
+    cache_dir : str
+        Product cache root (also the download destination).
+    local_only : bool
+        If True, MAST is not contacted.
+
+    Returns
+    -------
+    str or None
+        The local path of the run's ``_dvt.fits``, or None.
+    """
+    name = run_dvt_name(xml_path)
+    if name is None:
+        return None
+    got = find_basename_in_dirs(list(user_dirs), name)
+    if got is not None:
+        return got
+    if cache_dir:
+        cand = os.path.join(cache_dir, name)
+        if os.path.exists(cand) and os.path.getsize(cand) > 0:
+            return cand
+    if local_only or not cache_dir:
+        return None
+    return download_mast(name, cache_dir)
+
+
+# ----------------------------------------------------------------------------
+#  MAST portal search (v1 API) + exact-name download of listed products
+# ----------------------------------------------------------------------------
+_TIC_OBS_CACHE: Dict[str, List[Dict[str, object]]] = {}
+
+
+def mast_tic_observations(tic16: str) -> List[Dict[str, object]]:
+    """Portal search: all SPOC observations + products for one TIC.
+
+    MAST portal v1 API (Oct 2026): filters are snake_case and the TIC id must
+    be the bare number — ``Observations.query_criteria(target_name="207425203",
+    obs_collection="TESS")`` (the legacy camelCase filters and the
+    zero-padded id are rejected by the portal).
+
+    Parameters
+    ----------
+    tic16 : str
+        The 16-digit zero-padded TIC.
+
+    Returns
+    -------
+    list of dict
+        ``[{"obs_id": str, "products": [{"filename": str, "size": int}, ...]},
+        ...]`` (cached per process).
+
+    Raises
+    ------
+    Exception
+        Any MAST/astroquery failure (callers decide the fallback).
+    """
+    bare = "%d" % int(tic16)
+    if bare in _TIC_OBS_CACHE:
+        return _TIC_OBS_CACHE[bare]
+    from astroquery.mast import Observations
+    obs = Observations.query_criteria(target_name=bare, obs_collection="TESS")
+    out: List[Dict[str, object]] = []
+    for r in obs:
+        prods: List[Dict[str, object]] = []
+        try:
+            pl = Observations.get_product_list(r)
+        except Exception:      # noqa: BLE001 - a dead product list is non-fatal
+            pl = None
+        if pl is not None:
+            for p in pl:
+                prods.append({"filename": str(p.get("productFilename")),
+                              "size": int(p.get("size") or 0)})
+        out.append({"obs_id": str(r.get("obs_id")), "products": prods})
+    _TIC_OBS_CACHE[bare] = out
+    return out
+
+
+def mast_find_product(tic16: str, filename_sub: str,
+                      sector: Optional[int] = None,
+                      require_run: Optional[bool] = None) -> Optional[str]:
+    """Find an exact MAST product filename from the TIC's portal product list.
+
+    Parameters
+    ----------
+    tic16 : str
+        The 16-digit zero-padded TIC.
+    filename_sub : str
+        A case-insensitive substring the product filename must contain
+        (e.g. ``"s_lc.fits"`` or ``"_dvt.fits"``).
+    sector : int or None
+        If set, only single-sector observations with a ``-sNNNN-`` token for
+        this sector are considered.
+    require_run : bool or None
+        True -> only multi-sector (run) observations; False -> the inverse.
+
+    Returns
+    -------
+    str or None
+        The exact product filename (downloadable via :func:`download_mast`).
+    """
+    run_re = re.compile(r"s\d{4}-s\d{4}")
+    for o in mast_tic_observations(tic16):
+        oid = str(o["obs_id"])
+        if require_run is not None and bool(run_re.search(oid)) != require_run:
+            continue
+        if sector is not None and not re.search(r"-s%04d-" % sector, oid):
+            continue
+        sub = filename_sub.lower()
+        for p in o["products"]:
+            if sub in str(p["filename"]).lower():
+                return str(p["filename"])
+    return None
+
+
 def _http_get(name: str, dst: str, timeout: float, retries: int) -> Optional[str]:
     """GET one exact MAST product by name to ``dst`` (atomic, retried).
 

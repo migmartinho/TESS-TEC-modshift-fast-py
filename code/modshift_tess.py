@@ -63,22 +63,46 @@ def _match_time_ref(epoch_reduced, period, t):
 
     The LC time axis may be BJD-TDB (~2.46e6), reduced BJD (BJD-2457000, ~1.9e3)
     or MJD (~5.9e4).  The DV-XML epoch is stored REDUCED (BJD-TDB - 2457000).
-    We test each candidate reference by checking whether ep + k*P lies inside
-    the light-curve time span for small integer k."""
-    t0, t1 = float(np.min(t)), float(np.max(t))
+
+    A candidate reference is accepted when epoch + k*P falls inside the
+    light-curve time span for some integer k.  For short-period ephemerides
+    (dense transit grids whose epoch is far from the LC span) ANY reference
+    contains a transit, so the winning reference is the one with the SMALLEST
+    |k| -- the transit grid closest to the span, i.e. the one whose time
+    reference actually matches the light-curve time axis.  (Earlier code
+    restricted k to [-3, +3], which silently failed whenever the epoch was
+    more than ~3 periods from the span, e.g. P ~ 1.2 d with a 2018 epoch.)"""
+    t0, t1 = float(np.nanmin(t)), float(np.nanmax(t))
     bases = {
         "BJD_TDB": epoch_reduced + JD2000,
         "BJD-2457000": epoch_reduced,
         "MJD": epoch_reduced + JD2000 - 2400000.5,
     }
+    best = None                      # (abs_k, ref, base) -- smaller |k| wins
     for ref, base in bases.items():
-        for k in range(-3, 4):
+        if period is None or period <= 0 or not np.isfinite(period):
+            if t0 - 1e-4 <= base <= t1 + 1e-4:
+                cand = (0, ref, base)
+            else:
+                continue
+        else:
+            kmin = int(np.floor((t0 - base) / period)) - 1
+            kmax = int(np.ceil((t1 - base) / period)) + 1
+            if kmin > kmax or kmax - kmin > 1_000_000:
+                continue
+            k = int(round((0.5 * (t0 + t1) - base) / period))
+            k = min(max(k, kmin), kmax)
             tr = base + k * period
-            if t0 - 1e-4 <= tr <= t1 + 1e-4:
-                return base, ref
-    raise SystemExit(
-        "cannot determine the light-curve time reference (tried BJD-TDB, BJD-2457000, MJD)"
-    )
+            if not (t0 - 1e-4 <= tr <= t1 + 1e-4):
+                continue
+            cand = (abs(k), ref, base)
+        if best is None or cand < best:
+            best = cand
+    if best is None:
+        raise SystemExit(
+            "cannot determine the light-curve time reference (tried BJD-TDB, BJD-2457000, MJD)")
+    return best[2], best[1]
+
 
 
 # ============================================================================

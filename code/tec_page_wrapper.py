@@ -87,6 +87,12 @@ product per (target, sector, mode) per directory to be unambiguous.
 
 With ``--local-only`` only step 1 (and the cache) is used.
 
+ Flux input fallback: if a job's per-sector DV-TCE FITS are unavailable from
+ any of the above, the job falls back to the driver's ``--lc`` path -- pages
+ from the 2-min SPOC light curves (``_alt`` = the LC, ``_med`` = median-
+ conditioned LC) -- and the job summary is flagged ``lc_fallback`` (the flux
+ input then differs from the production dvt-based page).
+
 Examples
 --------
 .. code-block:: bash
@@ -889,7 +895,8 @@ def _mast_xml(tic16: str, sector: int, cache_dir: str,
             return got
     try:
         from astroquery.mast import Observations
-        obs = Observations.query_criteria(target_name=tic16)
+        bare = "%d" % int(tic16)
+        obs = Observations.query_criteria(target_name=bare, obs_collection="TESS")
         hit = _product_uri(obs, "s%04d" % sector, "dvr.xml", family)
         if not hit:
             return None
@@ -907,7 +914,7 @@ def _mast_xml(tic16: str, sector: int, cache_dir: str,
 # ----------------------------------------------------------------------------
 def build_driver_cmd(tic: str, planet: int, run_label: str,
                      fits: Sequence[str], xml: str, label: str,
-                     out_stem: str) -> List[str]:
+                     out_stem: str, lc: Optional[str] = None) -> List[str]:
     """Assemble the ``modshift_tess.py`` command for one page pair.
 
     Parameters
@@ -920,7 +927,8 @@ def build_driver_cmd(tic: str, planet: int, run_label: str,
         The run label (``75`` or ``55-82``), used in the ``-o`` stem so the
         page filename follows ``modshift_<tic>_<pn>_S<run>_<mode>_<detrend>.pdf``.
     fits : sequence of str
-        The federated DV-TCE FITS files (one per sector).
+        The federated DV-TCE FITS files (one per sector). Ignored when
+        ``lc`` is given.
     xml : str
         The DV-XML ephemeris seed file (the run's XML).
     label : str
@@ -928,21 +936,125 @@ def build_driver_cmd(tic: str, planet: int, run_label: str,
     out_stem : str
         Output path of the ``_alt`` page **including** its ``.pdf``
         extension; the driver auto-writes the ``_med`` sibling.
+    lc : str or None
+        Optional federated 2-column (time, flux) light curve (``.npy``):
+        when set, the driver runs its ``--lc`` path instead of the
+        federation of ``--dvt`` (``_alt`` page = the LC, ``_med`` = median
+        -conditioned LC; same trapezoid fit + stats as the dvt path).
 
     Returns
     -------
     list of str
         The full argument vector to run with ``sys.executable``.
     """
+    prod_args: List[str] = (["--lc", lc] if lc is not None
+                            else ["--dvt", *list(fits)])
     return [
         PYTHON, DRIVER,
-        "--dvt", *list(fits),
+        *prod_args,
         "--dvxml", xml,
         "--tic", str(int(tic)),
         "--planet", str(planet),
         "--label", label,
         "-o", out_stem,
     ]
+
+
+def lc_fallback_product(tic16: str, sectors: Sequence[int],
+                        dirs: Sequence[str], cache_dir: str,
+                        out_dir: str, local_only: bool,
+                        mode: Optional[str]) -> Tuple[str, Dict]:
+    """Build the federalized 2-column (time, PDCSAP) light curve the driver's
+    ``--lc`` path needs, from the per-sector 2-min SPOC LCs.
+
+    Used when a job's DV-TCE FITS (``…vt/dvt.fits``) are unavailable (e.g. a
+    user library keeps only XMLs + LCs, or MAST cannot serve that product
+    family from the local network).  The page pair is still produced —
+    ``_alt`` from the LC, ``_med`` from its median conditioning — so the
+    caller MUST flag the job (different flux input than the dvt/production
+    page) in the job summary.  Sectors whose LC is also missing are omitted
+    (reported in the detail dict) rather than failing the job; the job fails
+    only when NO sector has an LC.
+
+    Parameters
+    ----------
+    tic16 : str
+        16-digit zero-padded TIC.
+    sectors : sequence of int
+        The data sectors to federalize (each must have an LC).
+    dirs : sequence of str
+        User directories to look for LCs in.
+    cache_dir : str
+        Product cache root (second search step; MAST destination).
+    out_dir : str
+        Job output directory (the ``.npy`` is written here).
+    local_only : bool
+        If True, MAST is not contacted.
+    mode : str or None
+        SPOC family filter (``"2min"``/``"ffi"``).
+
+    Returns
+    -------
+    (str, dict)
+        Path of the ``lc_fallback_….npy`` file (time, flux; sorted by
+        arrival time) + a detail dict (per-sector paths/counts and
+        ``_missing_sectors``).
+
+    Raises
+    ------
+    RuntimeError
+        If NO sector has an LC (then the job really has no local flux).
+    """
+    import numpy as np
+    import tec_products
+    rows = []
+    detail: Dict[str, Dict] = {}
+    missing: List[int] = []
+    for s in sorted(sectors):
+        p = tec_products.resolve_product(
+            tic16, s, "lc", user_dirs=list(dirs), cache_dir=cache_dir,
+            local_only=local_only, family=mode)
+        if p is None and not local_only and cache_dir:
+            # MAST v1 portal search: the sector's 2-min LC is named in the
+            # product list (lcnum not derivable offline), then exact-name
+            # download.
+            try:
+                fn = tec_products.mast_find_product(tic16, "s_lc.fits",
+                                                     sector=s, require_run=False)
+                if fn:
+                    p = tec_products.download_mast(fn, cache_dir)
+            except Exception:      # noqa: BLE001 - MAST down: stay with local
+                p = None
+        if p is None:
+            missing.append(s)
+            continue
+        from astropy.io import fits
+        hd = fits.getdata(p)
+        t = np.asarray(hd["TIME"], dtype=np.float64)
+        # TESS SPOC (PDCSAP_FLUX) and Kepler (PDCSAP) column conventions
+        fluxcol = "PDCSAP" if "PDCSAP" in hd.columns.names else "PDCSAP_FLUX"
+        f = np.asarray(hd[fluxcol], dtype=np.float64)
+        good = np.isfinite(t) & np.isfinite(f)
+        if not good.all():
+            detail.setdefault("_dropped_nonfinite", {})[str(s)] = int((~good).sum())
+        rows.append((t[good], f[good]))
+        detail[str(s)] = {"path": p, "n_valid": int(np.isfinite(f).sum()),
+                          "n": int(t.size)}
+    if not rows:
+        raise RuntimeError(
+            "no 2-min LC for TIC %s in any of sectors %s (DV-TCE FITS and LC "
+            "both unavailable; checked %d dir(s) + cache%s)"
+            % (tic16, ",".join("%d" % s for s in sorted(sectors)), len(dirs),
+               " only" if local_only else ""))
+    detail["_missing_sectors"] = missing
+    rows.sort(key=lambda tf: float(np.nanmedian(tf[0])))
+    arr = np.column_stack([np.concatenate([r[0] for r in rows]),
+                           np.concatenate([r[1] for r in rows])])
+    dest = os.path.join(
+        out_dir, "lc_fallback_%s_%s.npy" % (tic16, "-".join("%04d" % s for s in sorted(sectors))))
+    np.save(dest, arr)
+    detail["_npy"] = dest
+    return dest, detail
 
 
 def run_one_page(task: Dict) -> Dict:
@@ -1034,9 +1146,20 @@ def run_one_page(task: Dict) -> Dict:
         result["seed_xml"] = xml_path
         result["seed_task_id"] = _xml_run_id(xml_path)
 
-        # 3) per-sector FITS (dvt preferred over vt): user dirs, cache, MAST.
+        # 3) DV-TCE FITS.  Preference: (a) this run's single FEDERATED dvt —
+        #    its name is deterministic from the seed XML (``-<dvnum>_dvr.xml``
+        #    -> ``-<dvnum>_dvt.fits``) and the portal serves it exactly, so
+        #    no search index is needed; (b) per-sector dvt/vt (user dirs,
+        #    cache, MAST); (c) the driver's ``--lc`` path (flagged).
         prod_cache = os.path.join(cache_dir, "tess_phot_%s" % tic16)
         os.makedirs(prod_cache, exist_ok=True)
+
+        run_dvt = tec_products.resolve_run_dvt(
+            xml_path, [*fits_dirs, *xml_dirs], prod_cache,
+            local_only=task["local_only"])
+        if run_dvt is not None:
+            result["dvt"] = {"name": os.path.basename(run_dvt),
+                             "path": run_dvt, "source": "run-dvt (federated)"}
 
         def _fits_for(s: int) -> str:
             def _try(family: Optional[str]) -> Optional[str]:
@@ -1062,7 +1185,9 @@ def run_one_page(task: Dict) -> Dict:
                             return got
                     from astroquery.mast import Observations
                     tag = "s%04d" % s
-                    obs = Observations.query_criteria(target_name=tic16)
+                    bare = "%d" % int(tic16)
+                    obs = Observations.query_criteria(target_name=bare,
+                                                       obs_collection="TESS")
                     for wanted in ("dvt.fits", "vt.fits"):
                         u = _product_uri(obs, tag, wanted, family)
                         if u:
@@ -1094,11 +1219,45 @@ def run_one_page(task: Dict) -> Dict:
             }
             return hit
 
-        fits = [_fits_for(s) for s in data_sectors]
-
         stem = os.path.join(out_dir, "modshift_%s_%02d_%s_alt.pdf"
                             % (tic16, planet, page_tag))
-        cmd = build_driver_cmd(tic16, planet, run_label, fits, xml_path, label, stem)
+        lc_arg: Optional[str] = None
+        fits_resolved: List[Optional[str]] = []
+        if run_dvt is None:
+            for s in data_sectors:
+                try:
+                    fits_resolved.append(_fits_for(s))
+                except Exception as e:      # noqa: BLE001 - any setup/download failure
+                    # (local miss raises RuntimeError; the MAST path raises when
+                    # the service is down / has no products): try the LC path.
+                    result.setdefault("missing_dvts", []).append(
+                        {"sector": s, "detail": "%s: %s" % (type(e).__name__, str(e)[:160])})
+                    fits_resolved.append(None)
+
+        if run_dvt is None and any(f is None for f in fits_resolved):
+            # DV-TCE FITS incomplete/missing for this sector set -> the
+            # driver's --lc path (2-min SPOC LCs; _alt = LC, _med =
+            # median-conditioned LC).  Flagged in the summary because the
+            # flux input differs from the production dvt-based page.
+            lc_arg, lc_detail = lc_fallback_product(
+                tic16, data_sectors, [*fits_dirs, *xml_dirs], cache_dir,
+                out_dir, task["local_only"], mode)
+            result["lc_fallback"] = True
+            result["lc_detail"] = lc_detail
+            result.setdefault("notes", []).append(
+                "lc-fallback: DV-TCE FITS missing for sector(s) %s -> pages "
+                "from 2-min LC input (LC available for sector(s) %s, omitted: %s)"
+                % (",".join(str(s) for s, f in zip(data_sectors, fits_resolved)
+                           if f is None),
+                   ",".join(sorted(k for k in lc_detail if k not in ("_npy", "_missing_sectors"))),
+                   ",".join(str(s) for s in lc_detail.get("_missing_sectors", [])) or "none"))
+            fits_use: List[str] = []
+        else:
+            fits_use = [run_dvt] if run_dvt is not None \
+                else [f for f in fits_resolved if f is not None]
+        cmd = build_driver_cmd(tic16, planet, run_label,
+                               fits_use, xml_path, label, stem,
+                               lc=lc_arg)
     except Exception as e:      # noqa: BLE001 - setup/download failure
         result["error"] = "setup/download failed: %s" % e
         return result

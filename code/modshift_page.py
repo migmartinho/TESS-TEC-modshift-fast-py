@@ -390,11 +390,14 @@ def _do_shift(t, flux_rel, model_rel, geom):
         return (c - chi2med) / den if den != 0 else 0.0
     depfacsec, depfacter, depfacpos = fac(chi2outlow), fac(chi2terlow), fac(chiouthigh)
 
-    depsig = rmsmin / math.sqrt(nintrans)                     # L863
+    depsig = rmsmin / math.sqrt(nintrans) if nintrans > 0 else 0.0   # L863
     def sig(c):
         if c >= BIG or c <= -BIG:
             c = chi2med
-        return -tdepth * (c - chi2med) / den / depsig if den != 0 else 0.0
+        # Guard both divisors: a exactly-flat residual (depsig == 0) means no
+        # shift signal can be defined (matches the C++ den-guards).
+        return (-tdepth * (c - chi2med) / den / depsig
+                if den != 0 and depsig != 0 else 0.0)
     sigpri = sig(chi2inlow); sigsec = sig(chi2outlow)
     sigter = sig(chi2terlow); sigpos = sig(2.0 * chi2med - chiouthigh)
 
