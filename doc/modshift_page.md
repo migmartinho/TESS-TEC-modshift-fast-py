@@ -1,0 +1,294 @@
+# TEC modshift page — what the code produces
+
+This document describes, panel by panel, the page(s) produced by
+`code/modshift_tess.py` (driver) + `code/modshift_page.py` (page engine).
+The pages are a **standalone reproduction of the TEC modshift pages** for a
+SPOC Target of Competing Interest (TCE) using public SPOC products — no TEC
+binary or TEC flux product is needed.
+
+For a SPOC TCE the run produces **two** pages:
+
+| page | file | iteration | input flux |
+|---|---|---|---|
+| plain | `<out>.pdf` | iteration 2 | `tess_sesmes` **altDetrend** — the SES robust-GCV (“smoothn”) edge‑fixing detrend of the PDCSAP column |
+| `_med` | `<out>_med.pdf` | iteration 1 | `tess_dvts` **`1 + LC_DETREND`** (the DV median‑filtered detrended column) |
+
+This mirrors the pipeline, which runs the trapezoid fit and modshift
+statistics **twice** per target on these two independently conditioned fluxes;
+the two pages therefore show slightly different fits (`To`, depth, duration)
+and statistics.
+
+---
+
+## 1. Required inputs for a SPOC TCE
+
+| input | where it comes from | used for |
+|---|---|---|
+| SPOC **DV time‑series** `tess...-sNNNN-<TIC>_NNNNdvt.fits` (one or many visits) | MAST, the SPOC `_dvt.fits` release | **all** photometry. Both flux variants are reproduced from this single product: `TCE_1/LC_DETREND` (+ `LC_INIT`, `CADENCENO`) feed iteration 1; `Statistics/PDCSAP_FLUX` feeds iteration 2. Must contain the `TCE_1` and `Statistics` extensions. |
+| SPOC **DV XML** (`...dvr.xml`) | MAST | **seeds only**: period, transit epoch `E`, transit duration (→ T14 seed), depth, optionally `b`, `rp`, limb‑darkening coefficients. |
+| nothing else | — | Python ≥3 with `numpy`, `scipy`, `matplotlib`, `astropy`. The pipeline stages are ported in `code/dvt_fluxes.py` (dvts bulk resample + ses_mes smoothn detrend; see `code/dvts_bulk_resamp.py`, `code/ses_mes_stats.py` L404‑559), `code/tec_detrend.py` (smoothn detrend, `robust_mad = 1.4826·MAD`). |
+
+Example (TOI‑3530 / TIC 64214215, s55+s75+s82 federation):
+
+```bash
+cd code
+python modshift_tess.py \
+  --dvt tess...s0055..._0055dvt.fits tic64214215_dvt_0075.fits tic64214215_dvt_s82.fits \
+  --dvxml tess...s0055..._0055dvr.xml \
+  --label "TIC 64214215 TCE p1" \
+  -o /tmp/opencode/tec_final.pdf
+# -> tec_final.pdf   (iteration 2, plain)
+# -> tec_final_med.pdf (iteration 1)
+```
+
+Useful options: `--period/--epoch/--duration/--depth` (override the DV‑XML
+seeds; epoch in the light‑curve’s time reference), `--resamp` (dvts bulk
+resample factor, default 5), `--planet` (planet number in the XML),
+`--name/--tic/--sector` (auto‑fetch DV XML / light curve from MAST),
+`-o` output stem.
+
+**Time reference.** The `_dvt` time column is `BJD − 2457000` (the TEC native
+reduced reference). Everything stays in that reference internally; the header
+therefore displays epochs the way TEC pages show them
+(e.g. `E = 2796.457956 Days`), not full BJD.
+
+---
+
+## 2. Data conditioning (what the “data” are)
+
+Per visit, exactly as the pipeline does:
+
+1. `dvts_bulk_resamp` (resample factor 5): bulk‑resample `TIME`/`LC_INIT`/
+   `LC_DETREND`/PDCSAP, drop invalid/resampled cadences.
+2. ses_mes selection: keep finite flux points → the valid mask.
+3. **Iteration 1 flux** = `1 + LC_DETREND` (already normalized ~1.0).
+4. **Iteration 2 flux** = `detrend_with_smoothn_edgefix(PDCSAP)` with in‑transit
+   points de‑weighted during detrending (points within half the seed duration
+   of the transit phase are protected, as in the pipeline).
+
+Multiple visits are conditioned **separately** and concatenated
+federally (each visit keeps its own level; there is no inter‑visit
+re‑leveling). In‑transit points are *not* protected in the statistics — only
+during the smoothn detrend. The flux is used as‑is (baseline ~1.0), so ppm
+units are true relative ppm.
+
+---
+
+## 3. The transit model (drawn in every panel)
+
+A **flat‑bottom trapezoid** — the exact model shape the SPOC/TEC pipeline
+runs (`modshift_test.py` L421‑488), fit to the detrended flux with:
+
+- **period fixed** (the DV‑XML period),
+- fitted parameters: **`To`** (transit centre), **depth** (relative),
+  **`BigT` = T14** (full width, days), **`littleT` = T23** (flat‑bottom
+  width); shape = `littleT/BigT`,
+- `chi² = Σ ((flux − trapezoid)/σ)²` with `σ = 1.4826·MAD(flux)`
+  (the pipeline’s robust MAD),
+- fit region `|phase| < min(4·T14/P, 0.25)`,
+- seeds: `To = E` (DV XML), depth = discovery depth, `BigT =` seed duration,
+  `littleT = 0.3·BigT`; bounds `To ± T14`, depth `0..10×`, `BigT 0.1..3×`,
+  multi‑start L‑BFGS‑B over several `(littleT/BigT, depth)` starts.
+
+The plotted model is that fitted trapezoid: **flat at ~0 ppm out of transit,
+straight ingress/egress ramps, flat in‑transit bottom**; it is drawn over the
+full phase (it is *never* a straight line across a transit). The page’s
+reported duration is the fitted `BigT` (the header’s “Duration”), so header,
+zoom windows and stats all agree. For TOI‑3530: `Duration ≈ 0.0695–0.0703 d`
+(1.67–1.69 h) on the two pages.
+
+---
+
+## 4. Page layout
+
+```
+┌──────────────────────────────────────────────────────────────┐
+│  line 1: <label>   (TCE ID)                                  │
+│  line 2: P = … Days, E = … Days, Duration = … Days           │
+├──────────────────────────────────────────────────────────────┤
+│  statistics table (one row of names, one row of values)      │
+├──────────────────────────────────────────────────────────────┤
+│  row 1:  full‑phase — data points + binned + model           │
+├──────────────────────────────────────────────────────────────┤
+│  row 2:  phase‑folded average + FA1 significance             │
+├────────────────────┬───────────────────┬─────────────────────┤
+│  Primary (zoom)    │  Odd (zoom)       │  Even (zoom)         │
+├────────────────────┼───────────────────┼─────────────────────┤
+│  Secondary (zoom)  │  Tertiary (zoom)  │  Positive (zoom)     │
+└────────────────────┴───────────────────┴─────────────────────┘
+```
+
+### Header
+Two centred lines (auto‑shrinking to fit the page margins): the TCE/target
+label, then the ephemeris — period, transit epoch `E` (the fitted `To` on the
+page’s time reference), and the transit **Duration** (fitted T14, days).
+
+### Statistics table
+15 columns; the top row is the statistic name, the bottom row its value;
+**red text = flagged** (see §6). “red = flagged” is noted at the right of the
+box.
+
+---
+
+## 5. The plots
+
+### 5.1 Row 1 — “Full phase: data (points) + model fit”
+
+| series | style | meaning |
+|---|---|---|
+| detrended data | **red** faint haze of tiny dots (α≈0.4) | every valid point, phase‑folded on the fitted `To` (phase 0 = primary). Drawn faint because per‑point noise is comparable to the transit; shows full scatter. |
+| binned curve | **blue** dots (≈3× larger) | the data binned (§5.4) on the same phase grid. |
+| transit model | **black** solid line | the fitted trapezoid, drawn twice (phase 0 and phase 1 copies) so it crosses the full `[−0.25, 1.25]` window. |
+
+- **X axis:** phase, `[−0.25, 1.25]`, ticks every 0.25 from −0.25 to 1.25.
+  Phase 0 = the fitted primary transit; phase 0.5 = mid‑orbit. The region
+  `[0.75, 1.25]` is a *copy* of `[−0.25, 0.25]` (data plotted at +1 period) —
+  it is shaded **grey** (α 0.35) to mark the wrap‑around copy, as in TEC.
+- **Feature markers** (at the bottom/top edges, the engine’s detected
+  positions from the χ² scan, §6): **▲ black** = primary, **▲ black** =
+  secondary, **▲ white** (black outline) = tertiary, **▼ black** = positive
+  peak.
+- **Y axis:** ppm (relative ×10⁶). Range = binned‑curve min/max ± 0.5× its
+  span, widened to cover all data points and the model; 9 integer ticks.
+- **Centering:** x on the fitted `To` (phase 0); y on the data/model spread
+  (no forced zero — the OOT baseline of the data/model is the reference).
+
+### 5.2 Row 2 — “Phase‑folded average + FA1 significance”
+
+| series | style | meaning |
+|---|---|---|
+| folded average | **black** solid curve | the **average** of the phase‑folded light curve: the per‑point curve is evaluated on a fine phase grid with the pipeline’s own robust GCV smoother (`smoothn`) plus a small moving smoothing, i.e. one clean transit‑shaped dip (and the secondary/positive structure) on a low‑noise OOT wobble. Built on a line cut at phase 0.75 and end‑stitched so the wrap is seamless; the sharp dip is preserved while the flat‑bottom neighbourhood is softened and the OOT ringing is compressed. |
+| flux‑0 baseline | **red solid** horizontal line at 0 | the zero baseline. The folded curve is re‑centred so its *out‑of‑transit median* sits exactly on this line (median over points > 3.5×T14/P from any detected feature). |
+| ±FA1 lines | **steelblue solid**, symmetric at ±`FA1 × depsig` (ppm) | the 1‑sigma false‑alarm significance level: a deviation this large anywhere on the OOT curve is significant at the FA1 threshold (§6). |
+
+- **X axis / markers / grey box:** identical to row 1 (same phase grid, same
+  ▲▲▲▼ markers, same grey wrap box) so the two rows read as one figure.
+- **Y axis:** ppm. Centred on 0 (red line by construction); range = folded
+  curve ± ~14% padding, kept symmetric so 0 and the ±FA1 lines stay in frame;
+  9 integer ticks.
+
+### 5.3 The six zoom panels
+
+Each zoom shows the same three ingredients — binned data (blue dots **with
+error bars**, one σ), the transit model (black line), and the axis
+conventions — but over a narrow phase window.
+
+**Window (all panels):** `[centre − 1.5·T14/P, centre + 1.5·T14/P]`
+(symmetric; the TEC formula `feat + 3·tstart/P … feat + 3·tend/P`). Three
+x‑ticks, exactly at `centre − T14/P`, `centre`, `centre + T14/P`.
+
+**Centres (`centre`):**
+- **Primary / Odd / Even** — exactly **phase 0.0** (the folded reference
+  transit), so the middle tick reads `0.000`. The data are already folded to
+  this transit; the model’s dip centre (midpoint of its flat bottom) is
+  placed on 0.0.
+- **Secondary / Tertiary / Positive** — the **visible extremum in the binned
+  curve** (lowest bin, or highest bin for Positive) within ±0.5·T14/P of the
+  engine’s χ²‑detected feature phase; the model’s dip centre is placed on it,
+  so the model sits on the data, and a noise bin far away cannot capture the
+  centre.
+
+**Models:**
+- Primary: the fitted trapezoid at its fitted depth (scale 1.0).
+- Odd / Even: the same trapezoid **scaled to the measured odd‑transit /
+  even‑transit depth** respectively (so each panel’s model depth matches that
+  parity class, as TEC does).
+- Secondary / Tertiary / Positive: the same trapezoid **scaled to the binned
+  extremum’s magnitude** at that feature relative to the primary depth
+  (so the drawn depth is what the data show there).
+
+**Primary only — ingress/egress (LR/TAT) half‑models** (TEC draws these in
+its Primary zoom): the same trapezoid scaled to the **ingress‑side‑only**
+and **egress‑side‑only** measured depths, drawn **red** on the left (ingress)
+half of the dip and **green** on the right (egress) half, each clipped to its
+own side of the centre. If ingress ≈ egress they overlap the black model;
+any systematic or genuine asymmetry shows as one half lifting off. This
+visualises the TAT statistic (§6).
+
+**Y axis (all zooms):** ppm; autoscaled to the window content (data ± error
+bars, all model curves, and the 0 baseline) with ~14% padding and 9 integer
+ticks — so even shallow features read with fine ppm resolution.
+
+---
+
+## 6. The statistics table
+
+Every statistic is evaluated by the **model‑shift** engine (`_do_shift`):
+shift the reference transit in small phase steps, score each position by its
+χ² improvement `conv = tdepth·(χ²(p) − χ²_med)/(χ²_inlow − χ²_med)`, and read
+off the best dips (fluctuations). `χ²_med` is the out‑of‑transit χ² median;
+`χ²_inlow` the in‑transit (primary) χ². Significances are these
+improvements expressed in units of `depsig = rms / √n_intrans` (the 1‑σ of a
+single in‑transit point’s depth measurement).
+
+| column | meaning | flagged (red) when |
+|---|---|---|
+| **Pri** | primary transit significance (σ). | **not secured**: `sigpri / FRed < FA1` — the primary is weak against the OOT fluctuation level. |
+| **Sec** | best *secondary* (negative, out‑of‑transit) fluctuation significance. | `sigsec / FRed > FA1` — a significant secondary dip (eclipse → false‑alarm candidate). |
+| **Ter** | best *tertiary* fluctuation significance (best χ² point outside 4×T14‑wide windows around both Pri and Sec). | `sigter / FRed > FA1`. |
+| **Pos** | biggest *positive* peak significance (best χ² **maximum** outside 6×T14‑wide windows around Pri and Sec). | `sigpos / FRed > FA1`. |
+| **FA1** | false‑alarm significance threshold 1: `√2·erfc⁻¹(T14/(20000·P))` — the σ at which a random OOT fluctuation is unlikely given ~20 000‑periods of trial data. | — (threshold column) |
+| **FA2** | false‑alarm significance threshold 2: `√2·erfc⁻¹(T14/P)` — ~one period of trials. | — (threshold column) |
+| **FRed** | OOT residual coherence: `√n_intrans · stdev(“depths” of OOT points)/rms(oot residuals)` — how strongly out‑of‑transit points themselves mimic transits (high = poor detrending / systematics). | — (reference column) |
+| **Pri‑Ter** | `sigpri − sigter` (separation of the primary from the tertiary in σ). | `< FA2` — the two are *not* significantly distinct (possible aliasing/same signal). |
+| **Pri‑Pos** | `sigpri − sigpos`. | `< FA2`. |
+| **Sec‑Ter** | `sigsec − sigter`. | `> FA2` — the secondary is significantly *different* from the tertiary (distinct features; consistent with a real sec + ter pair). |
+| **Sec‑Pos** | `sigsec − sigpos`. | `> FA2`. |
+| **Odd‑Evn** | `|depth_odd − depth_even| / √(σ_o² + σ_e²)` — odd‑vs‑even transit depth difference (even = `2·P` parity classes, each folded on its own grid). | `> FA1` — odd/even transits inconsistent (e.g. ellipsoidal‑like or systematics tied to cadence). |
+| **DMM** | per‑event depth **depth‑median/mean ratio**: each transit event is measured individually (model scaled to the event), `mean/median` of the event depths. | `> 1.5` — event depths scatter strongly (variable signal / clipped / systematics). |
+| **Shape** | sharpness of the model‑shift χ² profile: `max(conv)/ (max(conv) − min(conv))` (a sharp transit gives a deep, narrow χ² dip at the transit → small ratio). | `> 0.3` — the shift signal is weak/flat (box‑like or poorly detrended signal). |
+| **TAT** | **transit‑asymmetry (left/right) test**: `|depth_left − depth_right| / √(σ_L² + σ_R²)`, where each half is the depth measured using only the left (ingress, phase ≤0 ∪ >0.5) or right (egress) side data. | `> FA1` — ingress/egress depths disagree (asymmetry; visualised by the red/green halves in the Primary zoom). |
+
+Typical flag semantics: **red on Pri** = “the transit itself is not
+secured”; **red on Sec/Ter/Pos** = “there is another significant feature”
+(false‑alarm / eclipse warnings); red on the pairwise columns = “these two
+features are (or are not) consistent”; red on Odd‑Evn/DMM/Shape/TAT =
+“the signal is self‑inconsistent”.
+
+For TOI‑3530 (this run): `Pri 37.4–38.0` (flagged red on the plain page:
+`sigpri/FRed < FA1`), `Sec ≈ 30–32`, `Ter ≈ 29–31`, `Pos ≈ 32`,
+`FA1 ≈ 4.7`, `FA2 ≈ 2.0`, `FRed ≈ 8.4–8.6`, `Odd‑Evn ≈ 1.4–2.8`,
+`DMM ≈ 0.95–0.98`, `Shape ≈ 0.46` (flagged), `TAT ≈ 0.41`.
+
+---
+
+## 7. Binning (the blue “binned” series)
+
+- **bin width** = transit full width / 10 (10 bins across T14; ≈10 min for
+  TOI‑3530) in phase, aligned to the data’s phase range,
+- bin value = **mean** of the points in the bin; bin error = standard
+  deviation / √n,
+- used for: row 1 (blue dots), row 2 (smoothed average), all zoom panels
+  (blue dots + error bars), and the feature‑position/depth read‑offs for the
+  zoom centres and model scalings.
+
+---
+
+## 8. Odd/Even, DMM and TAT tests (how they select data)
+
+- **Odd/Even** (`_oe`): fold onto the `2·P` grid, wrap phase > 0.75 → −0.25
+  side, and keep `phase < 0.25` of every same‑parity transit (both halves of
+  each transit are retained). Odd class folds on `E`, even on `E − P`; each is
+  depth‑measured separately.
+- **DMM** (`_dmm`): for every transit in the light curve, measure its
+  individual depth (model scaled to the event, window ±1.5·T14); report
+  mean/median of those depths (and collect the per‑event depths for the row‑1
+  per‑event binned curves).
+- **TAT** (`_tat`): full model‑shift run on the left‑side‑only points
+  (phase ≤ 0 or > 0.5) and on the right‑side‑only points (0 < phase ≤ 0.5);
+  the two depths and their σ’s give the asymmetry statistic and the red/green
+  half‑model scalings in the Primary zoom.
+
+---
+
+## 9. Reproducibility notes
+
+- Engines: `code/modshift_page.py` (`_do_shift`, `_oe`, `_dmm`, `_tat`,
+  `trpz_fit`, `_bin`, `_render`, `_zoom`, `make_modshift_page`).
+- Driver: `code/modshift_tess.py` (DV XML parse, flux build, two‑page loop).
+- Flux variants: `code/dvt_fluxes.py` (`make_fluxes`) over
+  `code/dvts_bulk_resamp.py` + `code/tec_detrend.py`.
+- Ground‑truth reference: `code/modshift.cpp` (TEC C++ tool) and
+  `code/modshift_test.py` (pipeline driver) — the page engine ports both;
+  zoom window/ticks from `modshift.cpp` L1075‑1076, Primary red/green halves
+  from L1087, feature windows from L748‑843.

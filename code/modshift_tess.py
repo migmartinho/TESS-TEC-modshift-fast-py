@@ -1,0 +1,583 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+modshift_tess.py
+================
+Drive modshift_page.py from a **real** TESS target using the **SPOC DV XML**
+TCE ephemeris (the same values TEC consumes in gather_tce_fromdvxml.py) and a
+TESS light curve from MAST (or one you supply).
+
+There is NO transit search here.  The period / epoch / duration / depth are read
+straight out of the SPOC discovery XML (`*_dvr.xml`), planet by planet, using
+the identical namespace + modelParameter scheme as TEC:
+
+    orbitalPeriodDays          -> period (days)
+    transitEpochBtjd           -> epoch (BJD-TDB, but stored REDUCED: value = BJD-2457000)
+    transitDurationHours       -> duration (hours -> days)
+    transitDepthPpm            -> depth (ppm)
+
+Epoch note: SPOC writes the epoch as `transitEpochBtjd = BJD_TDB - 2457000`
+(J2000.0 reduced).  TEC reduces other epochs the same way to compare (see
+federate_knownPWtce.py `gtEpc = f2 - 2457000`).  This driver adds the 2457000
+back so the epoch is in the same BJD-TDB reference as the MAST light-curve time
+axis.
+
+Inputs
+------
+Ephemeris, choose ONE:
+    --dvxml PATH      local SPOC DV XML (plain .xml or .xml.gz)
+    --tic TIC [--sector N]   fetch the `_dvr.xml` for that TIC/sector from MAST
+Light curve, choose ONE:
+    --lc FILE         2 col (time flux) or 3 col (time flux model)
+    --mast [--name NAME | --tic TIC] [--sector N ...]
+                      download the TESS SPOC PDCSAP light curve via lightkurve
+    (if neither LC source is given and a TIC is known, defaults to a MAST fetch)
+
+Requires (for the MAST paths):  pip install lightkurve astropy
+The page itself needs only numpy + matplotlib.
+
+Examples
+--------
+  # local DV XML + local light curve (time flux), planet 1
+  python modshift_tess.py --dvxml TIC..._s22_dvr.xml --lc timeflux.txt -o out.pdf
+
+  # everything from MAST for TOI-1806 (TIC 166648874), sector 22
+  python modshift_tess.py --name TOI-1806 --tic 166648874 --sector 22 -o out.pdf
+"""
+
+import argparse
+import gzip
+import os
+import sys
+import tempfile
+import xml.etree.ElementTree as ET
+
+import numpy as np
+
+NS = {"ns": "http://www.nasa.gov/2018/TESS/DV"}
+JD2000 = 2457000.0
+
+
+def _match_time_ref(epoch_reduced, period, t):
+    """Return (epoch_in_lc_time, reference) so that a transit time falls inside the LC span.
+
+    The LC time axis may be BJD-TDB (~2.46e6), reduced BJD (BJD-2457000, ~1.9e3)
+    or MJD (~5.9e4).  The DV-XML epoch is stored REDUCED (BJD-TDB - 2457000).
+    We test each candidate reference by checking whether ep + k*P lies inside
+    the light-curve time span for small integer k."""
+    t0, t1 = float(np.min(t)), float(np.max(t))
+    bases = {
+        "BJD_TDB": epoch_reduced + JD2000,
+        "BJD-2457000": epoch_reduced,
+        "MJD": epoch_reduced + JD2000 - 2400000.5,
+    }
+    for ref, base in bases.items():
+        for k in range(-3, 4):
+            tr = base + k * period
+            if t0 - 1e-4 <= tr <= t1 + 1e-4:
+                return base, ref
+    raise SystemExit(
+        "cannot determine the light-curve time reference (tried BJD-TDB, BJD-2457000, MJD)"
+    )
+
+
+# ============================================================================
+#  DV XML parsing (mirrors gather_tce_fromdvxml.py, lines 205-302)
+# ============================================================================
+def _open_xml(path):
+    """Open a DV XML that may be gzipped (TEC handles both). Returns a file object."""
+    try:
+        if str(path).endswith(".gz") or open(path, "rb").read(2) == b"\x1f\x8b":
+            return gzip.open(path, "rb")
+    except Exception:
+        pass
+    return open(path, "rb")
+
+
+def _param(pres, name):
+    el = pres.find(
+        "ns:allTransitsFit/ns:modelParameters/ns:modelParameter[@name='%s']" % name, NS
+    )
+    if el is None or el.get("value") is None:
+        return None, None
+    v = float(el.get("value"))
+    u = None
+    if el.get("uncertainty") is not None:
+        try:
+            u = float(el.get("uncertainty"))
+        except (TypeError, ValueError):
+            u = None
+    return v, u
+
+
+def parse_dvxml(path, planet_num=1):
+    """Read one TCE's ephemeris from a SPOC DV XML.
+
+    Returns a dict with period, epoch (BJD-TDB), duration_hours, duration_days,
+    depth_ppm, planet_radius_earth, rp_over_rs, snr, ntransits, plus the reduced
+    epoch for reference.
+    """
+    with _open_xml(path) as fh:
+        tree = ET.parse(fh)
+    root = tree.getroot()
+    pres = root.find(
+        "ns:planetResults[@planetNumber='{0:d}']".format(planet_num), NS
+    )
+    if pres is None:
+        raise ValueError("planet %d not found in %s" % (planet_num, path))
+    atfit = pres.find("ns:allTransitsFit", NS)
+    if atfit is None:
+        raise ValueError("allTransitsFit missing for planet %d in %s" % (planet_num, path))
+
+    period, _ = _param(pres, "orbitalPeriodDays")
+    ep_reduced, ep_u = _param(pres, "transitEpochBtjd")
+    dur_h, dur_u = _param(pres, "transitDurationHours")
+    depth_ppm, dep_u = _param(pres, "transitDepthPpm")
+    rp_earth, _ = _param(pres, "planetRadiusEarthRadii")
+    rp_rs, _ = _param(pres, "ratioPlanetRadiusToStarRadius")
+    imp, _ = _param(pres, "minImpactParameter")
+    snr = atfit.get("modelFitSnr")
+    pc = pres.find("ns:planetCandidate", NS)
+    ntransits = int(pc.get("observedTransitCount")) if pc is not None and pc.get("observedTransitCount") else None
+
+    # Limb-darkening: SPOC stores one (usually 4-coefficient) nonlinear model
+    # as a <limbDarkeningModel> element (a direct child of dvTargetResults).
+    # Map its coefficient count to the ``tlc_model`` limb-darkening law.
+    ld = None
+    for el in root.iter():
+        if el.tag.rsplit("}", 1)[-1] == "limbDarkeningModel" and el.get("coefficient1") is not None:
+            ld = el
+            break
+    u = law = None
+    if ld is not None:
+        co = [ld.get(a) for a in ("coefficient1", "coefficient2", "coefficient3", "coefficient4")]
+        co = [float(x) for x in co if x is not None]
+        if len(co) == 4:
+            u, law = co, "nonlinear"      # TESS 4-coeff set = Claret nonlinear (1-sqrt(mu) ...)
+        elif len(co) == 2:
+            u, law = co, "quadratic"
+        elif len(co) == 1:
+            u, law = co, "linear"
+
+    if None in (period, ep_reduced, dur_h, depth_ppm):
+        raise ValueError("incomplete ephemeris for planet %d in %s" % (planet_num, path))
+
+    epoch_bjd = ep_reduced + JD2000
+    return {
+        "period": period,
+        "epoch": epoch_bjd,                  # BJD-TDB (same ref as MAST light-curve time)
+        "epoch_reduced": ep_reduced,
+        "epoch_unc": ep_u,
+        "duration_hours": dur_h,
+        "duration_days": dur_h / 24.0,
+        "depth_ppm": depth_ppm,
+        "planet_radius_earth": rp_earth,
+        "rp_over_rs": rp_rs,
+        "impact_b": imp,
+        "limb_u": u,
+        "limb_law": law,
+        "snr": float(snr) if snr is not None else None,
+        "ntransits": ntransits,
+    }
+
+
+# ============================================================================
+#  MAST helpers (lightkurve / astroquery)
+# ============================================================================
+def _import_mast():
+    try:
+        import lightkurve as lk          # noqa
+        from astroquery.mast import Observations  # noqa
+    except ImportError as e:
+        sys.exit("MAST path needs lightkurve+astropy:  pip install lightkurve astropy\n(%s)" % e)
+    import lightkurve as lk
+    from astroquery.mast import Observations
+    return lk, Observations
+
+
+def _resolve_tic(name, tic=None):
+    """Resolve a MACE/TOI/catalog name to a TIC via a lightkurve archive search."""
+    if tic:
+        return str(int(tic))
+    import warnings
+    import lightkurve as lk
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        for r in lk.search_lightcurve(name):
+            tn = getattr(r, "target_name", None)
+            if tn is None:
+                continue
+            for v in np.atleast_1d(tn).ravel().tolist():
+                sv = str(v)
+                if sv.isdigit():
+                    return sv
+    raise SystemExit("could not resolve a TIC from name=%r" % name)
+
+
+def fetch_dvxml(tic, sector, dest=None):
+    """Download the `_dvr.xml` for TIC+sector from MAST; return a local path."""
+    from astroquery.mast import Observations
+    obs = Observations.query_criteria(target_name=tic)
+    allp = Observations.get_product_list(obs)
+    tag = "s%04d" % sector
+    hits = [
+        p for p in allp
+        if "dvr.xml" in str(p.get("productFilename", "")).lower() and tag in str(p.get("productFilename", ""))
+    ]
+    if not hits:
+        raise SystemExit("no _dvr.xml found for TIC %s sector %d on MAST" % (tic, sector))
+    uri = hits[0]["dataURI"]
+    dest = dest or os.path.join(tempfile.gettempdir(), "tic%s_%s_dvr.xml" % (tic, tag))
+    Observations.download_file(uri, local_path=dest, cache=True, verbose=False)
+    if not os.path.exists(dest):
+        raise SystemExit("download of DV XML failed: %s" % uri)
+    return dest
+
+
+def load_lightcurve_mast(name=None, tic=None, sector=None):
+    """Return (time[BJD, days], flux) for a TESS target.
+
+    Downloads the TESS SPOC PDCSAP light curve for the target (all sectors, or
+    just `sector`) via lightkurve.  Prefer a catalog name (TOI-..., TIC ...) —
+    a bare TIC number only works if lightkurve can resolve it."""
+    import lightkurve as lk
+    candidates = []
+    if name:
+        candidates.append(name)
+    if tic:
+        candidates.append(str(tic))
+    if not candidates:
+        raise SystemExit("need a --name or --tic to download a MAST light curve")
+
+    last = None
+    import warnings
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        for cand in candidates:
+            try:
+                res = lk.search_lightcurve(cand, sector=[int(sector)] if sector else None,
+                                           author="SPOC", cadence=120)
+                if len(res) == 0:
+                    continue
+                obj = res.download()
+                if obj is None:
+                    continue
+                if isinstance(obj, lk.LightCurveCollection):
+                    obj = obj.combine()
+                obj = obj.remove_nans()
+                col = "pdcsap_flux" if getattr(obj, "pdcsap_flux", None) is not None else "flux"
+                flux = getattr(obj, col)
+                f = np.asarray(flux.value if hasattr(flux, "value") else flux, float)
+                tc = obj.time
+                if hasattr(tc, "jd1"):                      # astropy Time
+                    t = np.asarray(tc.jd1 + tc.jd2, float)
+                else:                                        # bare float (reduced BJD)
+                    t = np.asarray(tc, float)
+                if t.size >= 50 and np.all(np.isfinite(t)) and np.all(np.isfinite(f)):
+                    return t, f
+                last = "bad light curve: %d pts" % t.size
+            except Exception as e:                            # try the next candidate form
+                last = "%s: %s" % (type(e).__name__, e)
+    raise SystemExit("no MAST SPOC light curve found for %r sector=%s (%s)"
+                     % (candidates, sector, last))
+
+
+# ============================================================================
+#  DV median-filtered flux variant (iteration 1 input)
+# ============================================================================
+def _median_condition(time, flux, period=None, epoch=None, width_phase=None,
+                      half=2, nsig=4.0):
+    """The 'DV median filtered' flavor of the flux that TEC iteration 1 uses
+    (modshift_test.py: iteration 1 = DV median detrended light curves).
+    Emulation of the median conditioning: isolated single-point outliers
+    (deviating from the local +/-`half`-point median by more than `nsig` local
+    MADs) are replaced by that local median, while slow structure and the
+    transit events themselves are preserved (points within ~2.5 x the transit
+    width of phase 0 or 0.5 are protected).  The result is a cleaner flux:
+    fewer extreme spikes, slightly different fit, and a page whose range is
+    set by the median-conditioned noise rather than the raw spikes."""
+    flux = np.asarray(flux, float)
+    n = flux.size
+    if n < 2 * half + 1:
+        return flux
+    order = np.argsort(time)
+    yf = flux[order]
+    try:
+        from numpy.lib.stride_tricks import sliding_window_view
+        win = 2 * half + 1
+        W = sliding_window_view(yf, win)
+        med = np.median(W, axis=1)
+        mad = 1.4826 * np.median(np.abs(W - med[:, None]), axis=1)
+        mid = half
+        resid = yf[mid:n - half] - med
+        bad = np.abs(resid) > nsig * np.maximum(mad, 1e-12)
+    except Exception:
+        return flux
+    # protect in-transit points (primary @ 0 and secondary @ 0.5)
+    prot_s = np.zeros(n, dtype=bool)
+    if width_phase and epoch is not None and period:
+        ph = np.mod((time - epoch) / period, 1.0)
+        ph = np.where(ph > 0.5, ph - 1.0, ph)
+        ap = np.abs(ph)
+        ap = np.where(ap > 0.5, 1.0 - ap, ap)      # distance to nearest 0 or 0.5
+        prot_s = ap[order] < 2.5 * width_phase
+    bad = bad & ~prot_s[mid:n - half]
+    y2 = yf.copy()
+    y2[mid:n - half] = np.where(bad, med, yf[mid:n - half])
+    out = np.empty(n)
+    out[order] = y2
+    return out
+
+
+# ============================================================================
+#  main
+# ============================================================================
+def main(argv=None):
+    ap = argparse.ArgumentParser(
+        description="TEC model-shift page for a TESS target using the SPOC DV XML ephemeris."
+    )
+    # ephemeris source
+    ap.add_argument("--dvxml", help="local SPOC DV XML (.xml / .xml.gz) with the TCE ephemeris")
+    ap.add_argument("--tic", type=int, help="TIC (used to fetch DV XML / light curve from MAST)")
+    ap.add_argument("--sector", type=int, help="TESS sector (for MAST DV XML + light curve)")
+    ap.add_argument("--name", help="MACE/TOI/catalog name, e.g. TOI-1806")
+    ap.add_argument("--planet", type=int, default=1, help="planet number within the DV XML (default 1)")
+    # light curve source
+    ap.add_argument("--lc", help="light curve file: 2 col (time flux) or 3 col (time flux model)")
+    ap.add_argument("--dvt", nargs="+",
+        help="SPOC DV time-series file(s) (tess..._dvt.fits), one visit or many "
+        "(federation mode): build BOTH flux variants exactly as the TEC pipeline "
+        "does (iteration 1 = 1+LC_DETREND -> '_med' page; iteration 2 = TEC "
+        "smoothn detrend of the PDCSAP column -> plain page)")
+    ap.add_argument("--resamp", type=int, default=5,
+        help="dvts_bulk_resamp resample factor for --dvt (default 5)")
+    ap.add_argument("--model", help="optional 1-D model array file (overrides depth/duration fit)")
+    # optional manual overrides (win over DV XML if given)
+    ap.add_argument("--period", type=float, default=None, help="override period (days)")
+    ap.add_argument("--epoch", type=float, default=None, help="override epoch (BJD-TDB)")
+    ap.add_argument("--duration", type=float, default=None, help="override duration (days)")
+    ap.add_argument("--depth", type=float, default=None, help="override depth (ppm)")
+    # page
+    ap.add_argument("--shape", choices=["trapezoid", "box"], default="trapezoid")
+    ap.add_argument("--label", default="")
+    ap.add_argument("-o", "--out", default="modshift_tess.pdf")
+    args = ap.parse_args(argv)
+
+    # ---- resolve TIC (needed if MAST is the source of anything) ----
+    tic = None
+    if args.tic:
+        tic = str(int(args.tic))
+    elif args.name:
+        tic = _resolve_tic(args.name)
+
+    # ---- ephemeris (DV XML first, else manual) ----
+    ep = None
+    if args.dvxml:
+        ep = parse_dvxml(args.dvxml, args.planet)
+    elif tic and args.sector:
+        p = fetch_dvxml(tic, args.sector)
+        print("DV XML: %s" % p)
+        ep = parse_dvxml(p, args.planet)
+    if ep is None:
+        if not (args.period and args.epoch is not None and args.depth is not None
+                and args.duration is not None):
+            ap.error("need --dvxml, or (--tic --sector), or manual --period/--epoch/--duration/--depth")
+        ep = {
+            "period": args.period, "epoch": args.epoch,
+            "duration_days": args.duration, "duration_hours": args.duration * 24.0,
+            "depth_ppm": args.depth, "epoch_reduced": args.epoch,
+            "manual": True,
+        }
+
+    period = args.period if args.period is not None else ep["period"]
+    duration_days = args.duration if args.duration is not None else ep["duration_days"]
+    depth_ppm = args.depth if args.depth is not None else ep["depth_ppm"]
+
+    # ---- light curve ----
+    flux_med_dvt = None
+    seed_epoch_bjd = None
+    if args.dvt:
+        # The exact TEC pipeline fluxes from the SPOC DV time-series product:
+        #   iteration 1 ('_med'): 1 + LC_DETREND   (tess_dvts, dvts_bulk_resamp)
+        #   iteration 2 (plain) : smoothn edge-detrend of PDCSAP (tess_sesmes)
+        # Only VALID points are kept -- exactly what modshift_test feeds the fit
+        # and the C++ tool (altDetrend[idxGd] / time[idxGd]).
+        import dvt_fluxes as dvtf
+        # dvt TCE TIME is 'BJD - 2457000' (TEC native reference); keep everything
+        # in that reference so epochs display the way TEC pages show them
+        # (e.g. 2796.457956 for TOI-3530).
+        epoch_anchor = ((args.epoch - 2457000.0) if args.epoch is not None
+                        else ep["epoch_reduced"])
+        dvt = dvtf.make_fluxes(args.dvt, period,
+                               epoch_anchor,
+                               duration_days * 24.0,
+                               resamp=args.resamp)
+        vd_ = dvt["vd"]
+        time = dvt["time"][vd_]
+        flux = dvt["flux_alt"][vd_]
+        flux_med_dvt = dvt["flux_med"][vd_]
+        model = None
+        print("  --dvt: pipeline-exact fluxes, %d valid points kept" % int(vd_.sum()))
+        seed_epoch_bjd = epoch_anchor
+    elif args.lc:
+        a = np.load(args.lc) if args.lc.endswith(".npy") else np.loadtxt(args.lc)
+        a = np.atleast_2d(a)
+        if a.ndim == 1:
+            a = a.T
+        time, flux = a[:, 0], a[:, 1]
+        model = None
+        if a.shape[1] > 2:
+            # A 3rd column is only taken as an embedded transit model if it is a
+            # ~1.0 relative flux.  A column of sector IDs (e.g. 55/75/82) -- the
+            # format used by combine_spoc/tec_detrend -- is NOT a model and must
+            # be ignored, otherwise it corrupts the whole analysis.
+            c = np.asarray(a[:, 2], float)
+            uniq = np.unique(np.round(c, 6)) if np.all(np.isfinite(c)) else [None]
+            looks_like_model = (
+                np.all(np.isfinite(c)) and c.size > 5
+                and len(uniq) > max(10, int(0.05 * c.size))
+                and float(np.nanmin(c)) > 0.2 and float(np.nanmax(c)) < 5.0
+                and abs(float(np.nanmedian(c)) - 1.0) < 0.5
+            )
+            model = c if looks_like_model else None
+            if not looks_like_model:
+                print("  note: ignoring 3rd light-curve column (sector ID), "
+                      "using the SPOC shape for the model")
+    else:
+        if not (tic or args.name):
+            ap.error("no --lc/--dvt given: need --tic or --name to fetch the light curve from MAST")
+        time, flux = load_lightcurve_mast(name=args.name, tic=tic, sector=args.sector)
+        model = None
+
+    if args.model:
+        model = np.loadtxt(args.model)
+        if model.size != time.size:
+            sys.exit("model length (%d) != time length (%d)" % (model.size, time.size))
+
+    # Put the flux on a ~1.0 baseline (TEC feeds model-shift "normlc-1" style data,
+    # baseline 1.0; absolute-count fluxes like SPOC PDCSAP are then in true ppm).
+    # The --dvt fluxes are already pipeline-conditioned (~1.0) -- leave them alone.
+    if model is None and flux_med_dvt is None:
+        med = float(np.nanmedian(flux))
+        if np.isfinite(med) and med > 0:
+            flux = flux / med
+
+    # ---- put the epoch in the light-curve time reference (BJD / reduced BJD / MJD) ----
+    if args.dvt:
+        # dvt times and the anchor are in the TEC native reference (BJD-2457000)
+        epoch = seed_epoch_bjd
+        time_ref = ("as given by --epoch" if args.epoch is not None
+                    else "from DV XML") + " (TEC ref: BJD-2457000)"
+    elif args.epoch is not None:
+        epoch = args.epoch                      # user-provided: assumed correct
+        time_ref = "as given by --epoch"
+    else:
+        epoch, time_ref = _match_time_ref(ep["epoch_reduced"], period, time)
+
+    label = args.label or ("TIC %s TCE p%d" % (tic or "?", args.planet))
+
+    # ---- model: the TEC trapezoid fit -- what the pipeline actually runs ----
+    # modshift_test.py fits (To, Depth, BigT, littleT) to the detrended flux
+    # and hands that model (tess_trpzdfit_*.txt: time, flux-1, model-1) to the
+    # C++ modshift tool, which plots it AND runs the model-shift statistics on
+    # it.  We do the same fit here, so BOTH the plots and the stats use the
+    # model TEC is running (flat 1.0 out of transit, straight ingress/egress,
+    # flat in-transit bottom).
+    #
+    # The pipeline runs this TWICE per target (modshift_test.py L289-305),
+    # same period and same epoch seed, on two different flux conditionings:
+    #   iteration 1 = DV median-filtered (median) detrended LC   -> the '_med' page
+    #   iteration 2 = alternate detrended LC                     -> the plain page
+    # The two trapezoid fits land at slightly different To (seconds apart),
+    # hence TEC's two pages: same period, nearly identical epochs.
+    import modshift_page as ms
+
+    b = ep.get("impact_b")
+    rp_val = ep.get("rp_over_rs")
+    u = ep.get("limb_u")
+    law = ep.get("limb_law")
+    depth_seed_rel = (depth_ppm / 1e6) if (depth_ppm is not None and depth_ppm > 0) else None
+
+    # the two input flux conditionings (iteration 2 = alternate; iteration 1 = DV median)
+    flux_alt = flux
+    width_phase = (1.5 * duration_days / period) if (duration_days and period) else None
+    if flux_med_dvt is not None:
+        flux_med = flux_med_dvt
+    else:
+        flux_med = _median_condition(time, flux_alt, period, epoch, width_phase)
+
+    def _one_page(fluxv, anchor_epoch, out_pdf, do_fit):
+        fit = ms.trpz_fit(time, fluxv, period, anchor_epoch, duration_days, depth_seed_rel) \
+            if do_fit else None
+        if fit is not None:
+            ep_page, model_page = fit["epoch"], fit["model"]     # analyse with the FITTED To
+        else:
+            if do_fit:
+                print("  warning: trapezoid fit failed at anchor %.6g "
+                      "-- using the SPOC limb-darkened fallback model" % anchor_epoch)
+            ep_page, model_page = anchor_epoch, model
+        full = ms.make_modshift_page(
+            time, fluxv,
+            model=model_page,
+            period=period, epoch=ep_page,
+            depth_ppm=None if model_page is not None else depth_ppm,
+            # page duration = the FITTED T14 (bigT, days) when available, so
+            # header, zoom windows and reported T14 all agree; else the seed.
+            duration_days=(fit["bigT"] if fit is not None else duration_days),
+            shape=args.shape, label=label, out_pdf=out_pdf,
+            b=b, rp=rp_val, u=u, law=law,
+        )
+        return full, fit, ep_page
+
+    stem = args.out[:-4] if args.out.lower().endswith(".pdf") else args.out
+    pages = []
+    if model is None:
+        # iteration 2 -- alternate detrended LC  (the plain TEC page)
+        pages.append(("page 1 -- iteration 2: alternate detrend", epoch, args.out,
+                      _one_page(flux_alt, epoch, args.out, True)))
+        # iteration 1 -- DV median-filtered LC  (the TEC '_med' page)
+        pages.append(("page 2 -- iteration 1: DV median-filtered flux", epoch, stem + "_med.pdf",
+                      _one_page(flux_med, epoch, stem + "_med.pdf", True)))
+    else:
+        # caller-supplied model: single page, caller's epoch
+        pages.append(("page 1 -- given model", epoch, args.out,
+                      _one_page(flux_alt, epoch, args.out, False)))
+
+    print("Target  :", label)
+    print("  period      = %.8g d" % period)
+    print("  epoch       = %.8g (time ref: %s)" % (epoch, time_ref))
+    print("  duration    = %.5g d  (%.3g h)" % (duration_days, duration_days * 24.0))
+    print("  depth       = %.6g ppm" % depth_ppm)
+    if ep.get("snr") is not None:
+        print("  SPOC fit SNR = %.4g   ntransits = %s" % (ep["snr"], ep.get("ntransits")))
+    print("  n pts    = %d   span = %.4g d" % (len(time), float(np.ptp(time))))
+
+    for tag, anchor, outpdf, (full, fit, ep_page) in pages:
+        print()
+        print("=" * 74)
+        print("  %s (anchor %.9f)" % (tag, anchor))
+        print("  epoch E   = %.9f" % ep_page)
+        if fit is not None:
+            print("  --- TEC trapezoid model (fitted, modshift_test.py) ---")
+            print("    To         = %.9f  (seed %.9f)" % (fit["epoch"], anchor))
+            print("    depth      = %.6g ppm" % (fit["depth"] * 1e6))
+            print("    BigT (T14) = %.5g h   littleT (T23) = %.5g h   (littleT/BigT = %.3f)"
+                  % (fit["bigT"] * 24.0, fit["littleT"] * 24.0,
+                     fit["littleT"] / max(fit["bigT"], 1e-12)))
+            print("    sigma      = %.5g ppm   chi2 = %.6g" % (fit["sigmadat"] * 1e6, fit["chi2"]))
+        print("  sigpri=%.3g sigsec=%.3g sigter=%.3g sigpos=%.3g  FA1=%.2f FA2=%.2f FRed=%.2f"
+              % (full["sigpri"], full["sigsec"], full["sigter"], full["sigpos"],
+                 full["sigfa1"], full["sigfa2"], full["fred"]))
+        print("  Odd-Evn=%.3g DMM=%.3g Shape=%.3g TAT=%.3g"
+              % (full["sigoe"], full["dmm"], full["shape"], full["siglr"]))
+        print("  event phases (pri/sec/ter/pos) = %.4f  %.4f  %.4f  %.4f  (model scale: sec %.2f x, ter %.2f x, pos %.2f x)"
+              % (full["prilowtime"], full["seclowtime"], full["terlowtime"], full["sechightime"],
+                 full["depfacsec"], full["depfacter"], full["depfacpos"]))
+        print("  tdepth=%.4g ppm  depsig=%.4g ppm" % (abs(full["tdepth_ppm"]), full["depsig_ppm"]))
+        print("  flags   :", {k: v for k, v in ms._flags(full).items() if v})
+        print("  Wrote   : %s" % full["pdf"])
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
