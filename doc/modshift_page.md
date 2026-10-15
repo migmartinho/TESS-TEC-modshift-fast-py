@@ -3,7 +3,7 @@
 This document describes, panel by panel, the page(s) produced by
 `code/modshift_tess.py` (driver) + `code/modshift_page.py` (page engine).
 The pages are a **standalone reproduction of the TEC modshift pages** for a
-SPOC Target of Competing Interest (TCE) using public SPOC products — no TEC
+SPOC Threshold Crossing Event (TCE) using public SPOC products — no TEC
 binary or TEC flux product is needed.
 
 For a SPOC TCE the run produces **two** pages:
@@ -13,10 +13,16 @@ For a SPOC TCE the run produces **two** pages:
 | plain | `<out>.pdf` | iteration 2 | `tess_sesmes` **altDetrend** — the SES robust-GCV (“smoothn”) edge‑fixing detrend of the PDCSAP column |
 | `_med` | `<out>_med.pdf` | iteration 1 | `tess_dvts` **`1 + LC_DETREND`** (the DV median‑filtered detrended column) |
 
-This mirrors the pipeline, which runs the trapezoid fit and modshift
-statistics **twice** per target on these two independently conditioned fluxes;
-the two pages therefore show slightly different fits (`To`, depth, duration)
-and statistics.
+**What “iteration 1 / iteration 2” means.** That is the pipeline’s own
+numbering (`modshift_test.py`: `Iteration #  1=DV median filtered LC;
+2=alternate detrended LC`): the pipeline re-runs the trapezoid fit and the
+modshift statistics **twice** per target, each time on a different flux
+conditioning of the same photometry — iteration 1 on the DV-median (
+`LC_DETREND`) conditioning (its output file is `spoc_modshift_med_*` → the
+`_med` page), iteration 2 on the alternate (`altDetrend`) conditioning
+(`spoc_modshift_*` → the plain page). The two pages therefore show slightly
+different fits (`To`, depth, duration) and statistics; whichever conditioning
+best removes stellar/systematic signal will give the more secure statistics.
 
 ---
 
@@ -24,21 +30,25 @@ and statistics.
 
 | input | where it comes from | used for |
 |---|---|---|
-| SPOC **DV time‑series** `tess...-sNNNN-<TIC>_NNNNdvt.fits` (one or many visits) | MAST, the SPOC `_dvt.fits` release | **all** photometry. Both flux variants are reproduced from this single product: `TCE_1/LC_DETREND` (+ `LC_INIT`, `CADENCENO`) feed iteration 1; `Statistics/PDCSAP_FLUX` feeds iteration 2. Must contain the `TCE_1` and `Statistics` extensions. |
-| SPOC **DV XML** (`...dvr.xml`) | MAST | **seeds only**: period, transit epoch `E`, transit duration (→ T14 seed), depth, optionally `b`, `rp`, limb‑darkening coefficients. |
+| SPOC **DV time‑series** `tess...-sNNNN-<TIC>_NNNNdvt.fits` (one or more **sectors**; the pipeline code calls a single sector's observation of the target a “visit”) | MAST, the SPOC `_dvt.fits` release | **all** photometry. Both flux variants are reproduced from this product: `TCE_1/LC_DETREND` (+ `LC_INIT`, `CADENCENO`) feed iteration 1; `Statistics/PDCSAP_FLUX` feeds iteration 2. Must contain the `TCE_1` and `Statistics` extensions. **No ephemeris lives in this file** — it carries the photometry (plus a `PHASE` column already folded at the TCE period); the ephemeris comes from the DV XML (or the CLI). |
+| SPOC **DV XML** (`...dvr.xml`) | MAST | **the ephemeris / seeds only**: period, transit epoch `E`, transit duration (→ T14 seed), depth, plus shape parameters `b`, `rp`, limb‑darkening coefficients. Note the CLI wins: `--period/--epoch/--duration/--depth`, when given, override the XML values (the epoch is then taken in the light‑curve's time reference). |
 | nothing else | — | Python ≥3 with `numpy`, `scipy`, `matplotlib`, `astropy`. The pipeline stages are ported in `code/dvt_fluxes.py` (dvts bulk resample + ses_mes smoothn detrend; see `code/dvts_bulk_resamp.py`, `code/ses_mes_stats.py` L404‑559), `code/tec_detrend.py` (smoothn detrend, `robust_mad = 1.4826·MAD`). |
 
-Example (TOI‑3530 / TIC 64214215, s55+s75+s82 federation):
+Example (TOI‑3530 / TIC 64214215, s55+s75+s82 federation) — the actual run
+used the ephemeris `E = 2459796.457956, P = 1.357045 d` given on the command
+line (overriding the DV‑XML values `2459797.8187, 1.3570308877`); the
+duration seed (1.186 h) and depth seed (1832 ppm) came from the DV XML:
 
 ```bash
 cd code
 python modshift_tess.py \
   --dvt tess...s0055..._0055dvt.fits tic64214215_dvt_0075.fits tic64214215_dvt_s82.fits \
   --dvxml tess...s0055..._0055dvr.xml \
+  --epoch 2459796.457956 --period 1.357045 \
   --label "TIC 64214215 TCE p1" \
   -o /tmp/opencode/tec_final.pdf
-# -> tec_final.pdf   (iteration 2, plain)
-# -> tec_final_med.pdf (iteration 1)
+# -> tec_final.pdf    (iteration 2: alternate-detrended flux, plain page)
+# -> tec_final_med.pdf (iteration 1: DV-median-detrended flux)
 ```
 
 Useful options: `--period/--epoch/--duration/--depth` (override the DV‑XML
@@ -56,7 +66,8 @@ therefore displays epochs the way TEC pages show them
 
 ## 2. Data conditioning (what the “data” are)
 
-Per visit, exactly as the pipeline does:
+Per sector, exactly as the pipeline does (the pipeline code calls one sector's
+observation of the target a “visit”):
 
 1. `dvts_bulk_resamp` (resample factor 5): bulk‑resample `TIME`/`LC_INIT`/
    `LC_DETREND`/PDCSAP, drop invalid/resampled cadences.
@@ -66,10 +77,10 @@ Per visit, exactly as the pipeline does:
    points de‑weighted during detrending (points within half the seed duration
    of the transit phase are protected, as in the pipeline).
 
-Multiple visits are conditioned **separately** and concatenated
-federally (each visit keeps its own level; there is no inter‑visit
-re‑leveling). In‑transit points are *not* protected in the statistics — only
-during the smoothn detrend. The flux is used as‑is (baseline ~1.0), so ppm
+Multiple sectors are each conditioned **separately** and then concatenated in
+time order (federation); each sector keeps its own flux level — there is no
+inter‑sector re‑leveling. In‑transit points are *not* protected in the
+statistics — only during the smoothn detrend. The flux is used as‑is (baseline ~1.0), so ppm
 units are true relative ppm.
 
 ---
