@@ -7,6 +7,18 @@ Your transiting planet detection pipeline results in a huge pile of detections. 
 ### Answer:
 No!  Algorithmic filtering and classifying is available with TESS-ExoClass (TEC).
 
+### Environment:
+The code is plain Python (no build step); `pyproject.toml` + the committed
+`uv.lock` pin the full dependency environment.  One command sets it up
+(bootstraps [uv](https://docs.astral.sh/uv/) if needed, fetches CPython 3.12
+if missing, creates `.venv` and installs everything):
+
+```bash
+bash scripts/setup_env.sh           # create/refresh .venv (idempotent)
+bash scripts/setup_env.sh --fresh   # delete .venv first, then recreate
+.venv/bin/python code/tec_wrapper.py --csv tce_list.csv --dry-run   # example
+```
+
 ### Authors:
 Christopher J Burke (MIT), Jeffrey Coughlin (SETI/NASA Ames), Susan Mullally (STScI), Aylin Garcia Soto (MIT), Fergal Mullally (SETI), Jessie Christiansen (NExSci)
 
