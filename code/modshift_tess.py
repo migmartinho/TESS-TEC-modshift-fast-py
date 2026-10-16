@@ -535,7 +535,8 @@ def main(argv=None):
         dvt = dvtf.make_fluxes(args.dvt, period,
                                epoch_anchor,
                                duration_days * 24.0,
-                               resamp=args.resamp)
+                               resamp=args.resamp,
+                               dvxml=args.dvxml)
         vd_ = dvt["vd"]
         time = dvt["time"][vd_]
         flux = dvt["flux_alt"][vd_]

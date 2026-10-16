@@ -15,12 +15,32 @@ So the only external input is the SPOC dvt.fits itself (the same product the
 pipeline's dvts_bulk_resamp stage reads from the SPOC data directory -- the
 MAST '_dvt.fits' release).
 
+Deliberately NOT reproduced
+---------------------------
+The chain's skyline loud-cadence excision (code/skyline_spoc.py feeding
+ses_mes_stats.py L417-421) is NOT applied here.  For single-candidate runs
+the chain's badTimes list degenerates to ALL in-transit cadences (one
+candidate -> every cadence covered by its transit window exceeds the
+median/MAD threshold), and excising a 5-minute window around each bad time
+would then remove the transits themselves: the modshift page is left with
+zero in-transit points and the trapezoid fit cannot converge (reproduced
+on the TOI-3530 S14-86 anchor -- 'KeyError(conv_ppm)').  Production pages
+for such runs keep their transits (the TEC S14-86 page for TOI-3530 shows
+the full transit set with Pri ~ 42), i.e. production does not excise --
+so neither do we.  No-exclusion was A/B verified on the anchor to be the
+faithful default (an OOT-guarded variant is provably identical, since the
+10-minute synthesized skyline grid has no out-of-transit cadences inside
+the bad windows).  The reference implementation of the chain step is kept
+as ``skyline_badtimes`` for analysis only.
+
 Time reference: the dvt TCE_n/TUNIT1 column is 'BJD - 2457000, days' (TESS
 visit/sector epoch reduced).  We keep the data in this reduced reference and
 convert to full BJD only at the return (time_bjd = time + 2457000), which is
 the reference the TEC pages display epochs in (their E ~ 2796.457956 for
 TOI-3530 is BJD-TDB - 2457000).
 """
+import os
+
 import numpy as np
 
 
@@ -66,8 +86,192 @@ def phase_data(t, per, to):
     return phi
 
 
-def _per_visit(file, period, epoch_reduced, duration_hours, resamp, cadPerHr):
-    """One visit exactly as the pipeline does (dvts_bulk_resamp + ses_mes_stats)."""
+def _robust_mad(a):
+    """statsmodels.robust.mad at its default (C=1.4826):
+    1.4826 * median(|a - median(a)|)."""
+    a = np.asarray(a, float)
+    a = a[np.isfinite(a)]
+    if len(a) == 0:
+        return 0.0
+    return 1.4826 * float(np.median(np.abs(a - np.median(a))))
+
+
+def _xml_candidate_ephemerides(dvxml_path):
+    """REFERENCE ONLY (not applied by ``make_fluxes``): per-TCE
+    (period_days, epoch_reduced, duration_hours) exactly as the chain's
+    skyline step sees them.
+
+    Mirrors code/gather_tce_fromdvxml.py (allTransitsFit / trapezoidalFit /
+    planetCandidate reads) plus the selection priority of
+    code/skyline_spoc.py L68-97: all-transits fit if converged, else
+    trapezoidalFit epoch/duration (with the TCE discovery period kept),
+    else the discovery values; duration capped at 5 h.  Epochs are
+    converted to the dvt TIME reference (BJD-2457000).
+    """
+    import xml.etree.ElementTree as ET
+    try:
+        root = ET.parse(dvxml_path).getroot()
+    except (ET.ParseError, OSError):
+        return []
+    nsuri = root.tag.rsplit("}", 1)[0][1:] if "}" in root.tag else None
+    ns = {"ns": nsuri} if nsuri else {}
+    pre = "ns:" if nsuri else ""
+
+    # NOTE: these SPOC TESS DV XMLs store epochs ALREADY in the TEC reduced
+    # reference (BJD-2457000) despite the "Btjd"/"Tjd" names -- the chain
+    # (gather_tce_fromdvxml + modshift_test) compares them directly against
+    # the dvt TIME column, so no offset is applied here.
+
+    def model_param(node, name):
+        param = node.find(
+            "ns:modelParameters/ns:modelParameter[@name='%s']" % name, ns)
+        return float(param.get("value")) if param is not None else None
+
+    cands = []
+    for pres in root.findall("%splanetResults" % pre, ns):
+        atfit = pres.find("%sallTransitsFit" % pre, ns)
+        trpdat = pres.find("%strapezoidalFit" % pre, ns)
+        pcdat = pres.find("%splanetCandidate" % pre, ns)
+        if pcdat is None:
+            continue
+        tcep = float(pcdat.get("epochTjd"))
+        tcerp = float(pcdat.get("orbitalPeriodInDays"))
+        tcedur = float(pcdat.get("trialTransitPulseDurationInHours"))
+        at_valid = (atfit is not None
+                    and atfit.get("fullConvergence") == "true")
+        trp_valid = (trpdat is not None
+                     and trpdat.get("fullConvergence") == "true")
+        if at_valid:
+            per = model_param(atfit, "orbitalPeriodDays")
+            epc = model_param(atfit, "transitEpochBtjd")
+            dur = model_param(atfit, "transitDurationHours")
+        elif trp_valid:
+            per = tcerp
+            epc = model_param(trpdat, "transitEpochBtjd")
+            dur = model_param(trpdat, "transitDurationHours")
+        else:
+            per, epc, dur = tcerp, tcep, tcedur
+        if per and epc and dur:
+            cands.append((per, epc, min(dur, 5.0)))
+    return cands
+
+
+def skyline_badtimes(times, cands, badsigma):
+    """REFERENCE ONLY (not applied by ``make_fluxes``): the chain's
+    ``skyline_spoc`` loud-cadence list (code/skyline_spoc.py L99-126 +
+    toidb_federate.makeEphemVector L72-89), on the resampled dvt grid:
+    cadences covered by too many candidate transit windows relative to the
+    skyline histogram's median/MAD are 'bad'.
+
+    ``badsigma`` is 2.75 for single-sector runs, 3.5 for multi-sector
+    (skyline_spoc L44-48).
+
+    Kept for analysis/comparisons (e.g. the anchor A/B sweeps); see the
+    module docstring for why the excision it drives is not reproduced in
+    the shipped conditioning.
+    """
+    times = np.asarray(times, float)
+    sky = np.zeros(len(times), dtype=int)
+    for per, epc, dur in cands:
+        phase = np.mod(times - epc, per) / per
+        phase = np.where(phase > 0.5, phase - 1.0, phase)
+        sky[np.abs(phase) <= dur / 24.0 / per / 2.0] += 1
+    med = float(np.median(sky))
+    mad = _robust_mad(sky)
+    if mad > 0.0:
+        idx = np.where((sky - med) / mad > badsigma)[0]
+    else:      # chain arithmetic: >med -> +inf > sigma; ==med -> nan
+        idx = np.where((sky - med) > 0)[0]
+    return times[idx]
+
+
+def _run_is_single_sector(dvxml_path):
+    """REFERENCE ONLY (not applied by ``make_fluxes``): the chain's
+    ``tp.singlesector`` flag (BADSIGMA 2.75 vs 3.5), from the DV XML run
+    naming: s00NN-s00NN (identical) = single-sector run."""
+    import re
+    m = re.search(r"s(\d+)-s(\d+)", os.path.basename(str(dvxml_path)))
+    return bool(m) and int(m.group(1)) == int(m.group(2))
+
+
+def sector_cadranges_from_xml(dvxml_path):
+    """Per-sector (sector, startCadence, endCadence) blocks of a DV XML.
+
+    The same source the production chain reads --
+    code/gather_tce_fromdvxml.py L270-273 pulls
+    ``planetResults[@planetNumber='1']/differenceImageResults``
+    attributes into ``targdata.all_sectors / all_cadstart / all_cadend``,
+    which code/ses_mes_stats.py L428-440 then use to assign the sector
+    number to every data point.  Sectors without cadence attributes
+    (placeholder blocks) are skipped, exactly as the chain skips
+    ``all_sectors < 0`` rows.
+    """
+    import xml.etree.ElementTree as ET
+    out = []
+    try:
+        root = ET.parse(dvxml_path).getroot()
+    except (ET.ParseError, OSError):
+        return out
+    nsuri = root.tag.rsplit("}", 1)[0][1:] if "}" in root.tag else None
+    ns = {"ns": nsuri} if nsuri else {}
+    pre = "ns:" if nsuri else ""
+    for pr in root.findall("%splanetResults[@planetNumber='1']" % pre, ns):
+        for d in pr.findall("%sdifferenceImageResults" % pre, ns):
+            if d.get("sector") and d.get("startCadence") and d.get("endCadence"):
+                out.append((int(d.get("sector")),
+                            int(d.get("startCadence")),
+                            int(d.get("endCadence"))))
+    return out
+
+
+def _secnum_for(cad, time, lc_init, pdc, resamp, blocks):
+    """Per-row level-group ID on the RESAMPLED cadence grid.
+
+    One block = one resample group of `resamp` original cadences
+    (dvts_bulk_resamp grouping); the group's ID is the majority sector
+    of its cadences (a group straddling a sector edge keeps both
+    sectors' neighbours intact).  Rows outside every sector window keep
+    the fallback ID 1 -- the exact ses_mes_stats.py L430-440 behaviour
+    (``secnum = np.ones_like(cadNo)`` then per-sector overwrite).
+
+    Mirrors ``_resamp_dvts`` (same uniform blocks, same
+    leading-invalid-group trim) so the IDs line up with the resampled
+    flux rows.
+    """
+    n0 = len(cad)
+    newN = int(n0 // resamp)
+    oldN = newN * resamp
+    if oldN <= 0:
+        return np.empty(0, dtype=int)
+    secraw = np.ones(n0, dtype=int)   # fallback group 1 (no sector windows)
+    for s, a, b in blocks:
+        secraw[np.where((cad >= a) & (cad <= b))[0]] = s
+    g = np.reshape(secraw[:oldN], (newN, resamp))
+    valid = ((np.isfinite(time[:oldN])
+              & np.isfinite(lc_init[:oldN])
+              & np.isfinite(pdc[:oldN])).reshape(newN, resamp).all(axis=1))
+    if not valid[0]:
+        g = g[int(np.argmax(valid)):]
+    secnum = np.empty(len(g), dtype=int)
+    for i in range(len(g)):
+        uvc = np.unique(g[i], return_counts=True)
+        secnum[i] = uvc[0][np.argmax(uvc[1])]
+    return secnum
+
+
+def _per_visit(file, period, epoch_reduced, duration_hours, resamp, cadPerHr,
+               sector_cadranges=()):
+    """One visit exactly as the pipeline does (dvts_bulk_resamp + ses_mes_stats).
+
+    sector_cadranges : (sector, startCadence, endCadence) blocks from the run
+    DV XML (see ``sector_cadranges_from_xml``); empty = single-group fallback
+    (re-leveling is then exactly a no-op, as before for single-sector dvt).
+
+    Note: the chain's skyline loud-cadence excision (ses_mes_stats L417-421)
+    is deliberately NOT applied -- see the module docstring: for
+    single-candidate runs it degenerates to removing the transits, which
+    the production pages (faithful default) do not do.
+    """
     from astropy.io import fits
     import tec_detrend as td
 
@@ -79,12 +283,29 @@ def _per_visit(file, period, epoch_reduced, duration_hours, resamp, cadPerHr):
     lc_det = np.array(t1["LC_DETREND"], dtype=float)
     lc_init = np.array(t1["LC_INIT"], dtype=float)
     pdc = np.array(st_["PDCSAP_FLUX"], dtype=float)
+    cad = np.array(t1["CADENCENO"], dtype=int)
+
+    # ses_mes_stats L428-440: assign the per-row sector from the run's
+    # sector/cadence blocks (on the RAW cadence grid); tec_detrend's
+    # pre-step then sets every sector on the combined flux level before
+    # detrending (tec_detrend L38, L56-74).  Without sector blocks the ID
+    # is a constant -> the re-leveling is an exact no-op (the
+    # single-sector behaviour parity was verified with).
+    # Computed before resampling: the IDs map onto the resampled rows via
+    # the same block grouping + trim _resamp_dvts applies.
+    secnum = _secnum_for(cad, time, lc_init, pdc, resamp,
+                         tuple(sector_cadranges or ()))
 
     time, lc_det, pdc, valid = _resamp_dvts(
-        time, np.array(t1["CADENCENO"]), lc_init, lc_det, pdc, resamp)
+        time, cad, lc_init, lc_det, pdc, resamp)
+    assert len(secnum) == len(time), "secnum grid mismatch"
 
     # ses_mes_stats: non-finite flux -> invalid (after dvts trimming)
     vd = valid & np.isfinite(pdc) & np.isfinite(lc_det)
+
+    # (the chain's skyline loud-cadence excision, ses_mes_stats L417-421,
+    # is deliberately NOT applied -- see the module docstring for the
+    # production-evidence behind that decision)
 
     # ses_mes_stats: protect (de-weight) in-transit points during detrending.
     # ootvd = True for out-of-transit; False in transit; invalid stays True
@@ -99,7 +320,6 @@ def _per_visit(file, period, epoch_reduced, duration_hours, resamp, cadPerHr):
     searchDurationHours = min(max(duration_hours, duration_hours), 15.0)
     durat = int(np.ceil(cadPerHr * searchDurationHours))
 
-    secnum = np.ones_like(time, dtype=int)   # single sector (no-op re-leveling)
     flux_alt, bad_edge = td.detrend_with_smoothn_edgefix(
         pdc, vd, ootvd, durat, fixEdge=True,
         medfiltScaleFac=10, gapThreshold=5, edgeExamWindow=8,
@@ -116,7 +336,7 @@ def _per_visit(file, period, epoch_reduced, duration_hours, resamp, cadPerHr):
 
 
 def make_fluxes(dvt_files, period, epoch_reduced, duration_hours,
-                resamp=5, cadPerHr=6):
+                resamp=5, cadPerHr=6, dvxml=None):
     """Build the two TEC modshift flux variants from one or more SPOC
     _dvt.fits visits (multi-visit = the pipeline's federation mode, where
     each visit is conditioned separately and the timelines are concatenated).
@@ -131,6 +351,17 @@ def make_fluxes(dvt_files, period, epoch_reduced, duration_hours,
     duration_hours  : seed transit duration T14 [h]
     resamp          : dvts_bulk_resamp resample factor (sample config: 5)
     cadPerHr        : ses_mes_stats cadence/hour used for the smoothing window (6)
+    dvxml           : optional DV XML path.  When given, the chain's
+                      per-sector cadence windows (differenceImageResults, as
+                      gathered by code/gather_tce_fromdvxml.py) are passed to
+                      the sesmes detrender so each sector is put on the
+                      combined flux level before detrending
+                      (code/ses_mes_stats.py L428-440).  Omitted -> single
+                      group (the re-leveling is an exact no-op, the verified
+                      single-sector behaviour).  The chain's skyline
+                      loud-cadence excision (ses_mes_stats L417-421) is NOT
+                      applied, with or without a DV XML -- see the module
+                      docstring.
 
     Returns
     -------
@@ -141,8 +372,13 @@ def make_fluxes(dvt_files, period, epoch_reduced, duration_hours,
     """
     if isinstance(dvt_files, str):
         dvt_files = [dvt_files]
+    blocks = sector_cadranges_from_xml(dvxml) if dvxml else ()
+    if blocks:
+        print("dvt_fluxes: sector blocks from DV XML: %s"
+              % ["s%d cad%d-%d" % b for b in blocks])
 
-    parts = [_per_visit(f, period, epoch_reduced, duration_hours, resamp, cadPerHr)
+    parts = [_per_visit(f, period, epoch_reduced, duration_hours, resamp,
+                        cadPerHr, sector_cadranges=blocks)
              for f in dvt_files]
     order = sorted(range(len(parts)), key=lambda i: float(parts[i]["time"][0]))
 
