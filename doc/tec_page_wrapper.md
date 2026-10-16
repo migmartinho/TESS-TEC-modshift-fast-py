@@ -53,8 +53,11 @@ For a row `<tic>-<planet> run=NN[-MM] mode=2min|ffi`:
    sector is used and flagged (`summary.json` → `notes`).
    `--local-only` disables the network.
 4. Runs the page engine on the federated flux → two pages
-   (`_alt`, `_med`) + one `<page>.stats.json` each + the driver log, all in
-   the run's folder.
+   (`_alt`, `_med`) + one `<page>.stats.json` each + one `timing.json`
+   (per‑stage wall times) + the driver log, all in the run's folder. The
+   trapezoid model‑builder is the self‑contained `code/trpz_fit.py` (a
+   verbatim port of the TEC chain's minimiser — `modshift_page.py`
+   `trpz_fit`; §11 of `doc/modshift_page.md`).
 
 Product resolution order (per file): **user directories → MAST cache →
 MAST live**.  A job whose products cannot be resolved fails *that job only*;
@@ -165,6 +168,7 @@ Key options:
 | `--local-only` | off              | never touch the network; user dirs + cache only          |
 | `--retries`    | 2                | per-product download retries                               |
 | `--timeout-s`  | 1800             | per-job wall timeout                                       |
+| `--timing`     | off              | report the per-stage wall times (conditioning / trapezoid fit / page render) in `summary.json` and print a cost-centre table across the batch |
 | `--dry-run`    | off              | parse + group + print the plan; run nothing                |
 
 Exit code: 0 if every job produced its pages, 1 if any job failed, 2 on
@@ -181,6 +185,7 @@ workdir/
     modshift_0000000064214215_01_S55-82_2min_alt.stats.json
     modshift_0000000064214215_01_S55-82_2min_med.pdf      # DV median-filtered flux (iteration 1)
     modshift_0000000064214215_01_S55-82_2min_med.stats.json
+    timing.json                        # per-stage wall times (conditioning / fit / render)
     run_S55-82_2min_p1.log             # full driver console output
   summary.json                       # per-job status, sectors, seed XML/run id,
                                      #   per-sector FITS detail, pages
@@ -196,6 +201,13 @@ left/right class depths, pool stats, feature phases) and the red-flag set.
 `summary.json` also records, per job, the data sectors actually used, the
 seed XML path + its SPOC `pipelineTaskId`, the per-sector FITS choice
 (path, family, DVVERSN), family-fallback notes, and the output pages.
+Each job's `timing.json` records the driver's own wall time of the
+conditioning, the trapezoid fit and the page render (per detrend), plus the
+driver total and interpreter overhead; with `--timing`, `summary.json` folds
+each job's `timing` block in and the wrapper prints a batch cost‑centre table
+(min/median/mean/max/sum per stage + end‑to‑end driver wall). A full 15‑TCE
+2min run with timings lives under `runs/inhouse_15tce_2026-10-16/`
+(`summary.json` + `TIMING_REPORT.md`).
 
 ## 5. Notes and caveats
 

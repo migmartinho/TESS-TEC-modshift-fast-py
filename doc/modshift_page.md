@@ -114,7 +114,13 @@ runs (`modshift_test.py` L421‑488), fit to the detrended flux with:
 - fit region `|phase| < min(4·T14/P, 0.25)`,
 - seeds: `To = E` (DV XML), depth = discovery depth, `BigT =` seed duration,
   `littleT = 0.3·BigT`; bounds `To ± T14`, depth `0..10×`, `BigT 0.1..3×`,
-  multi‑start L‑BFGS‑B over several `(littleT/BigT, depth)` starts.
+  `littleT/BigT ∈ [0, 1]`,
+- **fit: a 6 random‑start Nelder–Mead** over the free parameters `(To,
+  depth, BigT, littleT/BigT)` in the pipeline's bounded (logistic) space,
+  period fixed — a **verbatim in‑house port of the TEC chain's own trapezoid
+  minimiser** (`code/trpz_fit.py`, the minimiser path of `modshift_test.py`
+  L48–284 + `pgmcmc.py` L816–890). The chain's MCMC / parallel‑tempering /
+  state‑save side‑effects of `pgmcmc_setup` are **not** exercised.
 
 The plotted model is that fitted trapezoid: **flat at ~0 ppm out of transit,
 straight ingress/egress ramps, flat in‑transit bottom**; it is drawn over the
@@ -468,24 +474,61 @@ modshift stage alone for one TCE — a modest gain, not an order of magnitude
 (see `doc/comparison_TIC64214215.md` §8–9 for the measured breakdown and the
 run-TEC-vs-use-page verdict at scale).
 
-After the fit-loop optimization (see below), the wrapper's end-to-end job for
-this TCE (2 pages + flux conditioning + 2 fits + 2 renders + process startup)
-measures **≈4.3 s wall**; a per-stage wall breakdown (single TCE) is:
-interpreter/imports ≈1.0 s (fixed), flux conditioning ≈0.5 s, two trapezoid
-fits ≈1.4 s, statistics ≈0.6 s, two matplotlib PDF renders ≈1.2 s. The render
-and import costs are fixed as long as the output PDF must stay identical.
+The wrapper can now break that wall time down natively: `modshift_tess.py
+--timing-out` times conditioning / trapezoid fit / page render per detrend
+into a per-job `timing.json`, and `tec_page_wrapper.py --timing` prints a
+cost‑centre table across the batch (`doc/tec_page_wrapper.md` §3–4). On the
+15‑TCE 2min batch (production ~10‑min grid, 3 workers) the per‑job
+end‑to‑end wall is **3.0–19.6 s** (median 5.5 s) — flux conditioning is the
+largest single stage (≈1.8 s/job), the two trapezoid fits together are
+≈2.9 s/job, and the two page renders + statistics ≈2.3 s/job
+(`runs/inhouse_15tce_2026-10-16/TIMING_REPORT.md`).
 
-**Fit-loop optimization (output-invariant).** `trpz_fit`'s least-squares
-objective used to compute the phase of the epoch a second time per optimizer
-evaluation (once for the `|ph| < fitr` selection, again inside `_trapezoid`
-over the selected points). The closure now does a single pass — one centered
-phase array reused for both the selection and the trapezoid `z` values — the
-`z` values staying element-wise bit-identical to the old `_phase_c_unit`
-form. Measured: trapezoid fit **1.25× faster** (both iterations) and the
-fitted (To, depth, T14, T23) plus every page statistic **bit-identical** to
-the pre-optimization render (max relative stat difference exactly 0; red-
-flag set identical; engine↔C++ parity harness unchanged).
+**Model-builder = the chain's own minimiser (a self-contained port).**
+`trpz_fit` (`modshift_page.py` L710) was originally an independent
+least‑squares objective; it is now a **verbatim port of the TEC chain's
+trapezoid minimiser** — the 6 random‑start Nelder–Mead in the bounded
+(logistic) space over `(To, depth, BigT, littleT/BigT)` (period fixed) in
+`code/trpz_fit.py`, with the chain's subsampled trapezoid model and its
+`1.4826·MAD`-weighted χ² likelihood, copied from `modshift_test.py` L48–284
++ `pgmcmc.py` L816–890. Seeds and bounds mirror the chain's ioblk exactly,
+and because this is the *same* algorithm the pipeline uses, the fitted
+trapezoid is the chain's — the "two independent multi-start fits" delta the
+pre‑port engine showed is closed. On the production grid the in-house page
+now reproduces the C++ `modshift` reference to **≤ 0.01** across the core
+significance stats (anchor TIC 64214215: in-house Pri **42.398** vs C++
+**42.404**; the TEC report reads 42.3) and to ~0.1 on the coarser 50‑min
+grid (Pri 44.621 vs 44.513). The RNG is seeded deterministically before the 6
+random starts so the outcome is reproducible; the chain does not seed here,
+but the anchor's χ² landscape has a clear global minimum, so the optimum is
+unchanged (the `OptimizeWarning: Unknown solver options: xtol, ftol` our
+scipy prints is inherited verbatim from the chain — Nelder–Mead ignores them,
+not a regression).
 
 ---
 
 ## 12. Reproducibility notes
+
+- **Environment.** Plain Python (no build step). Dependencies are `numpy`,
+  `scipy`, `matplotlib`, `astropy` and `statsmodels` (the engine uses
+  `statsmodels.robust.mad` as the robust σ — the pipeline's `1.4826·MAD`).
+  `pyproject.toml` + the committed `uv.lock` pin the full environment;
+  `bash scripts/setup_env.sh` bootstraps `.venv` and installs everything
+  (see `README.md`), then run with `.venv/bin/python …`.
+- **Deterministic fit.** `trpz_fit` seeds `np.random` (a fixed constant)
+  before the 6 random‑start Nelder–Mead, so a given (input, code) pair
+  reproduces the same trapezoid and the same page on every run. The TEC
+  chain runs this minimiser un‑seeded (non‑deterministic); the only effect of
+  the in‑house seed is the order of the random starts, and the anchor's χ²
+  landscape has a clear global minimum, so the optimum is unchanged.
+- **Reference parity.** With TEC's own fitted model + To, the engine
+  reproduces the C++ `modshift` outputs to 0.01–1 % on the core statistics,
+  10⁻⁵ % on the FA thresholds and <0.0015 % on the odd/even class depths
+  (`doc/comparison_TIC64214215.md` §5). End‑to‑end (own fit, same seeds) the
+  self‑contained model‑builder now closes the independent‑fit delta — the page
+  matches the chain to ≤ 0.01 on the core stats on the production grid (§11).
+- **Batch repro & timing.** `tec_page_wrapper.py` folds the driver's
+  per‑stage timing into each job's `summary.json` (and prints a cost‑centre
+  table with `--timing`; `doc/tec_page_wrapper.md` §3–4). A complete 15‑TCE
+  2min batch run with per‑stage timings lives under
+  `runs/inhouse_15tce_2026-10-16/` (`summary.json` + `TIMING_REPORT.md`).
