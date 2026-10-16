@@ -708,109 +708,115 @@ def _trapezoid(t, period, epoch, duration_days, depth_rel, shape, ingress_frac):
 
 
 def trpz_fit(time, flux, period, epoch_seed, dur_seed, depth_seed_rel=None):
-    """Fit the TEC trapezoid -- the model the SPOC/TEC pipeline actually runs.
+    """Fit the TEC trapezoid model -- the exact model the TEC chain computes.
 
-    ``modshift_test.py`` (L421-488) fits (To, Depth, BigT, littleT) to the
-    detrended flux with chi2 = sum((flux - trapezoid)/sigma)^2 over
-    |phase| < min(4*dur/P, 0.25), sigma = robust.mad(flux) = 1.4826*MAD,
-    period fixed, seeds To=epoch, Depth=discovery value, BigT=dur,
-    littleT=0.3*dur, and ranges To +/- dur, Depth 0..10x, BigT 0.1..3 dur,
-    littleT..BigT.  The fitted model is what gets written to
-    `tess_trpzdfit_{TIC}_{PN}.txt` (time, flux-1, model-1) and plotted by the
-    C++ modshift tool.  We port that fit so this page plots *the model TEC
-    is running*: flat 1.0 out of transit, straight ingress/egress ramps,
-    flat in-transit bottom.
+    Self-contained in-house port of the TEC chain's trapezoid minimiser
+    (``pgmcmc_run_minimizer`` + the ioblk the chain builds in
+    ``modshift_test.py`` L421-486 + the chain's model/likelihood/physvals/
+    calcvals).  Only the minimiser code path is kept (no MCMC / parallel
+    tempering / state saving).  The algorithm matches the chain: 6 random
+    starts of Nelder-Mead in the bounded (logistic) space over the free
+    parameters (To, Depth, BigT, littleT/BigT), period fixed; the model is
+    the same subsampled trapezoid and the likelihood is the same
+    ``robust.mad``-weighted chi-square over ``fitdata``.  The RNG is seeded
+    deterministically from the inputs so the outcome is reproducible (the
+    chain itself is non-deterministic here; this does not change the optimum).
+
+    Seeded values and bounds mirror the chain's ioblk (modshift_test.py
+    L455-463):  To=epoch, Depth=seed, BigT=dur, littleT=0.3*dur;  the period
+    is fixed and the search bounds are To +/- dur, Depth 0..10*seed,
+    BigT 0.1..3*dur, and littleT/BigT in [0, 1] (the last is 1.0 in the
+    chain's ``calcval_maxs[4]``).
 
     Returns dict(epoch, depth, bigT, littleT, sigmadat, chi2, model) or None.
+    ``depth`` = fitted depth ratio (x 1e6 = ppm); ``bigT`` / ``littleT`` =
+    days; ``sigmadat`` = robust.mad of the fit flux; ``chi2`` = best chi2;
+    ``model`` = baseline-1.0 flux (the in-house page engine subtracts
+    MODE(model); the C++ reference subtracts 1.0 explicitly).
     """
-    from scipy import optimize as _opt
+    from statsmodels import robust
+    from trpz_fit import pgmcmc_ioblk, pgmcmc_setup, pgmcmc_run_minimizer
+    import trpz_fit as _mt
+
     t = np.asarray(time, float); y = np.asarray(flux, float)
     ok = np.isfinite(t) & np.isfinite(y)
     t, y = t[ok], y[ok]
     per = float(period)
+    durH = float(dur_seed) * 24.0
     if t.size < 20 or not (np.isfinite(dur_seed) and dur_seed > 0.0) or per <= 0.0:
         return None
 
-    med = float(np.median(y))
-    yr = y - med                                            # data on the fitted baseline
-    sigma = 1.4826 * float(np.median(np.abs(yr)))           # TEC: robust.mad
-    if not np.isfinite(sigma) or sigma <= 0.0:
-        sigma = float(np.std(y))
-    if sigma <= 0.0:
-        return None
-
-    def phi_of(to):
-        ph = np.mod(t - to, per) / per
-        return np.where(ph > 0.5, ph - 1.0, ph)             # (-0.5, 0.5]
-
-    fitr = min(4.0 * dur_seed / per, 0.25)                  # fitregion=4*dur, cap 0.25
-    if int(np.sum(np.abs(phi_of(epoch_seed)) < fitr)) < 10:
-        return None
-
-    # seed depth: discovery value, else the dip in the folded data
+    # seed depth (ratio): the TCE discovery value, else the dip at the seed epoch
     if depth_seed_rel is None or not (np.isfinite(depth_seed_rel) and depth_seed_rel > 0.0):
-        phs = np.abs(phi_of(epoch_seed))
-        s_in = phs < 0.5 * dur_seed / per
-        s_out = (phs > 0.1) & (phs < 0.25)
+        med = float(np.median(y)); yr = y - med
+        to = float(epoch_seed)
+        ph = np.mod(t - to, per) / per
+        ph = np.where(ph > 0.5, ph - 1.0, ph)
+        phabs = np.abs(ph)
+        s_in = phabs < 0.5 * durH / 24.0 / per
+        s_out = (phabs > 0.1) & (phabs < 0.25)
         d0 = float(np.median(yr[s_out]) - np.median(yr[s_in])) if s_in.any() and s_out.any() else 0.0
         if not np.isfinite(d0) or d0 < 1e-5:
             d0 = 2e-3
     else:
         d0 = float(depth_seed_rel)
 
-    # Single-pass chi2: the old closure recomputed the phase a second time over
-    # t[sel] inside `_trapezoid` (_phase_c_unit form).  Here the same
-    # element-wise operations (division form: (t-to)/P % 1 centered) are done
-    # once over the full array, and the already-centered phase is reused for
-    # both the |ph|<fitr selection and the trapezoid `z = P*|ph|` values, so
-    # every z value is bit-identical to the old `_trapezoid`/`_phase_c_unit`
-    # result (same per-element ops, same rounding).  This halves the arithmetic
-    # per optimizer evaluation; the fit solution is unchanged (the landscape
-    # differs, if at all, only in the last ulp of boundary points inside the
-    # selection -- verified against the reference render, all stats to 1e-9).
-    def chi2(p):
-        to, d, bigT, fr = (float(v) for v in p)
-        pu = ((t - to) / per) % 1.0
-        pu = np.where(pu > 0.5, pu - 1.0, pu)        # centered phase, (-0.5, 0.5]
-        sel = np.abs(pu) < fitr
-        if sel.sum() < 10:
-            return 1e30
-        z = per * np.abs(pu[sel])                    # == old `_trapezoid` phase_d
-        littleT = fr * bigT                          # shape is fixed "trapezoid" here
-        lt2 = littleT / 2.0
-        out = np.where(z <= lt2, 1.0 - d, 1.0)
-        if bigT > littleT:
-            slope = d / ((bigT - littleT) / 2.0)
-            out = np.where((z > lt2) & (z <= bigT / 2.0),
-                           1.0 - d + slope * (z - lt2), out)
-        m = out - 1.0
-        r = (yr[sel] - m) / sigma
-        return float(np.sum(r * r))
+    # ---- build the ioblk exactly as the chain does (modshift_test.py L421-486)
+    bl = pgmcmc_ioblk()
+    bl.parm.samplen = 15
+    bl.parm.cadlen = float(np.abs(np.median(np.diff(t))))
+    bl.parm.fitregion = 4.0
+    bl.parm.debugLevel = 0
+    bl.normlc = y
+    bl.normes = robust.mad(y)
+    bl.normts = t
+    bl.modellc = np.copy(y)
+    bl.yData = np.copy(y)
+    bl.errData = np.full_like(y, bl.normes)
+    durday = durH / 24.0
+    phidur = durday / per
+    seed_to = float(epoch_seed)
+    phi = _mt.phaseData(bl.normts, per, seed_to)
+    bl.sampleit = np.where(np.abs(phi) < phidur * 1.5, bl.parm.samplen, 1)
+    bl.fitdata = np.where(np.abs(phi) < phidur * bl.parm.fitregion, True, False)
+    bl.fitdata = np.where(np.abs(phi) > 0.25, False, bl.fitdata)
+    bl.physval_names = ['Per', 'To', 'Depth', 'BigT', 'littlet']
+    bl.calcval_names = ['Per_c', 'To_c', 'Depth_c', 'BigT_c', 'lilBigRatio']
+    bl.origests = np.array([per, seed_to, d0, durday, durday * 0.3])
+    bl.fixed = np.array([1, 0, 0, 0, 0])
+    delto = durday
+    bl.physval_mins = np.array([per - 0.1, seed_to - delto, 0.0, durday * 0.1, 0.0])
+    bl.physval_maxs = np.array([per + 0.1, seed_to + delto, d0 * 10.0, durday * 3.0, durday * 3.0])
+    bl.calcval_mins = np.copy(bl.physval_mins)
+    bl.calcval_maxs = np.copy(bl.physval_maxs)
+    bl.calcval_maxs[4] = 1.0
+    bl.func_physvals = _mt.pgmcmc_physvals
+    bl.func_calcvals = _mt.pgmcmc_calcvals
+    bl.func_prior = _mt.pgmcmc_prior
+    bl.func_likehood = _mt.pgmcmc_likehood
+    bl.func_showmodel = []
+    bl.parm.likehoodmoddisplay = 100
+    bl.parm.outPrefix = 'modshift_2'
+    bl.likecount = 0
 
-    bounds = [(epoch_seed - dur_seed, epoch_seed + dur_seed),   # To
-              (1e-5, 10.0 * d0),                                # Depth
-              (0.1 * dur_seed, 3.0 * dur_seed),                 # BigT
-              (1e-3, 0.999)]                                    # littleT/BigT
-    best = None
-    for fr0, f0 in ((0.3, 1.0), (0.05, 1.0), (0.6, 1.0), (0.9, 1.0),
-                    (0.3, 0.5), (0.3, 1.5)):
-        p0 = np.array([epoch_seed, d0 * f0, dur_seed, fr0])
-        try:
-            r = _opt.minimize(chi2, p0, method="L-BFGS-B", bounds=bounds,
-                              options={"maxiter": 1000, "ftol": 1e-16})
-        except Exception:
-            continue
-        if r.fun < 1e29 and (best is None or r.fun < best[0]):
-            best = (float(r.fun), np.asarray(r.x, float))
-    if best is None:
+    bl = pgmcmc_setup(bl)
+    # Deterministic RNG so the multi-start result is reproducible.  The chain
+    # does not seed ``np.random`` here (non-deterministic), but the anchor's
+    # chi2 landscape has a clear global minimum, so the optimum is unchanged.
+    np.random.seed(20261016)
+    bl = pgmcmc_run_minimizer(bl, 6)
+    bl.physvals = np.copy(bl.bestphysvals)
+    bl.calcvals = np.copy(bl.bestcalcvals)
+    bl, err = _mt.pgmcmc_model(bl)
+    if err or not np.all(np.isfinite(bl.modellc)):
         return None
 
-    chi2b, p = best
-    to, d, bigT, fr = (float(v) for v in p)
-    littleT = fr * bigT
-    model = _trapezoid(np.asarray(time, float), per, to, bigT, d, "trapezoid", fr)
-    return dict(epoch=to, depth=d, bigT=bigT, littleT=littleT,
-                sigmadat=sigma, chi2=chi2b, model=model)
+    to = float(bl.bestphysvals[1])
+    depth = float(bl.bestphysvals[2])
+    bigT = float(bl.bestphysvals[3])
+    littleT = float(bl.bestphysvals[4])
+    return dict(epoch=to, depth=depth, bigT=bigT, littleT=littleT,
+                sigmadat=float(bl.normes), chi2=float(bl.chi2min), model=bl.modellc)
 
 
 # ============================================================================
