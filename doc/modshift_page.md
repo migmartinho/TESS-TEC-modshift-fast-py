@@ -164,7 +164,7 @@ zoom windows and stats all agree. For TOI‑3530: `Duration ≈ 0.0695–0.0726 
 ├──────────────────────────────────────────────────────────────┤
 │  row 1:  full‑phase — data points + binned + model           │
 ├──────────────────────────────────────────────────────────────┤
-│  row 2:  phase‑folded average + FA1 significance             │
+│  row 2:  convolved depth (model‑shift) + FA1 significance    │
 ├────────────────────┬───────────────────┬─────────────────────┤
 │  Primary (zoom)    │  Odd (zoom)       │  Even (zoom)         │
 ├────────────────────┼───────────────────┼─────────────────────┤
@@ -207,17 +207,37 @@ box.
 - **Centering:** x on the fitted `To` (phase 0); y on the data/model spread
   (no forced zero — the OOT baseline of the data/model is the reference).
 
-### 5.2 Row 2 — “Phase‑folded average + FA1 significance”
+### 5.2 Row 2 — “Convolved depth + FA1 significance”
+
+TEC’s second plot is the **convolved‑depth (model‑shift) χ² profile** — *not* a
+smoothed phase‑folded average of the flux.  For each shift position *i* the
+engine scores how well the fixed transit model fits the data when the data are
+shifted by *i* points, producing a ≈0 out‑of‑transit baseline and a clean depth
+at each orbital feature:
+
+`conv[i]  =  tdepth · (χ²[i] − χ²med) / (χ²inlow − χ²med)`  (ppm)
+
+it dips to `−tdepth` at the **primary**, `−tdepth·depfacsec` at the
+**secondary**, and carries the `+Pos` peak plus the low OOT wobble that real
+stellar variability leaves in the global χ² surface.  Because the per‑shift χ²
+is a **global sum** of squared residuals (`before + middle + after`) it is
+smooth by construction, not a per‑point scatter.  Ground truth: `modshift.cpp`
+writes `convolveddepth` to the 4th plot column (L892‑894) and the produced
+gnuplot draws exactly that (`plot 'outfile3.dat' u 1:(1E6*$4)`, e.g.
+`pp1‑ModShift.gnu` L91).  The in‑house `_do_shift` already computes this
+(`M["conv_ppm"]` / `M["conv_phase"]`); the only requirement for a clean line is
+to **sort by phase** (the C++ does this with `sort` on outfile2→outfile3) —
+unsorted the rotated array zig‑zags at the wrap and reads as “high frequency”.
 
 | series | style | meaning |
 |---|---|---|
-| folded average | **black** solid curve | the **average** of the phase‑folded light curve: the per‑point curve is evaluated on a fine phase grid with the pipeline’s own robust GCV smoother (`smoothn`) plus a small moving smoothing, i.e. one clean transit‑shaped dip (and the secondary/positive structure) on a low‑noise OOT wobble. Built on a line cut at phase 0.75 and end‑stitched so the wrap is seamless; the sharp dip is preserved while the flat‑bottom neighbourhood is softened and the OOT ringing is compressed. |
-| flux‑0 baseline | **red solid** horizontal line at 0 | the zero baseline. The folded curve is re‑centred so its *out‑of‑transit median* sits exactly on this line (median over points > 3.5×T14/P from any detected feature). |
-| ±FA1 lines | **steelblue solid**, symmetric at ±`FA1 × depsig` (ppm) | the 1‑sigma false‑alarm significance level: a deviation this large anywhere on the OOT curve is significant at the FA1 threshold (§6). |
+| convolved depth | **red** solid curve (gnuplot `lc 7`, same family as the row‑1 model line) | the **model‑shift χ² depth profile** in ppm vs phase: `tdepth·(χ²−χ²med)/(χ²inlow−χ²med)` (see below). ≈0 out of transit, dipping to `−tdepth` (primary) and `−tdepth·depfacsec` (secondary), with the `+Pos` peak and the low OOT wobble from real stellar variability. Built in `_do_shift` (`M["conv_ppm"]`/`M["conv_phase"]`) — *not* a smoothn/robust‑GCV average of the folded flux. The in‑house engine and the C++ agree on it to ≤0.007 on all derived stats. |
+| flux‑0 baseline | **magenta** solid horizontal line at 0 (gnuplot `lc 1`) | the zero baseline. The conv curve is re‑centred so its *out‑of‑transit median* sits exactly on this line (median over points > 3.5×T14/P from any detected feature) — a small ≈depsig correction; the dip is preserved. |
+| ±FA1 lines | **blue** solid (gnuplot `lc 3`), symmetric at ±`FA1 × depsig` (ppm) | the 1‑sigma false‑alarm significance level: a deviation this large anywhere on the OOT curve is significant at the FA1 threshold (§6). |
 
 - **X axis / markers / grey box:** identical to row 1 (same phase grid, same
   ▲▲▲▼ markers, same grey wrap box) so the two rows read as one figure.
-- **Y axis:** ppm. Centred on 0 (red line by construction); range = folded
+- **Y axis:** ppm. Centred on 0 (magenta line by construction); range = conv
   curve ± ~14% padding, kept symmetric so 0 and the ±FA1 lines stay in frame;
   9 integer ticks.
 
@@ -347,9 +367,10 @@ doc/comparison_TIC64214215.md §7.1). Flags: `Sec`, `Sec–Ter`, `Sec–Pos`.
   TOI‑3530) in phase, aligned to the data’s phase range,
 - bin value = **mean** of the points in the bin; bin error = standard
   deviation / √n,
-- used for: row 1 (blue dots), row 2 (smoothed average), all zoom panels
+- used for: row 1 (blue dots), all zoom panels
   (blue dots + error bars), and the feature‑position/depth read‑offs for the
-  zoom centres and model scalings.
+  zoom centres and model scalings.  (Row 2 is the χ² model‑shift convolved‑depth
+  profile, §5.2 — not the binned curve.)
 
 ---
 

@@ -916,64 +916,31 @@ def _render(full, M, Tat, Oe, g, time, period, epoch, binsize_unit, label,
     # follows the model, never straight across a transit.
     tr_p, tr_mm, tr_c = _roundflat_model(model_p, model_mm)
     tr_p = np.asarray(tr_p, float); tr_mm = np.asarray(tr_mm, float)
-    # Row 2: the AVERAGE of the phase-folded curve, smoothed with TEC's own
-    # robust-GCV smoother (smoothn) -- a clean single transit dip, no per-point
-    # noise.  The smoother rings slightly ABOVE the baseline just outside the
-    # steep transit edges (Gibbs plateaus, +50..+110 ppm here), which reads in
-    # the render as a horizontal line just over the red 0-line; the TEC row-2
-    # curve instead reads as "no fluctuation in transit and only smooth
-    # variability out of transit".  So: soft-compress the positive excursions
-    # (the ringing) toward the baseline while keeping the dip sharp and the
-    # out-of-transit wobble (both signs) intact.
-    # Build the fold on a line cut at physical phase 0.75 (pri = 0) -- the
-    # centre of the LONGEST gap between the features (pri 0.00 / pos ~0.21 /
-    # sec ~0.49) -- instead of the default +-0.5, where the sec dip sits 0.01
-    # from the seam: a dip cut across the fold seam renders as a vertical jump
-    # where the two curve copies meet (x = 0.5).  On the [−0.25, 0.75) line
-    # the dip is at 0 and the seam is 0.25+ away from every feature.
-    fold_ph = M["kept_phase"] / period
-    fold_ph = np.where(fold_ph < -0.25, fold_ph + 1.0, fold_ph)
-    fold_x, fold_y = _folded_smooth(fold_ph, M["kept_flux"] * 1e6 - fbase_ppm)
-    if fold_x.size:
-        # The robust-GCV smoother rings just outside the steep transit edges
-        # (Gibbs plateaus, +50..+110 ppm one side, -80..-130 the other); a
-        # plateau renders as a SECOND nearly-flat black line beside the red
-        # baseline -- the page must show ONE smooth curve and ONE red line.
-        # So: keep the sharp curve for the transit dip (the dip core ends at
-        # ~1x the half-duration) and blend outward to a broad-window smooth
-        # version of the same curve, where the ringing is absent and the
-        # out-of-transit part stays a small smooth wobble about the baseline
-        # (TEC row 2: "no fluctuation in transit, only smooth variability
-        # out of transit").
-        dph = max(float(full["_durophase"]), 1e-6)
-        wide = _moving_smooth(fold_x, fold_y, 0.05)
-        ph_u = np.mod(fold_x, 1.0)
-        w = np.zeros_like(ph_u)
-        r1, r2 = 1.0 * dph, 2.0 * dph
-        _found = {"prilowtime": True,
-                  "seclowtime": full.get("sec_found", True),
-                  "terlowtime": full.get("ter_found", True),
-                  "sechightime": full.get("pos_found", True)}
-        for key in ("prilowtime", "seclowtime", "terlowtime", "sechightime"):
-            c = full.get(key)
-            if not _found[key] or c is None or not np.isfinite(c):
-                continue
-            d = np.minimum.reduce(np.abs(ph_u[:, None] - (float(c) + np.array([-1.0, 0.0, 1.0]))),
-                                  axis=1)
-            w = np.fmax(w, np.where(d <= r1, 1.0,
-                       np.where(d >= r2, 0.0,
-                                0.5 * (1.0 + np.cos(np.pi * (d - r1) / (r2 - r1))))))
-        fold_y = w * fold_y + (1.0 - w) * wide
-        # Stitch the two ends of the line (the same physical phase 0.75):
-        # remove their residual level difference with a linear ramp so the
-        # wrapped curve is mathematically seamless -- no vertical jump where
-        # the two copies meet at x = 0.75 (or at the x = -0.25 axis edge).
-        d_end = float(fold_y[-1] - fold_y[0])
-        if d_end != 0.0:
-            span = max(float(fold_x[-1] - fold_x[0]), 1e-9)
-            fold_y = fold_y - d_end * (fold_x - fold_x[0]) / span
-    conv_x = _wrap(fold_x) if fold_x.size else fold_x
-    conv_y = fold_y
+    # Row 2: TEC's second plot is the convolved-depth (model-shift) profile
+    # -- NOT a smoothed phase-folded flux average:
+    #       conv[i] = tdepth · (chi2[i] − chi2med) / (chi2inlow − chi2med)   [ppm]
+    #   plotted against phase.  It sits ≈ 0 out of transit (chi2 ≈ chi2med)
+    #   and dips to −tdepth at the primary, −tdepth·depfacsec at the
+    #   secondary (plus the small +Pos peak and the low wobble that real
+    #   stellar variability leaves in the global chi2 surface).  Ground
+    #   truth: modshift.cpp writes  convolveddepth  to the 4th column of the
+    #   plot files (L892‑894) and the produced gnuplot draws exactly that
+    #   (e.g. pp1‑ModShift.gnu L91:  `plot 'outfile3.dat' u 1:(1E6*$4)`);
+    #   the per-shift chi2 is a global sum (before/middle/after, L702‑726),
+    #   so the row‑2 curve is smooth by construction.
+    #   `_do_shift` already computes this —  M["conv_ppm"] / M["conv_phase"]
+    #   (the Shape metric at L572 uses conv_ppm).  conv_phase is in ROTATED
+    #   order (starts at midti ⇒ phase ~0), so fold to (−0.25, 0.75] and
+    #   SORT — the C++ does the same after the shift (sort outfile2 →
+    #   outfile3, L905‑906); left unsorted the line zig‑zags at the wrap and
+    #   reads as "high frequency".
+    _cpx = np.asarray(M["conv_phase"], float)
+    _cpy = np.asarray(M["conv_ppm"], float)
+    _cpx = _cpx - np.round(_cpx)                             # centred (−0.5, 0.5]
+    _cpx = np.where(_cpx < -0.25, _cpx + 1.0, _cpx)         # → (−0.25, 0.75]
+    _o = np.argsort(_cpx)
+    conv_x = _cpx[_o]
+    conv_y = _cpy[_o]
 
     _draw_table(ax_table, full, label)
     _draw_full(ax_p2, kp, kf, tr_mm, tr_p, bins_full, period, full)
@@ -1172,19 +1139,26 @@ def _draw_full(ax, kp, kf, km, kmp, bins, period, full):
 
 
 def _draw_conv(ax, x, y, full):
-    """TEC's second plot: the AVERAGE of the phase-folded light curve
-    (smoothed with the pipeline's own robust GCV smoother ``smoothn``,
-    C.J. Burke) -- a clean transit-shaped curve (black), centred so its
-    out-of-transit baseline sits ON the red flux-0 baseline line (modshift.cpp
-    2nd plot: `0 with lines lt 2 lc 1`), with the solid blue +/- FA1
-    (1-sigma) lines, the grey wrap-around box and the same feature markers
-    as row 1."""
+    """TEC's second plot: the CONVOLVED-DEPTH (model-shift) chi² profile --
+    conv = tdepth·(chi2−chi2med)/(chi2inlow−chi2med) in ppm vs phase -- NOT a
+    smoothed phase-folded flux average.  It sits ≈ 0 out of transit and dips
+    to −tdepth at the primary, to −tdepth·depfacsec at the secondary (plus the
+    small +Pos peak and the low OOT wobble real variability leaves in the global
+    chi² surface).  C++ draws exactly this: modshift.cpp writes `convolveddepth`
+    to the 4th plot column (L892‑894) and the produced gnuplot line is
+    `plot 'outfile3.dat' u 1:(1E6*$4)` (per-shift chi2 is a global sum, so it's
+    smooth).  Drawn as a black line centred so the OOT band sits ON the red
+    flux-0 baseline (modshift.cpp 2nd plot: `0 with lines lt 2 lc 1`), with the
+    solid blue +/- FA1 (1-sigma) lines, the grey wrap-around box and the same
+    feature markers as row 1."""
     if x.size:
-        # Center the folded curve on the flux-0 baseline: its OUT-OF-TRANSIT
-        # level otherwise sits tens of ppm off 0 and reads as a second flat
-        # line just above the red 0-line.  (Centre on the OOT median, not the
-        # whole-curve median: the transit dip pulls the latter down, which
-        # shifts the OOT band UP, above the red line.)
+        # Center the conv curve on the flux-0 baseline: it already reads ≈ 0
+        # out of transit (conv == 0 at chi2 == chi2med), but the OOT band can
+        # drift a few ppm off 0 from the real-variability residual in the chi2
+        # sum, so re-centre on the OOT median (not the whole-curve median: the
+        # transit dip pulls the latter down, which shifts the OOT band UP).
+        # For the conv this is a small ~|depsig| correction; the primary dip
+        # sits a full tdepth below and is preserved.
         y = np.asarray(y, float)
         ph = np.mod(np.asarray(x, float), 1.0)
         dph = float(full.get("_durophase") or 0.04)
@@ -1202,18 +1176,20 @@ def _draw_conv(ax, x, y, full):
             oot &= d > 3.5 * dph
         if oot.any():
             y = y - float(np.median(y[oot]))
-        # TEC (2nd plot): the flux-0 baseline line is a single RED SOLID
-        # horizontal line; the folded-average curve is the black solid line.
-        # The curve is drawn first and the red 0-line on top, so the baseline
-        # stays visible even where the out-of-transit band is dense.
+        # TEC (2nd plot colours, from the produced gnuplot lc codes): the
+        # convolved-depth curve is lc 7 (red, solid) -- the same line family as
+        # the model on row 1; the flux-0 baseline is lc 1 (magenta), and the
+        # +/- FA1 (1-sigma) lines are lc 3 (blue).  The curve is drawn first and
+        # the magenta 0-line on top so the baseline stays visible where the OOT
+        # band is dense.
         for dx in (0.0, 1.0):
-            ax.plot(x + dx, y, "-", color="k", lw=1.6,
-                    label="folded average" if dx == 0 else None)
-        ax.axhline(0.0, color="r", lw=1.8, ls="-")
+            ax.plot(x + dx, y, "-", color="red", lw=1.8,
+                    label="convolved depth" if dx == 0 else None)
+        ax.axhline(0.0, color="magenta", lw=1.6, ls="-")
         lo = full["sigfa1"] * full["depsig_ppm"]            # ppm
-        ax.axhline(lo, color="steelblue", lw=1.4,
+        ax.axhline(lo, color="cornflowerblue", lw=1.4,
                    label="+/- FA1 (1-sigma level)")
-        ax.axhline(-lo, color="steelblue", lw=1.4)
+        ax.axhline(-lo, color="cornflowerblue", lw=1.4)
     ax.set_xlim(-0.25, 1.25)
     ax.set_xticks([-0.25, 0.0, 0.25, 0.5, 0.75, 1.0, 1.25])
     ax.set_xticklabels(["-0.25", "0", "0.25", "0.5", "0.75", "1", "1.25"])
@@ -1226,7 +1202,7 @@ def _draw_conv(ax, x, y, full):
     ax.yaxis.set_major_locator(ticker.MaxNLocator(nbins=9, integer=True))
     ax.set_xlabel("Phase")
     ax.set_ylabel("Flux (ppm)")
-    ax.set_title("Phase-folded average + FA1 significance", fontsize=10)
+    ax.set_title("Convolved depth + FA1 significance", fontsize=10)
     ax.legend(loc="center right", fontsize=8, framealpha=0.85)
     # grey wrap-around box (L1061) + feature markers, as in row 1:
     # bottom ^ at pri/sec (black) + ter (white), top v at the positive
@@ -1297,68 +1273,6 @@ def _roundflat_model(ph_unit, model_ppm, knee_frac=0.90):
         return ph, mm.astype(float, copy=True), c
     normdepth = np.clip(d / (knee_frac * depth), 0.0, 1.0)  # rounded flanks, flat top
     return ph, (-normdepth * depth).astype(float), c
-
-
-def _folded_average(ph_unit, flux_ppm, half_phase, ngrid=2001):
-    """TEC's second-row curve: the AVERAGE of the phase-folded light curve --
-    a rolling median evaluated on a coarse phase grid, so the panel reads as
-    a clean transit-shaped curve (the dip, and any sec/ter/pos structure)
-    sitting on a low-noise baseline instead of the raw scatter.
-    Returns (phase_grid, avg_ppm) over one full period span."""
-    ph = np.asarray(ph_unit, float)
-    y = np.asarray(flux_ppm, float)
-    n = ph.size
-    if n < 8:
-        return np.array([]), np.array([])
-    order = np.argsort(ph)
-    ph = ph[order]; y = y[order]
-    lo, hi = float(ph.min()), float(ph.max())
-    grid = np.linspace(lo, hi, ngrid)
-    out = np.empty(ngrid)
-    for k, p in enumerate(grid):
-        a = np.searchsorted(ph, p - half_phase, side="left")
-        b = np.searchsorted(ph, p + half_phase, side="right")
-        out[k] = float(np.median(y[a:b])) if b > a else np.nan
-    return grid, out
-
-
-def _moving_smooth(x, z, wphase):
-    """Windowed moving average (|x - xi| < wphase) on a sorted phase grid --
-    O(n) with a prefix sum.  A light final pass over the smoothn output so the
-    in-transit dip reads with no fluctuations (the TEC row-2 signal) while the
-    slow out-of-transit variability is kept."""
-    lo = np.searchsorted(x, x - wphase, side="left")
-    hi = np.searchsorted(x, x + wphase, side="right")
-    cs = np.concatenate([[0.0], np.cumsum(z, dtype=float)])
-    n = np.maximum(hi - lo, 1)
-    return (cs[hi] - cs[lo]) / n
-
-
-def _folded_smooth(ph_unit, flux_ppm, ma_phase=0.012):
-    """TEC's second-row curve: the phase-folded light curve smoothed with the
-    pipeline's OWN robust GCV smoother -- ``smoothn`` (Garcia 2010 port,
-    C.J. Burke, in this repo's code/), the same tool the TEC flux
-    conditioning uses -- followed by a light windowed moving average so the
-    result reads as ONE clean transit dip with no in-transit fluctuations and
-    only slow, smooth variability out of transit (the TEC row-2 signal).
-    Returns (phase, smoothed_ppm)."""
-    ph = np.asarray(ph_unit, float)
-    y = np.asarray(flux_ppm, float)
-    ok = np.isfinite(ph) & np.isfinite(y)
-    ph = ph[ok]; y = y[ok]
-    if ph.size < 16:
-        return np.array([]), np.array([])
-    order = np.argsort(ph)
-    ph = ph[order]; y = y[order]
-    try:
-        import smoothn as _smth                               # TEC pipeline smoother
-        z = np.asarray(_smth.smoothn(y, robust=True)[0], float)
-        if ma_phase and ma_phase > 0:
-            z = _moving_smooth(ph, z, float(ma_phase))
-        return ph, z
-    except Exception:
-        # no smoothn available: fall back to a rolling median (~0.4 transit width)
-        return _folded_average(ph, y, max(0.005, (ph.max() - ph.min()) / 72.0))
 
 
 def _model_dip_center(x, y):
