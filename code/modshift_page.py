@@ -891,22 +891,23 @@ def _render(full, M, Tat, Oe, g, time, period, epoch, binsize_unit, label,
 
     # ---------------- figure ----------------
     fig = plt.figure(figsize=figsize)
-    # rows: table | full+pts | conv | spacer | Pri/Odd/Even | spacer | Sec/Ter/Pos
-    # Zoom panels (rows 4 and 6) are made portrait -- taller than they are wide
+    # rows: table | full+pts | conv | Pri/Odd/Even | Sec/Ter/Pos
+    # Zoom panels (rows 3 and 4) are made portrait -- taller than they are wide
     # -- so the (potentially shallow) transit dip reads as a strong vertical
     # feature.  The full-phase / convolved rows keep the full width.
     # Rows 1-2 (full phase + model) are the tall full-width plots; the zoom rows
-    # stay portrait.  A LOW hspace + small spacer rows keep the plot rows TALL
-    # (little dead space between them) while the small 0.22 spacers leave just
-    # enough room for the x-tick labels + the titles below (no overlap).
-    gs = fig.add_gridspec(7, 3, hspace=0.62, wspace=0.9,
-                          left=0.12, right=0.95, top=0.92, bottom=0.03,
-                          height_ratios=[0.55, 3.0, 3.0, 0.2, 3.0, 0.2, 3.0])
+    # stay portrait.  A single uniform hspace sizes every inter-row gap to fit
+    # exactly the x-tick labels + "Phase" label + next title (no dead space:
+    # earlier spacer rows got an hspace gap on EACH side, tripling the gap);
+    # a larger bottom margin keeps the LAST row's Phase label in frame.
+    gs = fig.add_gridspec(5, 3, hspace=0.62, wspace=0.9,
+                          left=0.12, right=0.95, top=0.92, bottom=0.055,
+                          height_ratios=[0.55, 3.0, 3.0, 3.0, 3.0])
     ax_table = fig.add_subplot(gs[0, :])
     ax_p2 = fig.add_subplot(gs[1, :])
     ax_p3 = fig.add_subplot(gs[2, :])
-    ax_pri = fig.add_subplot(gs[4, 0]); ax_odd = fig.add_subplot(gs[4, 1]); ax_even = fig.add_subplot(gs[4, 2])
-    ax_sec = fig.add_subplot(gs[6, 0]); ax_ter = fig.add_subplot(gs[6, 1]); ax_pos = fig.add_subplot(gs[6, 2])
+    ax_pri = fig.add_subplot(gs[3, 0]); ax_odd = fig.add_subplot(gs[3, 1]); ax_even = fig.add_subplot(gs[3, 2])
+    ax_sec = fig.add_subplot(gs[4, 0]); ax_ter = fig.add_subplot(gs[4, 1]); ax_pos = fig.add_subplot(gs[4, 2])
 
     model_p = M["kept_phase"] / period                    # primary model (phase units, ~pri)
     model_mm = M["kept_model"] * 1e6                       # ppm
