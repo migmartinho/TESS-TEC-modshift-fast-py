@@ -896,11 +896,12 @@ def _render(full, M, Tat, Oe, g, time, period, epoch, binsize_unit, label,
     # -- so the (potentially shallow) transit dip reads as a strong vertical
     # feature.  The full-phase / convolved rows keep the full width.
     # Rows 1-2 (full phase + model) are the tall full-width plots; the zoom rows
-    # stay portrait.  Generous hspace keeps the x tick labels / y labels from
-    # colliding with the titles below (point: "taller, no axis-label overlap").
-    gs = fig.add_gridspec(7, 3, hspace=0.78, wspace=0.9,
-                          left=0.12, right=0.95, top=0.9, bottom=0.04,
-                          height_ratios=[0.6, 2.7, 2.7, 0.28, 2.7, 0.28, 2.7])
+    # stay portrait.  A LOW hspace + small spacer rows keep the plot rows TALL
+    # (little dead space between them) while the small 0.22 spacers leave just
+    # enough room for the x-tick labels + the titles below (no overlap).
+    gs = fig.add_gridspec(7, 3, hspace=0.62, wspace=0.9,
+                          left=0.12, right=0.95, top=0.92, bottom=0.03,
+                          height_ratios=[0.55, 3.0, 3.0, 0.2, 3.0, 0.2, 3.0])
     ax_table = fig.add_subplot(gs[0, :])
     ax_p2 = fig.add_subplot(gs[1, :])
     ax_p3 = fig.add_subplot(gs[2, :])
@@ -1176,20 +1177,19 @@ def _draw_conv(ax, x, y, full):
             oot &= d > 3.5 * dph
         if oot.any():
             y = y - float(np.median(y[oot]))
-        # TEC (2nd plot colours, from the produced gnuplot lc codes): the
-        # convolved-depth curve is lc 7 (red, solid) -- the same line family as
-        # the model on row 1; the flux-0 baseline is lc 1 (magenta), and the
-        # +/- FA1 (1-sigma) lines are lc 3 (blue).  The curve is drawn first and
-        # the magenta 0-line on top so the baseline stays visible where the OOT
-        # band is dense.
+        # Convolved-depth curve is the BLACK solid line (matching the model /
+        # data family on the rest of the page); the red solid horizontal line is
+        # the flux-0 baseline; the steelblue lines are the +/- FA1 (1-sigma)
+        # significance levels.  The curve is drawn first and the red 0-line on
+        # top so the baseline stays visible where the OOT band is dense.
         for dx in (0.0, 1.0):
-            ax.plot(x + dx, y, "-", color="red", lw=1.8,
+            ax.plot(x + dx, y, "-", color="k", lw=1.8,
                     label="convolved depth" if dx == 0 else None)
-        ax.axhline(0.0, color="magenta", lw=1.6, ls="-")
+        ax.axhline(0.0, color="r", lw=1.6, ls="-")
         lo = full["sigfa1"] * full["depsig_ppm"]            # ppm
-        ax.axhline(lo, color="cornflowerblue", lw=1.4,
+        ax.axhline(lo, color="steelblue", lw=1.4,
                    label="+/- FA1 (1-sigma level)")
-        ax.axhline(-lo, color="cornflowerblue", lw=1.4)
+        ax.axhline(-lo, color="steelblue", lw=1.4)
     ax.set_xlim(-0.25, 1.25)
     ax.set_xticks([-0.25, 0.0, 0.25, 0.5, 0.75, 1.0, 1.25])
     ax.set_xticklabels(["-0.25", "0", "0.25", "0.5", "0.75", "1", "1.25"])

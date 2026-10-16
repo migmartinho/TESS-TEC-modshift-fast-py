@@ -231,13 +231,13 @@ unsorted the rotated array zig‑zags at the wrap and reads as “high frequency
 
 | series | style | meaning |
 |---|---|---|
-| convolved depth | **red** solid curve (gnuplot `lc 7`, same family as the row‑1 model line) | the **model‑shift χ² depth profile** in ppm vs phase: `tdepth·(χ²−χ²med)/(χ²inlow−χ²med)` (see below). ≈0 out of transit, dipping to `−tdepth` (primary) and `−tdepth·depfacsec` (secondary), with the `+Pos` peak and the low OOT wobble from real stellar variability. Built in `_do_shift` (`M["conv_ppm"]`/`M["conv_phase"]`) — *not* a smoothn/robust‑GCV average of the folded flux. The in‑house engine and the C++ agree on it to ≤0.007 on all derived stats. |
-| flux‑0 baseline | **magenta** solid horizontal line at 0 (gnuplot `lc 1`) | the zero baseline. The conv curve is re‑centred so its *out‑of‑transit median* sits exactly on this line (median over points > 3.5×T14/P from any detected feature) — a small ≈depsig correction; the dip is preserved. |
-| ±FA1 lines | **blue** solid (gnuplot `lc 3`), symmetric at ±`FA1 × depsig` (ppm) | the 1‑sigma false‑alarm significance level: a deviation this large anywhere on the OOT curve is significant at the FA1 threshold (§6). |
+| convolved depth | **black** solid curve (TEC draws the equivalent `lc 7` red) | the **model‑shift χ² depth profile** in ppm vs phase: `tdepth·(χ²−χ²med)/(χ²inlow−χ²med)` (see below). ≈0 out of transit, dipping to `−tdepth` (primary) and `−tdepth·depfacsec` (secondary), with the `+Pos` peak and the low OOT wobble from real stellar variability. Built in `_do_shift` (`M["conv_ppm"]`/`M["conv_phase"]`) — *not* a smoothn/robust‑GCV average of the folded flux. The in‑house engine and the C++ agree on it to ≤0.007 on all derived stats. |
+| flux‑0 baseline | **red** solid horizontal line at 0 (TEC: `lc 1` magenta) | the zero baseline. The conv curve is re‑centred so its *out‑of‑transit median* sits exactly on this line (median over points > 3.5×T14/P from any detected feature) — a small ≈depsig correction; the dip is preserved. |
+| ±FA1 lines | **steelblue** solid, symmetric at ±`FA1 × depsig` (ppm) (TEC: `lc 3` blue) | the 1‑sigma false‑alarm significance level: a deviation this large anywhere on the OOT curve is significant at the FA1 threshold (§6). |
 
 - **X axis / markers / grey box:** identical to row 1 (same phase grid, same
   ▲▲▲▼ markers, same grey wrap box) so the two rows read as one figure.
-- **Y axis:** ppm. Centred on 0 (magenta line by construction); range = conv
+- **Y axis:** ppm. Centred on 0 (red line by construction); range = conv
   curve ± ~14% padding, kept symmetric so 0 and the ±FA1 lines stay in frame;
   9 integer ticks.
 
