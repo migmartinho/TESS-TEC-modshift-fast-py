@@ -949,6 +949,9 @@ def build_driver_cmd(tic: str, planet: int, run_label: str,
     """
     prod_args: List[str] = (["--lc", lc] if lc is not None
                             else ["--dvt", *list(fits)])
+    # Capture per-stage timing (conditioning / fit / render) into a
+    # <out-stem-dir>/timing.json that run_one_page folds into the summary.
+    timing_out = os.path.join(os.path.dirname(out_stem), "timing.json")
     return [
         PYTHON, DRIVER,
         *prod_args,
@@ -957,6 +960,7 @@ def build_driver_cmd(tic: str, planet: int, run_label: str,
         "--planet", str(planet),
         "--label", label,
         "-o", out_stem,
+        "--timing-out", timing_out,
     ]
 
 
@@ -1292,6 +1296,14 @@ def run_one_page(task: Dict) -> Dict:
     if result["status"] == "error":
         result["error"] = (result["error"]
                            or "driver exit=%s; see %s" % (p.returncode, log_file))
+    # per-stage timing (driver writes <out_dir>/timing.json)
+    timing_path = os.path.join(out_dir, "timing.json")
+    if os.path.isfile(timing_path):
+        try:
+            with open(timing_path) as _tf:
+                result["timing"] = json.load(_tf)
+        except (OSError, ValueError):
+            pass
     return result
 
 
@@ -1444,6 +1456,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                     help="never download; use only the user dirs / cache")
     ap.add_argument("--retries", type=int, default=2, help="per-product download retries")
     ap.add_argument("--timeout-s", type=float, default=1800.0, help="per-job wall timeout (s)")
+    ap.add_argument("--timing", action="store_true",
+                    help="report per-stage timings (conditioning / trapezoid fit / "
+                         "page render) in the summary.json and a final timing table")
     ap.add_argument("--dry-run", action="store_true",
                     help="parse + group + print the plan; run nothing")
     args = ap.parse_args(argv)
@@ -1500,7 +1515,115 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     n_ok = sum(1 for r in results if r["status"] == "ok")
     print("\n%d/%d job(s) ok. Summary: %s"
           % (n_ok, len(results), os.path.join(args.workdir, "summary.json")))
+    if args.timing:
+        print("\n" + _timing_report(args.workdir, results))
     return 0 if n_ok == len(results) else 1
+
+
+# ----------------------------------------------------------------------------
+#  Timing report
+# ----------------------------------------------------------------------------
+# Canonical order of the per-stage keys the driver writes into timing.json,
+# in the order they execute (per page pair).
+_TIMING_STAGE_ORDER = (
+    "conditioning",
+    "fit_alt", "page_alt",
+    "fit_med", "page_med",
+)
+
+
+def _timing_report(workdir: str, results: Sequence[Dict]) -> str:
+    """Build a human-readable per-stage timing table across the batch.
+
+    The driver records (in ``timing.json``) the wall time of each stage it
+    runs.  This aggregates those across the batch so the user can see which
+    part of the pipeline is the cost centre (the trapezoid fit, the page
+    render, the conditioning, or interpreter overhead).
+
+    Parameters
+    ----------
+    workdir : str
+        The batch output directory (used for the summary.json path).
+    results : sequence of dict
+        The per-job result dicts (each may carry a ``timing`` block).
+
+    Returns
+    -------
+    str
+        A multi-line report string.
+    """
+    import statistics
+    lines = ["Per-stage timing (driver wall time; s)"]
+    lines.append("=" * 78)
+
+    # collect per-job timings
+    jobs = [r for r in results if r.get("timing")]
+    if not jobs:
+        lines.append("(no per-stage timings captured; run with --timing or")
+        lines.append(" check each job's out_dir/timing.json)")
+        lines.append("=" * 78)
+        return "\n".join(lines)
+
+    # aggregate each stage across jobs
+    stages: Dict[str, List[float]] = {k: [] for k in _TIMING_STAGE_ORDER}
+    totals: List[float] = []
+    for j in jobs:
+        st = j["timing"].get("stages") or {}
+        for k in _TIMING_STAGE_ORDER:
+            if k in st and isinstance(st[k], (int, float)):
+                stages[k].append(float(st[k]))
+        if "total_s" in j["timing"]:
+            totals.append(float(j["timing"]["total_s"]))
+
+    def _row(name, vals):
+        if not vals:
+            return None
+        return {
+            "name": name,
+            "n": len(vals),
+            "min": min(vals),
+            "median": statistics.median(vals),
+            "mean": statistics.mean(vals),
+            "max": max(vals),
+            "sum": sum(vals),
+        }
+
+    stage_rows = []
+    for k in _TIMING_STAGE_ORDER:
+        r = _row(k, stages.get(k) or [])
+        if r:
+            stage_rows.append(r)
+    total_row = _row("TOTAL (sum of stages)", totals)
+
+    if stage_rows:
+        # print as a table, ordered by mean descending
+        stage_rows.sort(key=lambda r: -r["mean"])
+        col = "%-22s %5s %8s %8s %8s %8s %10s"
+        hdr = col % ("stage", "n", "min", "median", "mean", "max", "sum")
+        lines.append(hdr)
+        lines.append("-" * len(hdr))
+        for r in stage_rows:
+            lines.append(col % (r["name"], r["n"],
+                                "%.2f" % r["min"], "%.2f" % r["median"],
+                                "%.2f" % r["mean"], "%.2f" % r["max"],
+                                "%.1f" % r["sum"]))
+        if total_row:
+            lines.append(col % ("TOTAL", total_row["n"],
+                                "%.2f" % total_row["min"], "%.2f" % total_row["median"],
+                                "%.2f" % total_row["mean"], "%.2f" % total_row["max"],
+                                "%.1f" % total_row["sum"]))
+    lines.append("=" * 78)
+
+    # also print the per-job wall_s (subprocess) for reference
+    walls = [r["wall_s"] for r in results if r.get("wall_s") is not None]
+    if walls:
+        lines.append("Subprocess wall_s (end-to-end driver, includes interpreter):")
+        lines.append("  min=%.2fs  median=%.2fs  mean=%.2fs  max=%.2fs  sum=%.1fs  n=%d"
+                     % (min(walls), statistics.median(walls), statistics.mean(walls),
+                        max(walls), sum(walls), len(walls)))
+    lines.append("")
+    lines.append("Full per-job per-stage timings: %s" % os.path.join(workdir, "summary.json"))
+    return "\n".join(lines)
 
 
 if __name__ == "__main__":

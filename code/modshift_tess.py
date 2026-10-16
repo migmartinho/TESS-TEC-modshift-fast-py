@@ -47,9 +47,11 @@ Examples
 
 import argparse
 import gzip
+import json
 import os
 import sys
 import tempfile
+import time as _time
 import xml.etree.ElementTree as ET
 
 import numpy as np
@@ -488,7 +490,15 @@ def main(argv=None):
              "is written to the sibling name with the detrend option swapped "
              "(..._med.pdf). A stem with no _alt/_med suffix gets the legacy "
              "<stem>_med.pdf")
+    ap.add_argument("--timing-out", default=None, metavar="PATH",
+        help="when set, write a per-stage timing JSON to PATH (conditioning, "
+             "trapezoid fit and page render per detrend).  Used by the batch "
+             "wrapper --timing mode.")
     args = ap.parse_args(argv)
+
+    # -- per-stage timing (only populated/reported when --timing-out is set) --
+    TIMING = {"stages": {}}
+    t_main = _time.perf_counter()
 
     # ---- resolve TIC (needed if MAST is the source of anything) ----
     tic = None
@@ -535,11 +545,13 @@ def main(argv=None):
         # (e.g. 2796.457956 for TOI-3530).
         epoch_anchor = ((args.epoch - 2457000.0) if args.epoch is not None
                         else ep["epoch_reduced"])
+        _t0 = _time.perf_counter()
         dvt = dvtf.make_fluxes(args.dvt, period,
                                epoch_anchor,
                                duration_days * 24.0,
                                resamp=args.resamp,
                                dvxml=args.dvxml)
+        TIMING["stages"]["conditioning"] = _time.perf_counter() - _t0
         vd_ = dvt["vd"]
         time = dvt["time"][vd_]
         flux = dvt["flux_alt"][vd_]
@@ -635,8 +647,14 @@ def main(argv=None):
         flux_med = _median_condition(time, flux_alt, period, epoch, width_phase)
 
     def _one_page(fluxv, anchor_epoch, out_pdf, do_fit):
-        fit = ms.trpz_fit(time, fluxv, period, anchor_epoch, duration_days, depth_seed_rel) \
-            if do_fit else None
+        # stage tag from the output suffix (_alt / _med) for the timing JSON
+        _tag = "alt" if out_pdf.endswith("_alt.pdf") else ("med" if out_pdf.endswith("_med.pdf") else "page")
+        if do_fit:
+            _t0 = _time.perf_counter()
+            fit = ms.trpz_fit(time, fluxv, period, anchor_epoch, duration_days, depth_seed_rel)
+            TIMING["stages"]["fit_%s" % _tag] = _time.perf_counter() - _t0
+        else:
+            fit = None
         if fit is not None:
             ep_page, model_page = fit["epoch"], fit["model"]     # analyse with the FITTED To
         else:
@@ -644,6 +662,7 @@ def main(argv=None):
                 print("  warning: trapezoid fit failed at anchor %.6g "
                       "-- using the SPOC limb-darkened fallback model" % anchor_epoch)
             ep_page, model_page = anchor_epoch, model
+        _t0 = _time.perf_counter()
         full = ms.make_modshift_page(
             time, fluxv,
             model=model_page,
@@ -656,6 +675,7 @@ def main(argv=None):
             b=b, rp=rp_val, u=u, law=law,
         )
         _write_page_stats(out_pdf, period, ep_page, time_ref, label, fit, full)
+        TIMING["stages"]["page_%s" % _tag] = _time.perf_counter() - _t0
         return full, fit, ep_page
 
     stem = args.out[:-4] if args.out.lower().endswith(".pdf") else args.out
@@ -717,6 +737,18 @@ def main(argv=None):
         print("  tdepth=%.4g ppm  depsig=%.4g ppm" % (abs(full["tdepth_ppm"]), full["depsig_ppm"]))
         print("  flags   :", {k: v for k, v in ms._flags(full).items() if v})
         print("  Wrote   : %s" % full["pdf"])
+    # ---- emit the per-stage timing (when --timing-out was given) ----
+    TIMING["total_s"] = _time.perf_counter() - t_main
+    TIMING["n_stages"] = len(TIMING["stages"])
+    sum_known = sum(TIMING["stages"].values())
+    TIMING["interpreter_overhead_s"] = max(0.0, TIMING["total_s"] - sum_known)
+    if args.timing_out:
+        try:
+            with open(args.timing_out, "w") as _tf:
+                json.dump(TIMING, _tf, indent=2)
+            print("  timing  : %s  (total %.3fs)" % (args.timing_out, TIMING["total_s"]))
+        except OSError as _e:      # noqa: BLE001
+            print("  warning: could not write timing to %s: %s" % (args.timing_out, _e))
     return 0
 
 
