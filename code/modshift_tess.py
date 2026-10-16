@@ -467,8 +467,11 @@ def main(argv=None):
         "(federation mode): build BOTH flux variants exactly as the TEC pipeline "
         "does (iteration 1 = 1+LC_DETREND -> '_med' page; iteration 2 = TEC "
         "smoothn detrend of the PDCSAP column -> plain page)")
-    ap.add_argument("--resamp", type=int, default=5,
-        help="dvts_bulk_resamp resample factor for --dvt (default 5)")
+    ap.add_argument("--resamp", type=int, default=None,
+        help="dvts_bulk_resamp resample factor for --dvt "
+             "(default None = auto: normalised per file to the chain's "
+             "~10-minute point grid regardless of input cadence; pass 5 to "
+             "force the raw chain factor)")
     ap.add_argument("--model", help="optional 1-D model array file (overrides depth/duration fit)")
     # optional manual overrides (win over DV XML if given)
     ap.add_argument("--period", type=float, default=None, help="override period (days)")

@@ -285,6 +285,11 @@ def _per_visit(file, period, epoch_reduced, duration_hours, resamp, cadPerHr,
     pdc = np.array(st_["PDCSAP_FLUX"], dtype=float)
     cad = np.array(t1["CADENCENO"], dtype=int)
 
+    if resamp is None:
+        resamp = _auto_resamp(time)
+        print("dvt_fluxes:   %s: auto resamp=%d (~10-min point grid)"
+              % (os.path.basename(str(file)), resamp))
+
     # ses_mes_stats L428-440: assign the per-row sector from the run's
     # sector/cadence blocks (on the RAW cadence grid); tec_detrend's
     # pre-step then sets every sector on the combined flux level before
@@ -335,8 +340,40 @@ def _per_visit(file, period, epoch_reduced, duration_hours, resamp, cadPerHr,
     }
 
 
+def _auto_resamp(time, target_min=10.0):
+    """dvts_bulk_resamp resample factor giving a ~`target_min`-minute point
+    grid, from the dvt input cadence.
+
+    The chain resamples SPOC 2-min DV products with ``tp.resamp = 5``
+    (5 x 2 min = 10-min points) -- that is the point grid the production
+    modshift pages are computed on.  SPOC federated-run dvt products are
+    ALREADY a ~10-minute grid (144 cadences/day, invalid between visits),
+    so applying the same factor of 5 to them again would land on 50-min
+    points: shallow sub-events (~0.1-0.25 x the primary) then get their
+    dip-search depfacs roughly doubled and OE suppressed (verified on the
+    TOI-3530 S14-86 anchor: Sec 10.14/Pos 3.50/OE 2.67 at 50-min points
+    vs Sec 5.52/Pos 1.46/OE 3.15 at 10-min points vs the production page
+    5.83/1.56/3.27).  Hence the factor is normalised to the INPUT cadence
+    rather than applied blindly.  (Odd factors keep the chain's cadence
+    bookkeeping behaviour.)
+    """
+    t = np.asarray(time, float)
+    t = t[np.isfinite(t)]
+    if len(t) < 8:
+        return 5
+    dt_min = float(np.median(np.diff(np.sort(t))) * 24.0 * 60.0)
+    if not np.isfinite(dt_min) or dt_min <= 0:
+        return 5
+    k = int(round(target_min / dt_min))
+    if k < 1:
+        k = 1
+    if k % 2 == 0:
+        k += 1 if dt_min < target_min else -1
+    return max(1, k)
+
+
 def make_fluxes(dvt_files, period, epoch_reduced, duration_hours,
-                resamp=5, cadPerHr=6, dvxml=None):
+                resamp=None, cadPerHr=6, dvxml=None):
     """Build the two TEC modshift flux variants from one or more SPOC
     _dvt.fits visits (multi-visit = the pipeline's federation mode, where
     each visit is conditioned separately and the timelines are concatenated).
@@ -349,7 +386,10 @@ def make_fluxes(dvt_files, period, epoch_reduced, duration_hours,
     epoch_reduced   : seed epoch in the SAME reference as the TCE TIME column
                       (for the dvt files: BJD-2457000), e.g. 2796.457956
     duration_hours  : seed transit duration T14 [h]
-    resamp          : dvts_bulk_resamp resample factor (sample config: 5)
+    resamp          : dvts_bulk_resamp resample factor; None (default) =
+                      auto-normalised per file to a ~10-minute point grid
+                      independent of the input cadence (see ``_auto_resamp``);
+                      an int forces that factor for every file
     cadPerHr        : ses_mes_stats cadence/hour used for the smoothing window (6)
     dvxml           : optional DV XML path.  When given, the chain's
                       per-sector cadence windows (differenceImageResults, as
