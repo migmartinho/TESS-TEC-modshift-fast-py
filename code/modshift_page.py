@@ -259,7 +259,7 @@ def _do_shift(t, flux_rel, model_rel, geom):
     after = csF[i + n] - csF[i + endti]
     q = csB[i + startti + W] - csB[i + startti]
     cross = outC[i + startti]
-    Rconst = W * float(np.dot(Mseg, Mseg))
+    Rconst = float(np.dot(Mseg, Mseg))
     middle = q - 2.0 * cross + Rconst
     rms = np.sqrt(np.maximum(before + middle + after, 0.0) / n)
     rmsmin = float(rms.min())
