@@ -196,7 +196,7 @@ def _center_and_geometry(t, flux, model, period, epoch):
 # ============================================================================
 def _do_shift(t, flux_rel, model_rel, geom):
     period = geom["period"]; epoch = geom["epoch"]; dur = geom["duration"]
-    window = max(geom["cadence"], dur / 200.0)               # days
+    window = 0.02043981                                # C++ L602: FIXED detrenddur (days)
     R = {"ok": False}
     t = np.asarray(t, float); flux_rel = np.asarray(flux_rel, float); model_rel = np.asarray(model_rel, float)
     if t.size < 3 or dur <= 0:
@@ -227,41 +227,55 @@ def _do_shift(t, flux_rel, model_rel, geom):
 
     # transit start/end indices (C++ L683-700): a SINGLE gated scan in
     # ascending phase -- startti is the point just before phase crosses
-    # -halfwidth, and endti is the FIRST point AFTER that with |phase| >
-    # halfwidth (the egress edge).  Scanning endti from index 0 instead
-    # picks the head of the array (phase head) and collapses the window to 1.
+    # -halfwidth (j-1, so it CAN be -1 when the first point is already past
+    # the gate), and endti is the FIRST point AFTER that with |phase| >
+    # halfwidth (the egress edge).
+    #
+    # PARITY CRITICAL: C++ has NO fallback for the one-sided subsets used by
+    # the TAT test.  There the egress gate never fires (all points on one
+    # side of the transit), so endti STAYS 0 < startti and the inner "inside
+    # transit" loop  for(j=startti;j<endti)  is EMPTY: the chi2 is purely
+    # flat-point terms, with the pre-transit points DOUBLE COUNTED (the
+    # j=0..startti-1 before-window overlaps the j=0..ndat-1 after-window).
+    # For the RIGHT-only subset the first gate fires at j=0 -> startti = -1,
+    # and C++ reads data[-1] (a global BSS array -> zero in practice) for
+    # flux and model at that index.  Reproduce exactly, no "midti" fallback.
     startti = endti = 0
     sw1 = 0
     for j in range(n):
         if sw1 == 0 and phase[j] > -halfwidth:
-            startti = max(0, j - 1)
+            startti = j - 1                       # matches C++ `j-1` (may be -1)
             sw1 = 1
         if sw1 == 1 and abs(phase[j]) > halfwidth:
             endti = j
             sw1 = 2
-    if endti <= startti:
-        startti, endti = midti, min(n, midti + 1)
-    W = max(1, endti - startti)
 
     # ---- vectorized shift permutation (L702-726) ----
     A2 = np.concatenate([flux_rel, flux_rel])                # len 2n
     B2 = A2 * A2
     F2 = flux_rel * flux_rel
     F2 = np.concatenate([F2, F2])                            # flat = (flux-baseflux)^2, len 2n
-    Mseg = model_rel[startti:endti]
 
     csF = np.concatenate([[0.0], np.cumsum(F2)])             # len 2n+1
     csB = np.concatenate([[0.0], np.cumsum(B2)])
-    outC = np.correlate(A2, Mseg, "valid")                   # outC[k]=sum A2[k+m]*Mseg[m]
 
+    s, e = startti, endti
     i = np.arange(n)
-    before = csF[i + startti] - csF[i]
-    after = csF[i + n] - csF[i + endti]
-    q = csB[i + startti + W] - csB[i + startti]
-    cross = outC[i + startti]
-    Rconst = float(np.dot(Mseg, Mseg))
-    middle = q - 2.0 * cross + Rconst
-    rms = np.sqrt(np.maximum(before + middle + after, 0.0) / n)
+    S1 = csF[i + max(s, 0)] - csF[i] if s > 0 else 0.0       # before (j < startti)
+    S3 = csF[i + n] - csF[i + max(e, 0)]                      # after  (j >= endti)
+    if 0 <= s < e:
+        # normal path: inside-transit (data[i+j].flux - model[j])^2, j in [s,e)
+        Mseg = model_rel[s:e]
+        Wseg = e - s
+        outC = np.correlate(A2, Mseg, "valid")               # outC[k]=sum A2[k+m]*Mseg[m]
+        S2 = (csB[i + s + Wseg] - csB[i + s]) - 2.0 * outC[i + s] + float(np.dot(Mseg, Mseg))
+    elif s < e:
+        # C++ s == -1, e == 0: single j=-1 term (data[i-1].flux - data[-1].model)^2;
+        # data[-1] is 0 (BSS global), data[i-1] wraps -> flux[i-1], 0 at i==0.
+        S2 = np.concatenate([[0.0], B2[:n - 1]])
+    else:
+        S2 = 0.0                                              # empty inside loop (endti < startti)
+    rms = np.sqrt(np.maximum(S1 + S2 + S3, 0.0) / n)
     rmsmin = float(rms.min())
 
     chi2 = n * rms * rms / (rmsmin * rmsmin)                 # L733-741
@@ -482,20 +496,34 @@ def _oe(t, flux_rel, model_rel, geom):
 
 
 def _dmm(t, flux_rel, model_rel, geom):
+    # C++ DMM() (modshift.cpp L269-327), transcribed exactly:
+    #  * events at epoch + k*period (k = 0,1,2,...) while that event time is
+    #    <= last data time;
+    #  * per-event window:  t > event - 1.5*duration && t < event + 1.5*duration
+    #    (duration = tend - tstart, i.e. the transit width);
+    #  * an event counts iff it has data AND > 1 in-transit model points;
+    #  * per-event depth = MODSCALE(flux, model) * fullmoddepth, where MODSCALE
+    #    is the (unweighted) RMS-minimizing scale of model onto flux = the
+    #    closed form dot(flux,model)/dot(model,model) over the raw window --
+    #    NOT the full shifted-chi2 depth (no MAD rejection on this path);
+    #  * statistic = mean(indivdepths) / median(indivdepths) (0 when median is 0).
     period = geom["period"]; epoch = geom["epoch"]
-    dmw = 1.5 * geom["duration"]
+    dmmwidth = 1.5 * geom["duration"]
+    fullmd = geom["fullmoddepth"]
+    tmax = float(np.max(t))
     depths = []
-    ep = epoch - period
-    guard = 0
-    while ep <= t.max() + period and guard < 5000:
-        m = (t > ep - dmw) & (t < ep + dmw)
-        if m.sum() >= 5:
-            s = _do_shift(t[m], flux_rel[m], model_rel[m], geom)
-            if s.get("ok"):
-                depths.append(abs(s.get("tdepth_ppm", 0.0)))
-        ep += period
-        guard += 1
-    if len(depths) >= 2:
+    ninda = 0
+    while epoch + ninda * period <= tmax:
+        ev = epoch + ninda * period
+        w = (t > ev - dmmwidth) & (t < ev + dmmwidth)
+        if w.any():
+            j = int(np.sum(np.abs(model_rel[w]) > 1e-10))
+            if j > 1:
+                fw = flux_rel[w]; mw = model_rel[w]
+                s = float(np.dot(fw, mw)) / float(np.dot(mw, mw))
+                depths.append(abs(s * fullmd))
+        ninda += 1
+    if depths:
         med = float(np.median(depths))
         if med != 0:
             return float(np.mean(depths) / med)
