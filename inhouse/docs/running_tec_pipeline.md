@@ -70,9 +70,8 @@ differ slightly.
 
 | input | source |
 |---|---|
-| SPOC photometry: `tess…sNNNN-sNNNN-<TIC>_<NNNN>vt.fits` | MAST / `/pdo/spoc-data/sector-NNN` (path + work chunk in `tec_datafile_paths.dat`) |
-| SPOC DV time series: `…<TIC>_<NNNN>dvt.fits` (federation of sectors for a TCE) | MAST SPOC release |
-| SPOC DV XML: `…<TIC>_<NNNN>dvr.xml` (ephemeris seeds: P, E, duration, depth, b, rp, …) | MAST SPOC release |
+| SPOC 2-min DV time series (flux) — **one file per TCE per run**, the run's sector range (e.g. `sNNNN-sNNNN`) folded into a single "federated" product: `tess…sNNNN-sNNNN-<TIC>_<NNNN>_dvt.fits` (e.g. `tess2019199201929-s0014-s0086-0000000277507814-00971_dvt.fits`) | MAST SPOC release; in production under `/pdo/spoc-data/sector-NNN` (sector→path + work-chunk map in `code/tec_datafile_paths.dat`). Note: the range *is* the federation — single‑sector `-sNNNN-` DVTs are **different files with different content**, not chunks of this one |
+| SPOC DV XML: `…sNNNN-sNNNN-<TIC>_<NNNN>_dvr.xml` (ephemeris seeds: P, E, duration, depth, b, rp, …) — the paired product above, also one per TCE per run | MAST SPOC release |
 | TOI/TCE catalogs | the SPOC releases above (gathered by `gather_tce_fromdvxml.py`) |
 
 ### Per TCE, for the modshift stage specifically
