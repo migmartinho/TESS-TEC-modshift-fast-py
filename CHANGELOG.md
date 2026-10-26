@@ -1,0 +1,177 @@
+# Changelog
+
+Historical record of major changes and milestones, with the associated
+commits and (where relevant) the `runs/` evidence. Newest first.
+
+Conventions: commit hashes are from this repo's history; `runs/…` folders are
+git-ignored disk artifacts (kept on the compute node) that hold the parity
+evidence. Branch policy: feature branches only; direct pushes to `main` are
+disallowed (AGENTS.md).
+
+---
+
+## 2026‑10‑26
+
+### Code split: TEC chain in `code/`, in-house pipeline in `inhouse/`
+- The in-house pipeline was separated from the TEC production chain, per
+  project decision: TEC code stays untouched in `code/`; in-house code moved
+  to `inhouse/`: `modshift_page.py`, `modshift_tess.py`, `trpz_fit.py`,
+  `dvt_fluxes.py`, `tlc_model.py`, `tec_detrend.py`, `tec_page_wrapper.py`,
+  `tec_products.py`.
+- Wrappers kept with their pipelines: `inhouse/tec_page_wrapper.py` (in-house
+  page stage), `code/tec_chain_wrapper.py` (TEC production chain).
+- Import bootstraps added: `tests/conftest.py` (inhouse + code on sys.path),
+  `code/tec_chain_wrapper.py` (inhouse CSV/product layer),
+  `inhouse/tec_detrend.py` (TEC `smoothn` from `code/`).
+- Live doc references updated (`README.md`, `scripts/setup_env.sh`,
+  `doc/tec_page_wrapper.md`, `doc/modshift_page.md`,
+  `doc/running_tec_pipeline.md`).
+- Test suite moved to `tests/agent/` (new AGENTS.md rule); the salvaged
+  TEC-reference build scripts from `/tmp/opencode` were preserved there
+  (see `tests/agent/README.md`).
+
+### Policy: TEC references must come from the TEC pipeline as-is
+User decision (2026‑10‑26): reference values for parity comparisons must be
+produced by running the TEC production chain unmodified (driver + pgmcmc +
+C++ `modshift`), not from hand-built staging. Consequences:
+- `code/tec_chain_wrapper.py` becomes the official TEC-reference path and
+  must be fixed to run on federated/multi-sector products (see Open items).
+- The 10‑16/10‑25 manual staging recipes are demoted to **historical
+  evidence** (preserved in `tests/agent/tec_ref_*.py`).
+
+### Parity state snapshot (15‑TCE anchor batch, matched inputs)
+- In-house batches: `runs/inhouse_15tce_2026-10-25_ticksfix` (15/15, 30 PDFs;
+  stats JSONs identical to `…_zoomfix` — the zoom fix is drawing-only).
+- vs TEC reference (`runs/tec_chain_15tce_2026-10-23/`): DMM ≤ 0.086,
+  OE ≤ 0.132, FA1 ≤ 0.05 across 30 TCE×iteration cells; verdicts agree in all
+  30 cases.
+- Residuals: 22 s / 0.33 % in-transit-width (fit/sampling level, accepted —
+  documented in `runs/tecref_10-16-2026/README.md` § "Zoom-panel
+  (tick-label) parity" and the 10‑23 COMPARISON doc); 156002449 med
+  pri/TAT (open, see below).
+
+## 2026‑10‑26 (earlier)
+
+- `6e50441` — **Zoom panels: gnuplot-faithful tick anchoring (TEC rule).**
+  Ticks are integer multiples of the panel transit-width anchored at phase 0,
+  clipped to `feat + 3*tstart/P .. 3*tend/P` (modshift.cpp
+  L1075/1096/1116/1136/1162/1185 windows; L1076/1097/1117/1137/1160/1183
+  ticks). Anchor page now reproduces the TEC reference to the printed
+  decimals on all four zoom panels.
+- `9252279` — zoom panels use the sampled-model width for ticks/window, as
+  the C++ does.
+- `e0b1c86` — aligned Sec/Ter/Pos zoom-panel drawing with `modshift.cpp`
+  (windows, autoscale, labels).
+
+## 2026‑10‑25
+
+- `f251000` — **model-shift engine parity with C++ (DMM, TAT chi2, MAD
+  window):** closed the DMM ≤ 0.086 / TAT ≤ 0.31 residual class vs
+  `modshift.cpp` (30‑cell batch). Milestone: engine statistics parity at
+  fit-level deltas only.
+- `fc92d6f` — replaced broken tests with C++-grounded parity tests (the
+  5-test `tests/agent/test_engine_parity.py` suite; live-compile
+  `modshift.cpp` for the DMM golden check).
+- Parity batch `runs/inhouse_15tce_2026-10-25` (IH25 in the 10‑23 comparison
+  doc): established the 30‑cell DMM/OE/FA1 headline and the 31170374
+  alt‑iteration verdict flip (8.44/1.80 → 4.69σ just under FA1; TEC misses,
+  in‑house flags; med iteration agrees) — a 1 %‑threshold flip from the
+  different trapezoids.
+
+## 2026‑10‑23
+
+- `215866e` — **chi2 fix: remove W\* factor from Rconst term.** Closed the
+  secondary/tertiary chi-square deviation class in the 10‑23 batch (e.g.
+  12938488 med sec −19.33 → the P/2-twin encoding; sec deltas across the
+  batch dropped from ≤ 15 to ≤ 0.6).
+- 10‑23 comparison assembled: `runs/tec_chain_15tce_2026-10-23/
+  COMPARISON_vs_inhouse_2026-10-23.md` — per-stat max/mean deltas across
+  IH16/IH23/IH25 for both DV vintages (00803/00810 for the six S1‑69 TCEs).
+- 10‑23 chain-wrapper attempt **failed 15/15 at product resolution**
+  (`failed_chain_wrapper_attempt_2026-10-23_summary.json`): per-sector
+  product demands (73 sectors) vs federated per-run products in this
+  environment. Staging recipes recorded in `tests/agent/`.
+
+## 2026‑10‑16
+
+- `504d71a` — **trapezoid model-builder parity: in-house port of the TEC
+  chain's minimiser** (`trpz_fit.py`: chain's `pgmcmc_ioblk` layout,
+  subsampled trapezoid model, `robust.mad`-weighted likelihood, bounded
+  Nelder–Mead, RNG-seeded). Closed the ~2σ anchor Pri gap: in‑house 42.40
+  vs chain 42.3 vs production TEC PDF 42.3 on the anchor (TOI‑3530), both
+  grids. Milestone: the in‑house fit *is* the chain's fit.
+- Anchor head-to-head: `runs/tecref_10-16-2026/` (6 pages, C++ vs in-house
+  at identical conditioning + model; "Local sky caveat" — full chain with
+  skyline legitimately vetted the single-candidate anchor out).
+- 15‑TCE chain batch: `runs/tec_chain_15tce_2026-10-16/` (TEC reference for
+  9 TCEs; 30/30 primary-verdict agreement vs in-house in the first batch).
+
+## 2026‑10‑15 / 10‑14
+
+- `b1b5f12` / `7690ecd` — `dvt_fluxes`: auto-normalise to the chain's
+  ~10‑min point grid; drop skyline excision, keep sector re-leveling
+  (faithful v0 anchor).
+- `5bfa8f6` — hide absent Ter/Pos panels and markers, as TEC does.
+- `4f9da54` — MAST v1 product path: run-dvt first, live search, engine
+  robustness fixes.
+- `3b644b2` — `--timing` mode with per-stage breakdown (both wrappers).
+- `2b24b78` — docs: self-contained trpz model-builder + `--timing` mode.
+- `f53771b` / `422bcb2` / `9cb7535` — row‑2 drawing: TEC convolved
+  (model-shift) profile (black conv line, red 0‑line, steelblue FA1);
+  single uniform `hspace`; bottom margin 0.055.
+- `c4cce38` — gitignore `/runs` (batch output).
+- `fa7b213` — local LLM (ollama + qwen3.5:9b) environment test
+  (experimental; not part of the pipeline).
+
+## 2026‑10‑13 (project start)
+
+- `1f921b5` — standalone TEC modshift page for SPOC TCEs (first working
+  port).
+- `cad4b90` — complete modshift port (parity fixes, TOI‑3530 validation,
+  page naming).
+- `5436f09` / `9b53e0a` — docs: worked example (TOI‑3530, CLI‑seed vs
+  XML‑seed runs) and TCE/sector/iteration-glossary corrections.
+- `e41591e` — TCE‑list batch wrapper, page stats‑JSON, output-invariant fit
+  optimization.
+- `d77cfef` / `f3d639b` — mode-aware product families; newest‑SPOC-run
+  selection; DV‑XML sector defaults; user product dirs.
+- `244161b` — complete `pyproject.toml` + `uv.lock` pin + one‑command setup
+  (`scripts/setup_env.sh`).
+- `7c70cad` — `tlc_model.py` engine dependency added.
+- `37bdb79` / `4732170` — TEC-chain wrapper + shared SPOC product layer;
+  wrappers renamed by what they run (`tec_page_wrapper` /
+  `tec_chain_wrapper`).
+- `4191026` — AGENTS.md (ground-truth rule, known issues, batch command,
+  branch policy).
+- Earlier history (`5e0018c`…`491419d`, Sept–Oct 2026): per-sector SPOC TEC
+  runs (S69–S75) that supplied the pipeline code in `code/`.
+
+---
+
+## Open items (as of 2026‑10‑26)
+
+1. **`tec_chain_wrapper.py` fix + validation (official TEC-reference path,
+   new policy).** Demonstrated 15/15 product-resolution failure (10‑23);
+   multi-sector semantics deviate from production
+   (`code/tec_make_params.py`: `sector=-1`, `tecdir=sector1-2`, `resamp=1`,
+   `dvnum` from the DV report) and the chain's hands-off is keyed on
+   `tp.sector` (`dvts_bulk_resamp.py` → `S-1`; `ses_mes_stats.py` L304;
+   `modshift_test.py` L407/L414), which the wrapper contradicts. Fix list
+   agreed: sectorsObserved-derived sector set; federated DVT staged once
+   under the production composite `spocdir`; params = production multi
+   branch; validate on anchor 64214215 against the production TEC page
+   (42.3 / 5.83 / 2.91 / 1.56 / 3.27).
+2. **156002449 med pri/TAT residue** — max |Δ| of the 30-cell batch
+   (Pri IH 112.84 vs TEC ≈102.6, ~9 %; TAT IH 0.05 vs TEC ≈1.24); same TCE
+   matches on the other DV vintage (Δ ≤ 0.24 / 0.00 in the 10‑16 batch).
+   Fit/sampling class (AGENTS.md: report before changing; potential TEC
+   quirk). No decision taken yet.
+3. **22 s / 0.33 % in-transit-width residual** — *accepted and documented*
+   (2026‑10‑26): only 3rd-decimal sec/ter/pos tick labels shift; centres
+   agree to 4–6 digits; pri/odd/even byte-identical.
+
+## Branches
+
+- `fix-dmm-parity` — active feature branch (parity fixes `f251000` …
+  `6e50441`, engine zoom/tick alignment, and this reorganization).
+- `main` — integration target; direct pushes disallowed.
