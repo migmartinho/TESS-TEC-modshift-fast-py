@@ -28,6 +28,16 @@ module ``tec_products.py`` resolves each (TIC, sector) product via
 
 Semantics notes (by design)
 ---------------------------
+* Product resolution is at the RUN level (federated): one DV XML + one
+  federated DVT per run (the production multi-sector shape), resolved via
+  the in-house proven recipes (``resolve_seed_xml`` + ``tec_products.
+  resolve_run_dvt``).  The staging follows ``code/tec_make_params.py``:
+  single-sector runs use sector = S / resamp = 5; federated runs use
+  sector = -1 / tecdir = ``sectorS1-S2`` / resamp = 1, so the chain's
+  ``S{sector}`` hand-off resolves to ``S-1`` consistently across
+  ``dvts_bulk_resamp`` -> ``ses_mes_stats`` -> ``modshift_test``.
+* ``--no-skyline`` runs without the skyline badTimes feed (the
+  reference-comparison condition of the proven 10-16 batch).
 * ``mode='ffi'`` rows are reported ``skip-ffi`` (not failed): the TEC chain
   consumes SPOC 2-min DV products only; FFI is in-house-side only.
 * A job is ``ok`` when every REQUIRED chain step succeeds.  Whether the
@@ -66,7 +76,7 @@ INHOUSE_DIR = str(Path(CODE_DIR).parent / "inhouse")
 if INHOUSE_DIR not in sys.path:
     sys.path.insert(0, INHOUSE_DIR)
 import tec_products                    # shared SPOC product acquisition  # noqa: E402
-from tec_page_wrapper import TceRow, parse_csv   # shared CSV/row contract  # noqa: E402
+from tec_page_wrapper import (TceRow, parse_csv, resolve_seed_xml)  # noqa: E402
 
 PYTHON = sys.executable
 GXX = os.environ.get("CXX", "g++")
@@ -133,23 +143,35 @@ def lc_prefix_number(path: Optional[str]) -> Tuple[str, str]:
     return (m.group("pre") or ""), m.group("num")
 
 
-def resolve_job_products(tic16: str, sectors: Sequence[int],
+def resolve_job_products(tic16: str, run_start: int, run_end: int,
+                         planet: int, mode: Optional[str],
                          xml_dirs: Sequence[str], fits_dirs: Sequence[str],
                          lc_dirs: Sequence[str], cache_dir: str,
                          local_only: bool, retries: int,
                          timeout_s: float
-                         ) -> Tuple[Dict[int, Dict[str, Optional[str]]], List[str]]:
-    """Resolve every product the chain needs for one job's sectors.
+                         ) -> Tuple[Dict, List[str]]:
+    """Resolve the one RUN's products the chain needs (federated per-run).
 
-    Uses the shared ``tec_products`` acquisition (user dirs -> cache -> MAST)
-    so the TEC side is fed exactly the way the in-house side is.
+    Production multi-sector jobs consume ONE DV XML + ONE federated DVT file
+    per run (e.g. ``…s0014-s0086-…-00971_dvt.fits``), not one product per
+    member sector.  (The 2026-10-23 failure demanded a per-sector product
+    for every sector of the run range and missed 15/15 against this
+    federated layout.)
+
+    Resolution uses the in-house proven recipes (``resolve_seed_xml`` for
+    the run's XML + ``tec_products.resolve_run_dvt`` for the run's DVT,
+    whose name is deterministic from the XML), so the TEC side is fed
+    exactly the way the in-house side is.  The 2-min LC is best-effort
+    only: production multi-sector runs carry no LC file.
 
     Parameters
     ----------
     tic16 : str
         16-digit zero-padded TIC.
-    sectors : sequence of int
-        Data sectors to resolve (run sectors).
+    planet : int
+        Planet number (1-based) the XML must carry.
+    mode : str or None
+        Data mode (``"2min"``); families are preferred on the XML scan.
     xml_dirs / fits_dirs / lc_dirs : sequence of str
         User-supplied product directories.
     cache_dir : str
@@ -162,46 +184,70 @@ def resolve_job_products(tic16: str, sectors: Sequence[int],
     Returns
     -------
     (dict, list of str)
-        ``{sector: {"xml": path|None, "dvts": path|None, "lc": path|None}}``
-        and a list of notes/warnings.
+        ``{"xml": path|None, "dvt": path|None, "lc": path|None}`` and a
+        list of notes/warnings.
     """
     notes: List[str] = []
-    out: Dict[int, Dict[str, Optional[str]]] = {}
-    for s in sectors:
-        got_xml = tec_products.resolve_product(
-            tic16, s, "xml", user_dirs=list(xml_dirs), cache_dir=cache_dir,
-            local_only=local_only, family="2min")
-        got_dvts = tec_products.resolve_product(
-            tic16, s, "fits", user_dirs=list(fits_dirs), cache_dir=cache_dir,
-            local_only=local_only, family="2min", prefer="dvt",
-            run_ts=(tec_products.run_ts_of_xml(os.path.basename(got_xml))
-                    if got_xml else None))
-        # The 2-min LC uses its OWN observation timestamp/number: without a
-        # local name it is not name-derivable, so it is best-effort only.
-        got_lc = tec_products.resolve_product(
-            tic16, s, "lc", user_dirs=list(lc_dirs), cache_dir=cache_dir,
-            local_only=local_only, family="2min")
-        out[s] = {"xml": got_xml, "dvts": got_dvts, "lc": got_lc}
-        if got_xml is None:
-            notes.append("xml:S%04d:miss" % s)
-        if got_dvts is None:
-            notes.append("dvts:S%04d:miss" % s)
-        if got_lc is None:
-            notes.append("lc:S%04d:miss(optional)" % s)
+    out: Dict[str, Optional[str]] = {"xml": None, "dvt": None, "lc": None}
+
+    xml_path, _xml_secs, seed_note = resolve_seed_xml(
+        tic16, planet, run_start, run_end, xml_dirs, cache_dir,
+        local_only=local_only, mode=mode)
+    if xml_path is None:
+        notes.append("xml:run%d-%d:miss" % (run_start, run_end))
+        return out, notes
+    out["xml"] = xml_path
+    if seed_note:
+        notes.append(seed_note)
+
+    prod_cache = os.path.join(cache_dir, "tess_phot_%s" % tic16)
+    dvt = tec_products.resolve_run_dvt(
+        xml_path, [*fits_dirs, *xml_dirs, prod_cache], cache_dir,
+        local_only=local_only)
+    if dvt is None:
+        notes.append("dvt:run%d-%d:miss" % (run_start, run_end))
+    else:
+        out["dvt"] = dvt
+
+    # LC: production multi-sector runs carry none; best-effort per last sector.
+    lc = tec_products.find_product_in_dirs(
+        [*lc_dirs, prod_cache], tic16, run_end, "lc")
+    if lc:
+        out["lc"] = lc
+    else:
+        notes.append("lc:run%d-%d:miss(optional)" % (run_start, run_end))
+
     return out, notes
 
 
-def stage_job(jobdir: str, tic16: str, sectors: Sequence[int],
-              tp_sector: int, products: Dict[int, Dict[str, Optional[str]]]
-              ) -> Tuple[str, str]:
+def stage_job(jobdir: str, tic16: str, run_start: int, run_end: int,
+              products: Dict) -> Tuple[str, str]:
     """Stage the production layout for one job and build the job-local code.
 
-    Layout (production shape the chain scripts expect):
+    Production semantics for the chain hand-off (``code/tec_make_params.py``):
 
-        <jobdir>/spoc-data/<spocdir>/dv-results/<one XML per sector>
-        <jobdir>/spoc-data/<spocdir>/dv-time-series/<one dvt per sector>
-        <jobdir>/spoc-data/<spocdir>/light-curve/<one LC per sector (+.gz)>
-        <jobdir>/spocvet/sector<tp>/                 (pre-created)
+    * single-sector run (run_start == run_end): ``singlesector=True``,
+      ``sector = sector1 = sector2 = S``, ``tecdir = 'sectorS'``,
+      ``resamp = 5`` (L47-61).
+    * multi-sector (federated) run: ``singlesector=False``,
+      ``sector = -1``, ``tecdir = 'sectorS1-S2'``, ``resamp = 1`` (L63-86).
+      ``sector = -1`` is what makes the chain's ``S{sector}`` hand-off line
+      up: ``dvts_bulk_resamp`` (SECTOR_OVRRIDE = -1) writes ``S-1/...``, and
+      ``ses_mes_stats`` (L304) / ``modshift_test`` (L310, L407) read
+      ``tp.sector`` = -1 -> ``S-1``.  (The previous wrapper value
+      sector = run_start broke that hand-off, on top of the 2026-10-23
+      15/15 product-resolution failures.)
+
+    The run's federated DVT is staged ONCE (``dvts_bulk_resamp`` globs
+    ``*dvt.fits*`` under ``spoc-data/<spocdir>/dv-time-series/``);
+    production multi-sector runs carry no LC.
+
+    Layout:
+
+        <jobdir>/spoc-data/<spocdir>/dv-results/<run XML>
+        <jobdir>/spoc-data/<spocdir>/dv-time-series/<federated DVT>
+        <jobdir>/spoc-data/<spocdir>/light-curve/   (optional LC, +.gz)
+        <jobdir>/spocvet/<tecdir>/                   (dvts/SES write here)
         <jobdir>/teccode/                            (patched code copy)
         <jobdir>/modshift                            (compiled binary)
 
@@ -211,44 +257,64 @@ def stage_job(jobdir: str, tic16: str, sectors: Sequence[int],
         Fresh job directory (wiped if it exists).
     tic16 : str
         The 16-digit TIC.
-    sectors : sequence of int
-        Data sectors present in this run.
-    tp_sector : int
-        The "top pipeline" sector (TEC dir anchor).
+    run_start, run_end : int
+        The run's sector range (CSV ``sector_run``).
     products : dict
-        Per-sector resolved product paths (from ``resolve_job_products``).
+        Run-level resolved product paths (from ``resolve_job_products``):
+        ``{"xml": path|None, "dvt": path|None, "lc": path|None}``.
 
     Returns
     -------
     (str, str)
-        (tp_sector number as string, spocdir name).
+        (tecdir name, spocdir name).
     """
     if os.path.isdir(jobdir):
         shutil.rmtree(jobdir)
-    single = len(sectors) == 1
-    spocdir = "sector-%03d" % tp_sector
+    single = (run_start == run_end)
+    if single:
+        spocdir = "sector-%03d" % run_start
+        tecdir = "sector%d" % run_start
+        tecfile = "sector-%d" % run_start
+        resamp = 5          # tec_make_params L61 (single-sector)
+        sector = run_start
+    else:
+        spocdir = "sector-%03d-%03d" % (run_start, run_end)
+        tecdir = "sector%d-%d" % (run_start, run_end)
+        tecfile = "sector-%d-%d" % (run_start, run_end)
+        resamp = 1          # tec_make_params L86 (multi-sector; the run DVT is
+        sector = -1         #   already ~10-min, as in the proven 10-16/10-25)
+    usedate = time.strftime("%Y%m%d")
     xd = os.path.join(jobdir, "spoc-data", spocdir, "dv-results")
     dvdir = os.path.join(jobdir, "spoc-data", spocdir, "dv-time-series")
     lcdir = os.path.join(jobdir, "spoc-data", spocdir, "light-curve")
     for d in (xd, dvdir, lcdir):
         os.makedirs(d, exist_ok=True)
-    os.makedirs(os.path.join(jobdir, "spocvet", "sector%d" % tp_sector), exist_ok=True)
+    os.makedirs(os.path.join(jobdir, "spocvet", tecdir), exist_ok=True)
 
-    for s in sectors:
-        p = products[s]
-        if p["xml"]:
-            # keep the production basename (dvnum etc. is load-bearing)
-            shutil.copy2(p["xml"], xd)
-        if p["dvts"]:
-            # any name ending dvt.fits satisfies the chain's glob
-            dn = "tess-dvts-s%04d-%s_%04ddvt.fits" % (s, tic16, s)
-            shutil.copy2(p["dvts"], os.path.join(dvdir, dn))
-        if p["lc"]:
-            shutil.copy2(p["lc"], lcdir)
-            base = os.path.basename(p["lc"])
-            with open(p["lc"], "rb") as fin, \
-                    gzip_open_for(lcdir + "/" + base + ".gz") as fout:
-                shutil.copyfileobj(fin, fout)
+    if products["xml"]:
+        # keep the production basename (dvnum etc. is load-bearing)
+        shutil.copy2(products["xml"], xd)
+    if products["dvt"]:
+        # the run's federated DVT, staged once under its production name
+        shutil.copy2(products["dvt"], dvdir)
+    lcpre, lcnum = "x", "x"
+    if products["lc"]:
+        shutil.copy2(products["lc"], lcdir)
+        lp, ln = lc_prefix_number(products["lc"])
+        if lp:
+            lcpre, lcnum = lp, ln
+        base = os.path.basename(products["lc"])
+        with open(products["lc"], "rb") as fin, \
+                gzip_open_for(lcdir + "/" + base + ".gz") as fout:
+            shutil.copyfileobj(fin, fout)
+
+    # dvpre/dvnum from the DVT basename (production derives them from the DV
+    # product name -- tec_make_params L91-96)
+    dvpre, dvnum = "x", "x"
+    if products["dvt"]:
+        segs = os.path.basename(products["dvt"]).split("-")
+        dvpre = segs[0] + "-"
+        dvnum = segs[-1].lower().replace("_dvt.fits", "")[:5]
 
     # job-local code copy + path/compat patches (repo stays pristine)
     tc = os.path.join(jobdir, "teccode")
@@ -270,26 +336,26 @@ def stage_job(jobdir: str, tic16: str, sectors: Sequence[int],
         if out != src:
             open(p, "w").write(out)
 
-    # per-job TEC parameters (the chain reads tec_used_params in CWD)
-    lcpre, lcnum = lc_prefix_number(products.get(tp_sector, {}).get("lc"))
-    params = """# auto-generated per-job TEC parameters (production class, local values)
+    # per-job TEC parameters (the chain reads tec_used_params in CWD; mirrors
+    # the single/multi branches of code/tec_make_params.py)
+    params = """# auto-generated per-job TEC parameters (production semantics)
 class tec_use_params:
     def __init__(self):
         self.singlesector = %s
         self.sector = %d
         self.sector1 = %d
         self.sector2 = %d
-        self.tecdir = 'sector%d'
+        self.tecdir = '%s'
         self.spocdir = '%s'
-        self.tecfile = 'sector-%d_20240320'
-        self.toifile = 'FIXED-20240320'
+        self.tecfile = '%s_%s'
+        self.toifile = 'FIXED-%s'
         self.lcpre = '%s'
         self.lcnum = '%s'
-        self.dvpre = 'dv-'
-        self.dvnum = '0'
-        self.resamp = 5
-""" % (single, tp_sector, sectors[0], sectors[-1], tp_sector, spocdir,
-       tp_sector, lcpre, lcnum)
+        self.dvpre = '%s'
+        self.dvnum = '%s'
+        self.resamp = %d
+""" % (single, sector, run_start, run_end, tecdir, spocdir,
+       tecfile, usedate, usedate, lcpre, lcnum, dvpre, dvnum, resamp)
     open(os.path.join(tc, "tec_used_params.py"), "w").write(params)
 
     # compile the C++ page engine (missing <cmath> in the source -> -include)
@@ -300,7 +366,7 @@ class tec_use_params:
         capture_output=True, text=True)
     if r.returncode != 0:
         raise RuntimeError("modshift.cpp compile failed: %s" % r.stderr[-400:])
-    return str(tp_sector), spocdir
+    return tecdir, spocdir
 
 
 def gzip_open_for(path: str):
@@ -309,13 +375,19 @@ def gzip_open_for(path: str):
     return gzip.open(path, "wb")
 
 
-def run_chain(jobdir: str, req_timeout: float = 600.0,
-              opt_timeout: float = 30.0) -> List[Dict]:
+def run_chain(jobdir: str, req_timeout: float = 600.0, opt_timeout: float = 30.0,
+              no_skyline: bool = False) -> List[Dict]:
     """Run the production chain steps in order; return the step log.
 
     Optional (non-required) steps get a short cap: a remote TOI/federation
     hang records ``skip``/``skip-timeout`` and the chain continues, so one
     unreachable service cannot stall the whole batch.
+
+    ``no_skyline`` skips the skyline step and removes any stale
+    ``skyline_data_*`` feed: the reference-comparison condition of the
+    proven 10-16 batch (production's badTimes feed is not available
+    locally, and a locally-built skyline legitimately vetted the
+    single-candidate anchor out).
 
     Parameters
     ----------
@@ -323,6 +395,8 @@ def run_chain(jobdir: str, req_timeout: float = 600.0,
         The staged job directory (CWD for every step).
     req_timeout, opt_timeout : float
         Per-step caps for required / optional steps (seconds).
+    no_skyline : bool
+        If True, run without the skyline badTimes feed (see above).
 
     Returns
     -------
@@ -332,8 +406,16 @@ def run_chain(jobdir: str, req_timeout: float = 600.0,
     env = dict(os.environ, PYTHONPATH=os.path.join(jobdir, "teccode"))
     stepdir = os.path.join(jobdir, "steps")
     os.makedirs(stepdir, exist_ok=True)
+    if no_skyline:
+        for f in os.listdir(jobdir):
+            if f.startswith("skyline_data_") and f.endswith(".txt"):
+                os.remove(os.path.join(jobdir, f))
     log: List[Dict] = []
     for name, argv, required in CHAIN:
+        if no_skyline and name == "skyline":
+            log.append({"step": name, "status": "skip-no-skyline", "rc": None,
+                        "wall_s": 0.0})
+            continue
         t0 = time.time()
         to = req_timeout if required else opt_timeout
         cmd = [PYTHON, os.path.join(jobdir, "teccode", argv[0])] + list(argv[1:])
@@ -382,8 +464,16 @@ def collect_outcomes(jobdir: str, tic16: str) -> Dict:
     def _base(x: str) -> str:
         return x.replace(jobdir + os.sep, "").replace(jobdir + "/", "")
 
-    pages = sorted(f for f in os.listdir(jobdir)
-                   if f.startswith("tess_") and f.endswith(".png") and tic16 in f)
+    # Pages are written relative to the jobdir (CWD of the chain): PNGs and
+    # the C++ PDFs (``tess_<tic>_<pn>[-_med]-modshift.pdf``), the latter under
+    # the ``spocvet/<tecdir>/S<sec>/<epic>/`` basename prefix.
+    pages: List[str] = []
+    for root, _dirs, files in os.walk(jobdir):
+        for f in files:
+            if (f.startswith("tess_") and tic16 in f
+                    and (f.endswith(".png") or f.endswith("-modshift.pdf"))):
+                pages.append(_base(os.path.join(root, f)))
+    pages = sorted(pages)
     vet: List[str] = []
     triage = None
     for f in os.listdir(jobdir):
@@ -419,14 +509,14 @@ def run_one_job(task: Dict) -> Dict:
     dict
         The job result record (status, wall, steps, pages, products...).
     """
-    tic16, sectors = task["tic16"], task["sectors"]
+    tic16 = task["tic16"]
     t0 = time.time()
     res: Dict = {
         "uid": task["uid"], "tic": tic16, "planet": task["planet"],
         "run_start": task["run_start"], "run_end": task["run_end"],
         "run_label": task["run_label"],
-        "mode": task["mode"], "sectors": list(sectors),
-        "tp_sector": task["tp_sector"], "singlesector": len(sectors) == 1,
+        "mode": task["mode"],
+        "singlesector": task["run_start"] == task["run_end"],
     }
     if task["mode"] not in ("2min", "2min-ffi-ok"):
         res["status"] = "skip-ffi"
@@ -437,10 +527,11 @@ def run_one_job(task: Dict) -> Dict:
     jobdir = os.path.join(task["workdir"], task["folder"])
     try:
         products, notes = resolve_job_products(
-            tic16, sectors, task["xml_dirs"], task["fits_dirs"], task["lc_dirs"],
+            tic16, task["run_start"], task["run_end"], task["planet"],
+            task["mode"], task["xml_dirs"], task["fits_dirs"], task["lc_dirs"],
             task["cache_dir"], task["local_only"], task["retries"],
             task["timeout_s"])
-        res["products"] = {str(s): p for s, p in products.items()}
+        res["products"] = dict(products)
         res["notes"] = notes
         missing_req = [n for n in notes if n.endswith(":miss") and not n.endswith("(optional)")]
         if missing_req:
@@ -453,10 +544,12 @@ def run_one_job(task: Dict) -> Dict:
                                 else "MAST (names not derivable)"))
             res["wall_s"] = round(time.time() - t0, 2)
             return res
-        tp = stage_job(jobdir, tic16, sectors, task["tp_sector"], products)
-        res["tp_sector"], res["spocdir"] = int(tp[0]), tp[1]
+        tecdir, spocdir = stage_job(jobdir, tic16, task["run_start"],
+                                    task["run_end"], products)
+        res["tecdir"], res["spocdir"] = tecdir, spocdir
         log = run_chain(jobdir, req_timeout=task["req_timeout"],
-                        opt_timeout=task["opt_timeout"])
+                        opt_timeout=task["opt_timeout"],
+                        no_skyline=task.get("no_skyline", False))
         res["steps"] = log
         out = collect_outcomes(jobdir, tic16)
         res["pages"], res["vet"], res["spocvet_artifacts"] = (
@@ -488,7 +581,8 @@ def _report_one(i: int, n: int, r: Dict) -> None:
 def build_tasks(rows: List[TceRow], workdir: str, cache_dir: str,
                 xml_dirs: Sequence[str], fits_dirs: Sequence[str],
                 lc_dirs: Sequence[str], local_only: bool, retries: int,
-                timeout_s: float, default_sectors_cli: Optional[Tuple[int, ...]]
+                timeout_s: float, default_sectors_cli: Optional[Tuple[int, ...]],
+                no_skyline: bool = False
                 ) -> List[Dict]:
     """Turn parsed CSV rows into pool task dicts.
 
@@ -507,7 +601,10 @@ def build_tasks(rows: List[TceRow], workdir: str, cache_dir: str,
     retries, timeout_s : int, float
         Download attempts / per-attempt socket timeout (s).
     default_sectors_cli : tuple of int or None
-        ``--sectors`` override, applied to rows whose CSV cell is empty.
+        ``--sectors`` override (informational; run_start/run_end drive the
+        federated product resolution).
+    no_skyline : bool
+        Run without the skyline badTimes feed (see ``run_chain``).
 
     Returns
     -------
@@ -516,20 +613,16 @@ def build_tasks(rows: List[TceRow], workdir: str, cache_dir: str,
     """
     tasks: List[Dict] = []
     for row in rows:
-        # data sectors: CSV cell > CLI default > the run range's own sectors
+        # data sectors (informational): CSV cell > CLI default > the run range.
+        # The chain itself consumes ONE federated product per run, resolved
+        # from the run's XML -- run_start/run_end drive that resolution.
         secs = row.sectors if row.sectors else default_sectors_cli
         if not secs:
             secs = tuple(range(row.run_start, row.run_end + 1))
-        secs = sorted(secs)
-        # TEC anchor sector: the run's starting sector (a single-sector run
-        # anchors on itself; a federated row anchors on the run start -- the
-        # spocdir / tecdir / "S{sector}" reads of the chain follow it)
-        tp = row.run_start
         tasks.append({
             "uid": row.uid, "tic16": row.tic16, "planet": row.planet,
             "run_start": row.run_start, "run_end": row.run_end,
-            "mode": row.mode, "sectors": secs,
-            "tp_sector": tp,
+            "mode": row.mode, "sectors": sorted(secs),
             "run_label": row.run_label,
             "folder": "%s_p%d_S%s_%s" % (row.tic16, row.planet, row.run_label, row.mode),
             "workdir": workdir, "cache_dir": cache_dir,
@@ -537,6 +630,7 @@ def build_tasks(rows: List[TceRow], workdir: str, cache_dir: str,
             "lc_dirs": list(lc_dirs),
             "local_only": local_only, "retries": retries, "timeout_s": timeout_s,
             "req_timeout": 600.0, "opt_timeout": 30.0,
+            "no_skyline": no_skyline,
         })
     return tasks
 
@@ -569,6 +663,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                          "whose CSV cell is empty")
     ap.add_argument("--local-only", action="store_true",
                     help="never download; use only the user dirs / cache")
+    ap.add_argument("--no-skyline", action="store_true",
+                    help="run without the skyline badTimes feed (the "
+                         "reference-comparison condition of the proven 10-16 "
+                         "batch; also avoids a locally-built skyline vetoing "
+                         "single-candidate TCEs)")
     ap.add_argument("--retries", type=int, default=2,
                     help="per-product download retry count")
     ap.add_argument("--timeout-s", type=float, default=90.0,
@@ -599,7 +698,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                         args.xml_dir, args.fits_dir,
                         args.lc_dir or args.xml_dir,
                         args.local_only, args.retries, args.timeout_s,
-                        default_sectors)
+                        default_sectors, no_skyline=args.no_skyline)
 
     if args.dry_run:
         for t in tasks:

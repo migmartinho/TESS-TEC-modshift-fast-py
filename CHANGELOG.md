@@ -39,6 +39,48 @@ C++ `modshift`), not from hand-built staging. Consequences:
 - The 10‑16/10‑25 manual staging recipes are demoted to **historical
   evidence** (preserved in `tests/agent/tec_ref_*.py`).
 
+### `tec_chain_wrapper.py` fixed + validated on the anchor (official TEC‑reference path)
+The TEC‑chain wrapper was rebuilt to run the production chain as‑is on
+federated (multi‑sector) products, replacing the 10‑23 per‑sector
+resolution that failed 15/15:
+- **Run‑level (federated) resolution** — one DV XML + one federated DVT per
+  run, resolved via the in‑house proven recipes (`resolve_seed_xml` +
+  `tec_products.resolve_run_dvt`), not one product per member sector.
+- **Production staging semantics** (`code/tec_make_params.py`): federated
+  runs use `singlesector=False`, `sector=-1`, `tecdir=sectorS1-S2`,
+  `resamp=1`; single‑sector runs use `sector=S`, `resamp=5`. The run's
+  federated DVT is staged **once** under its production basename; `dvnum`
+  comes from the DV product name. This is what makes the chain's
+  `S{sector}` hand‑off (`dvts_bulk_resamp`→`S-1`, `ses_mes_stats`,
+  `modshift_test`) line up.
+- `--no-skyline` mode (the reference condition of the proven 10‑16 batch).
+- `collect_outcomes` now finds the pages correctly: the C++ `modshift`
+  emits **PDFs** under `spocvet/<tecdir>/S<sec>/<epic>/` (not CWD PNGs), so
+  those are detected ⇒ job reports `ok-paged` (was a false `vetted-out`).
+- **Anchor 64214215 (S14‑86, 00971) validated:** the full production chain
+  (gather→dvts→SES→flux‑triage→`modshift_test 1`/`2`) runs clean and
+  reproduces the TEC reference on **both** iterations — MED
+  `42.92/6.62/2.90/1.82/2.21` and ALT `42.33/5.82/2.91/1.56/3.27` (verdicts
+  `priGd=1 secGd=1`, Δ≈1e‑3 vs the 10‑16 reference row that matches the
+  production TEC PDF 42.3). Evidence: `/tmp/opencode/chain_anchor_full/`,
+  checker `tests/agent/tec_ref_verify_anchor.py`.
+- **Finding — the TEC trapezoid fit is non‑deterministic (reproducibility
+  bug).** `modshift_test` fits each TCE with `pgmcmc_run_minimizer(ioblk, 6)`:
+  **6 Nelder‑Mead minimizations from random starts, with no random seed set
+  anywhere in the chain**. Re‑running the *same* `modshift_test 2` on the
+  *identical* flux + seeds gave ALT Pri = **42.33 (×8)** but also **40.89
+  (×1)** and **33.37 (×1)** — the pipeline settles in a sub‑optimal local
+  minimum on some draws. The in‑house deterministic fit and the production
+  page both give ≈42.3, i.e. *that* is the correct mode. This is the concrete
+  instance of the AGENTS.md "TEC fit sometimes different" known issue.
+  *(Reported; no TEC-side change made, per the report-before-changing rule.)*
+- **Conditioning ruled out:** the in‑house `dvt_fluxes.make_fluxes` alt flux
+  and the chain's real SES `altDetrend` are bit‑equivalent on the anchor
+  (mean|Δ|=3.6e‑08, corr=1.0, same 10 439 valid points, same ~1.8e‑3 depth),
+  so the ALT variance is purely in the MCMC fit, not the conditioning or
+  seed (AT depth 1942.23 ppm / epoch 2797.8173 / dur 1.1755 h are identical
+  across in‑house, SES, and the chain).
+
 ### Parity state snapshot (15‑TCE anchor batch, matched inputs)
 - In-house batches: `runs/inhouse_15tce_2026-10-25_ticksfix` (15/15, 30 PDFs;
   stats JSONs identical to `…_zoomfix` — the zoom fix is drawing-only).
@@ -148,27 +190,35 @@ C++ `modshift`), not from hand-built staging. Consequences:
 
 ---
 
-## Open items (as of 2026‑10‑26)
+## Open items (as of 2026-10-26)
 
-1. **`tec_chain_wrapper.py` fix + validation (official TEC-reference path,
-   new policy).** Demonstrated 15/15 product-resolution failure (10‑23);
-   multi-sector semantics deviate from production
-   (`code/tec_make_params.py`: `sector=-1`, `tecdir=sector1-2`, `resamp=1`,
-   `dvnum` from the DV report) and the chain's hands-off is keyed on
-   `tp.sector` (`dvts_bulk_resamp.py` → `S-1`; `ses_mes_stats.py` L304;
-   `modshift_test.py` L407/L414), which the wrapper contradicts. Fix list
-   agreed: sectorsObserved-derived sector set; federated DVT staged once
-   under the production composite `spocdir`; params = production multi
-   branch; validate on anchor 64214215 against the production TEC page
-   (42.3 / 5.83 / 2.91 / 1.56 / 3.27).
-2. **156002449 med pri/TAT residue** — max |Δ| of the 30-cell batch
-   (Pri IH 112.84 vs TEC ≈102.6, ~9 %; TAT IH 0.05 vs TEC ≈1.24); same TCE
-   matches on the other DV vintage (Δ ≤ 0.24 / 0.00 in the 10‑16 batch).
-   Fit/sampling class (AGENTS.md: report before changing; potential TEC
-   quirk). No decision taken yet.
-3. **22 s / 0.33 % in-transit-width residual** — *accepted and documented*
-   (2026‑10‑26): only 3rd-decimal sec/ter/pos tick labels shift; centres
-   agree to 4–6 digits; pri/odd/even byte-identical.
+1. **`tec_chain_wrapper.py` fix + validation** - **DONE (2026-10-26).** The
+   wrapper now runs the production chain as-is on federated products
+   (federated run-level resolution, production multi-sector params,
+   `--no-skyline`, corrected page detection) and validates on anchor
+   64214215: MED and ALT both match the TEC reference / production page
+   (see the 2026-10-26 milestone above). **Remaining:** fan out to the 15-TCE
+   list (`data/tec_run_inputs_10-15-2026_1056.csv`) and record per-stat
+   deltas vs the existing TEC reference rows and the in-house batch.
+2. **New - TEC trapezoid MCMC is non-deterministic (reproducibility bug).**
+   `pgmcmc_run_minimizer(ioblk,6)`: 6 Nelder-Mead from **random starts, no
+   seed anywhere in the chain**. On the anchor, the *same* ALT draw was
+   42.33 (x8), but also 40.89 (x1) and 33.37 (x1) - sub-optimal local
+   minima. The correct mode is ~42.3 (matches the production page and the
+   in-house deterministic fit). Likely root of the 156002449 pri/TAT residue
+   below and of the AGENTS.md "TEC fit sometimes different" known issue. Per
+   the report-before-changing rule this is **reported, not patched** - needs
+   a decision (fixed seed for reproducible TEC references vs. report upstream).
+3. **156002449 med pri/TAT residue** - max |delta| of the 30-cell batch
+    (Pri IH 112.84 vs TEC ~102.6, ~9 %; TAT IH 0.05 vs TEC ~1.24); same TCE
+    matches on the other DV vintage (|delta| <= 0.24 / 0.00 in the 10-16
+    batch). Fit/sampling class (AGENTS.md: report before changing; potential
+    TEC quirk). No decision taken yet - possibly the same non-deterministic-
+    MCMC class as item 2 (a bad local minimum on one draw).
+4. **22 s / 0.33 % in-transit-width residual** - *accepted and documented*
+    (2026-10-26): only 3rd-decimal sec/ter/pos tick labels shift; centres
+    agree to 4-6 digits; pri/odd/even byte-identical.
+
 
 ## Branches
 
