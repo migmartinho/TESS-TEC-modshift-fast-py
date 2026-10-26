@@ -72,7 +72,8 @@ differ slightly.
 |---|---|
 | SPOC 2-min DV time series (flux) — **one file per TCE per run**, the run's sector range (e.g. `sNNNN-sNNNN`) folded into a single "federated" product: `tess…sNNNN-sNNNN-<TIC>_<NNNN>_dvt.fits` (e.g. `tess2019199201929-s0014-s0086-0000000277507814-00971_dvt.fits`) | MAST SPOC release; in production under `/pdo/spoc-data/sector-NNN` (sector→path + work-chunk map in `code/tec_datafile_paths.dat`). Note: the range *is* the federation — single‑sector `-sNNNN-` DVTs are **different files with different content**, not chunks of this one |
 | SPOC DV XML: `…sNNNN-sNNNN-<TIC>_<NNNN>_dvr.xml` (ephemeris seeds: P, E, duration, depth, b, rp, …) — the paired product above, also one per TCE per run | MAST SPOC release |
-| TOI/TCE catalogs | the SPOC releases above (gathered by `gather_tce_fromdvxml.py`) |
+| Per-run TCE seed catalog: `<tecfile>_tce.{h5,txt}` — written by `gather_tce_fromdvxml.py` **from the DV XML above**; the *only* TCE parameter source the modshift stage consumes (period — fixed — epoch, duration, depth, b, rp) | derived (the DV XML of this run) |
+| TOI/known‑planet match context: `knownP_cache.pkl`, `knownTOI_cache.pkl` (period+phase matchers, `toidb_federate.py`; `federate_knownPWtce.py` / `federate_toiWtce.py` / `selfMatch_spoc.py`) — used by the vet/federation/ranking stages (skyline, rank, T‑EV merge), **not** by the modshift statistics | a distinct known‑planet source (TOI DB/caches), *not* this TCE's SPOC release |
 
 ### Per TCE, for the modshift stage specifically
 

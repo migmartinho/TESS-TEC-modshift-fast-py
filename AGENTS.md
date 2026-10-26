@@ -18,14 +18,19 @@ When writing logic or evaluating signals, prioritize the following:
 ## Coding Standards
 - Python environment: Handled via `uv/.venv`.
 - Git Workflow: Feature branches must be used. Direct pushes to `main` are disallowed.
+- Keep a historical record of all changes in a `CHANGELOG.md` file. Detail major changes and milestones and their associated issues/commits.
+- Place your test scripts under directories in `tests/agent`.
 
 ## Current Project Status & TODOs
 - **Current Goal:** We are getting close, but still both plots and statistics are not matching the TEC pipeline.
 - **Known Issues:** Sometimes the chi-square fit to secondary, tertiary, and positive data are not matching the TEC pipeline. We are working on this; sometimes it looks like the transit model fit that TEC applies is different; also the 2nd-row plot (i.e., the convolved signal) is not matching the TEC pipeline. We are working on this.
 
 ## Directory Structure
-- `/code/` - Contains both the TEC's pipeline code and ours. We should probably separate them.
-- `/docs/` - Useful documentation. `doc/running_tec_pipeline.md` explains how to run the TEC pipeline; `doc/modshift_page.md` explains the modshift page that our code produces; `doc/tec_page_wrapper.md` explains how to run the TEC pipeline wrapper code that we have written. We should probably name our code differently.
-- `/scripts/` - Shell scripts needed for environment installation, along with miscellaneous scripts.
-- `/runs/` - Output from running the code.
-- `/data/` - Contains inputs used to run either the TEC pipeline or our code (e.g., light curve files, CSV TCE tables, DV TCE FITS files). In `data/tec_run_inputs_10-15-2026_1056.csv` there is a set of TCEs to compare outputs/results from running our code vs running the TEC pipeline.
+- `code/` - Contains TEC's pipeline code.
+- `doc/` - Contains TEC's pipeline documentation.
+- `inhouse/` - Contains our code and documentation.
+- `inhouse/docs/` - Useful documentation. `inhouse/docs/running_tec_pipeline.md` explains how to run the TEC pipeline; `inhouse/docs/modshift_page.md` explains the modshift page that our code produces; `inhouse/docs/tec_page_wrapper.md` explains how to run the TEC pipeline wrapper code that we have written. We should probably name our code differently.
+- `scripts/` - Shell scripts needed for environment installation, along with miscellaneous scripts. 
+- `tests/` - Contains test scripts. `tests/agent` contains scripts created by AI agent.
+- `runs/` - Output from running the code.
+- `data/` - Contains inputs used to run either the TEC pipeline or our code (e.g., light curve files, CSV TCE tables, DV TCE FITS files). In `data/tec_run_inputs_10-15-2026_1056.csv` there is a set of TCEs to compare outputs/results from running our code vs running the TEC pipeline.
