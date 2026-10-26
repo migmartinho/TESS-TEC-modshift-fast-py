@@ -12,6 +12,20 @@ disallowed (AGENTS.md).
 
 ## 2026‑10‑26
 
+### Decision: in-house pipeline = production; TEC chain = oracle (user‑approved)
+Project decision recorded in **`doc/decision_inhouse_vs_tec.md`**: the
+in‑house engine (`inhouse/`) is the production path for stats *and* page;
+the TEC chain (`code/`, as‑is via `tec_chain_wrapper.py`) stays the
+reproducibility oracle / regression gate. Consequences: (a) the 15‑TCE
+parity harness re‑runs as a gate after any in‑house stat/fit/conditioning
+change; (b) no TEC‑side "optimizations" — the one TEC‑source change stays
+the user‑approved per‑TCE seed (`0cec43e`); (c) remaining stat gaps are
+closed by **porting formulas** into `inhouse/` (347538174 Med Pri next,
+then left‑right, then the 156002449 class); `modshift.cpp` may serve as a
+second‑opinion oracle for those formulas but never as a runtime
+dependency; (d) accepted residuals (22 s width; left‑right ~0.1–0.3) stay
+accepted unless re‑opened with evidence.
+
 ### Code split: TEC chain in `code/`, in-house pipeline in `inhouse/`
 - The in-house pipeline was separated from the TEC production chain, per
   project decision: TEC code stays untouched in `code/`; in-house code moved
