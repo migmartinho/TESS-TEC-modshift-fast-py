@@ -976,36 +976,30 @@ def _render(full, M, Tat, Oe, g, time, period, epoch, binsize_unit, label,
     _draw_full(ax_p2, kp, kf, tr_mm, tr_p, bins_full, period, full)
     _draw_conv(ax_p3, conv_x, conv_y, full)
 
-    d = max(abs(full["tdepth_ppm"]), 1e-6)
     dph = full["_durophase"]
 
     # Dip centre of the (centresymmetric) plot model for shifting the
     # reference transit onto each zoom panel's measured feature.
     mc = tr_c
 
-    # Sec/Ter/Pos: locate the visible dip/peak in the binned curve near the
-    # engine's detected (chi2) phase, and centre the panel + model on that
-    # binned feature so the model sits ON the data.  The search window is
-    # kept tight (half a T14) so a noise bin a long way off cannot capture
-    # the centre when the true feature sits elsewhere.
-    frad = 0.5 * dph
-    sec_f = _feature_phase(bins_full[0], bins_full[1], full["seclowtime"], False, frad)
-    ter_f = _feature_phase(bins_full[0], bins_full[1], full["terlowtime"], False, frad)
-    pos_f = _feature_phase(bins_full[0], bins_full[1], full["sechightime"], True, frad)
-
-    # Scale the Sec/Ter/Pos reference transit to the ACTUAL dip/peak depth in the
-    # binned curve at each feature (not the chi2 depth-factor) so the model hugs
-    # the data instead of overshooting it several-fold (the depth-factor is a
-    # chi2 *strength*, not a depth -- it drew all three at ~full transit depth).
-    base = float(np.median(bins_full[1])) if bins_full[1].size else 0.0
-    feat_rad = 0.6 * dph
-    ad = max(abs(tdepth), 1e-6)
-    sec_mag = _feature_depth(bins_full[0], bins_full[1], sec_f, False, feat_rad, base)
-    ter_mag = _feature_depth(bins_full[0], bins_full[1], ter_f, False, feat_rad, base)
-    pos_mag = _feature_depth(bins_full[0], bins_full[1], pos_f, True, feat_rad, base)
-    sec_scale = (sec_mag / ad) if sec_mag > 1 else full["depfacsec"]
-    ter_scale = (ter_mag / ad) if ter_mag > 1 else full["depfacter"]
-    pos_scale = (-pos_mag / ad) if pos_mag > 1 else full["depfacpos"]
+    # Sec/Ter/Pos zoom panels -- faithful to TEC (modshift.cpp L1149/L1172/L1195):
+    # the stats dict already stores the C++-normalised PHASE --
+    # lowtime wrapped to (-0.25, 0.75], then divided by the period (see
+    # norm() at L418, mirroring the C++ row output's `lowtime/phase`), -- so
+    # use the values DIRECTLY as the axis centre (do NOT divide by the period
+    # again).  The reference transit is drawn with the chi2 depth-factor
+    # (modshift.cpp: `baseflux + depfac*(model - baseflux)`); our model ppm
+    # vector is 0 at the out-of-transit baseline, so the drawn dip depth is
+    # depfac * tdepth -- the statistical STRENGTH of the event, NOT the local
+    # binned dip (TEC's page shows a ~130-ppm drawn tertiary dip where the
+    # binned data run to ~400 ppm).  The sign matters: the Positive panel's
+    # depfacpos is NEGATIVE, flipping the dip into a peak above the baseline.
+    sec_f = full["seclowtime"]
+    ter_f = full["terlowtime"]
+    pos_f = full["sechightime"]
+    sec_scale = full["depfacsec"]
+    ter_scale = full["depfacter"]
+    pos_scale = full["depfacpos"]
 
     # TEC (modshift.cpp L1075): every zoom is centred on the feature itself
     # (xrange = feat + 3*tstart/period .. feat + 3*tend/period, symmetric) --
@@ -1024,16 +1018,16 @@ def _render(full, M, Tat, Oe, g, time, period, epoch, binsize_unit, label,
     # centre (midpoint of its flat bottom) on it.  The data are already
     # folded around the same transit (dip within a bin of 0).
     _zoom(ax_pri, "Primary", 0.0, bins_full, tr_p, tr_mm,
-          [0.0], 0.0 - mc, 1.0, d, dph, halves=halves)
+          [0.0], 0.0 - mc, 1.0, dph, halves=halves)
     _zoom(ax_odd, "Odd", 0.0, b_odd, tr_p, tr_mm,
-          [0.0], 0.0 - mc, scale_odd, d, dph)
+          [0.0], 0.0 - mc, scale_odd, dph)
     _zoom(ax_even, "Even", 0.0, b_even, tr_p, tr_mm,
-          [0.0], 0.0 - mc, scale_even, d, dph)
+          [0.0], 0.0 - mc, scale_even, dph)
     _zoom(ax_sec, "Secondary", sec_f, bins_full, tr_p, tr_mm,
-          [-1.0, 0.0, 1.0], sec_f - mc, sec_scale, d, dph)
+          [-1.0, 0.0, 1.0], sec_f - mc, sec_scale, dph)
     if full.get("ter_found", True):
         _zoom(ax_ter, "Tertiary", ter_f, bins_full, tr_p, tr_mm,
-              [-1.0, 0.0, 1.0], ter_f - mc, ter_scale, d, dph)
+              [-1.0, 0.0, 1.0], ter_f - mc, ter_scale, dph)
     else:
         # No tertiary event found (sigter = 0): TEC omits this panel entirely
         # (modshift.cpp: `if(results.terlowtime/period > -0.25)` guards the
@@ -1042,7 +1036,7 @@ def _render(full, M, Tat, Oe, g, time, period, epoch, binsize_unit, label,
         ax_ter.axis("off")
     if full.get("pos_found", True):
         _zoom(ax_pos, "Positive", pos_f, bins_full, tr_p, tr_mm,
-              [-1.0, 0.0, 1.0], pos_f - mc, pos_scale, d, dph)
+              [-1.0, 0.0, 1.0], pos_f - mc, pos_scale, dph)
     else:
         # No positive peak found (sigpos = 0): same as the tertiary panel
         # (modshift.cpp: `if(results.sechightime/period > -0.25)` guards the
@@ -1252,29 +1246,6 @@ def _draw_conv(ax, x, y, full):
         ax.plot(full["sechightime"], hi, marker="v", color="k", ls="none", **mkr)
 
 
-def _feature_phase(bx, by, ref, positive=False, radius=0.25):
-    """Phase of the binned extremum (argmin of a dip / argmax of a positive
-    peak) nearest the reference phase `ref`.  Wrap-aware: also inspects the
-    ref-P and ref+P copies so a dip sitting near 0 is found even if the
-    reference is near -0.1.  Returns `ref` when there is no data."""
-    bx = np.asarray(bx, float); by = np.asarray(by, float)
-    if not by.size or not np.all(np.isfinite(by)):
-        return float(ref)
-    best = (float(ref), None)
-    for c in (0.0, -1.0, 1.0):
-        d = np.abs(bx - (ref + c))
-        sel = d < radius
-        if not sel.any():
-            continue
-        yy = by[sel]; xx = bx[sel]
-        i = int(np.argmax(yy) if positive else np.argmin(yy))
-        cand = float(xx[i] - c)
-        dist = abs(cand - ref)
-        if best[1] is None or dist < best[1]:
-            best = (cand, dist)
-    return best[0]
-
-
 def _roundflat_model(ph_unit, model_ppm, knee_frac=0.90):
     """The plotted model.  If the model already has a flat bottom (the TEC
     trapezoid: a substantial share of its in-transit points sit at the full
@@ -1338,30 +1309,17 @@ def _detail_yaxis(ax):
     ax.tick_params(axis="x", labelsize=8)
 
 
-def _feature_depth(bx, by, ph, positive, radius, base):
-    """Magnitude of the dip/peak in the binned curve nearest `ph` (relative to
-    baseline `base`).  0 when there is no signal there."""
-    bx = np.asarray(bx, float); by = np.asarray(by, float)
-    if by.size == 0:
-        return 0.0
-    win = np.abs(bx - ph) < radius
-    if not win.any():
-        return 0.0
-    yy = by[win]
-    val = float(np.max(yy) if positive else np.min(yy))
-    mag = (val - base) if positive else (base - val)
-    return max(mag, 0.0)
-
-
 def _zoom(ax, title, center, bins, model_phase, model_ppm, bins_dx, model_dx,
-          scale, depth, durophase, halves=None):
-    """Zoom panel centred on the measured feature phase `center`.
+          scale, durophase, halves=None):
+    """Zoom panel centred on the engine-detected feature phase `center`
+    (feature time / period, exactly as TEC builds `lowtime/period` -- the
+    model is NOT snapped to any local data extremum).
 
     The binned data (error bars, folded curve via `bins_dx` offsets) and the
-    transit model (shifted by `model_dx`, scaled by `scale`) are drawn so that
-    the dip / positive peak lands at the horizontal centre of the panel.  The
-    y-axis autoscales to the window content (baseline kept in view) and has fine
-    ppm ticks so more depth values show."""
+    transit model (shifted by `model_dx` so its dip sits at `center`, scaled
+    by `scale` = the chi2 depth-factor) are drawn as in TEC.  The y-axis
+    autoscales to the WINDOW content (baseline kept in view), matching TEC's
+    `set autoscale y`, with fine ppm ticks."""
     half = 1.5 * durophase
     xlo, xhi = center - half, center + half
     yvals = [np.array([0.0])]                       # always keep the baseline in view
@@ -1413,7 +1371,7 @@ def _zoom(ax, title, center, bins, model_phase, model_ppm, bins_dx, model_dx,
     ymin = min(float(np.nanmin(v)) for v in yvals if v.size and np.any(np.isfinite(v)))
     ymax = max(float(np.nanmax(v)) for v in yvals if v.size and np.any(np.isfinite(v)))
     ymin = min(ymin, 0.0); ymax = max(ymax, 0.0)     # keep 0 in frame
-    span = max(abs(ymin), abs(ymax), abs(depth), 1e-6)
+    span = max(abs(ymin), abs(ymax), 1e-6)
     pad = 0.14 * span
     ax.set_ylim(ymin - pad, ymax + pad)
     ax.set_xlabel("Phase")
