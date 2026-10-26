@@ -6,6 +6,16 @@ pages and the `spoc_modshift[_med]_*.txt` statistic tables. Written for the
 S75 run (TIC 64214215 / TOI-3530); the same steps apply to any sector.
 Companion to `inhouse/docs/comparison_TIC64214215.md`.
 
+> **Running it locally (2026-10-26 onward, official reference path):**
+> `code/tec_chain_wrapper.py` runs the chain **as-is** per job (federated
+> products, production multi-sector params), in the reference condition
+> `--no-skyline`, with per-step wall caps `--req-timeout` / `--opt-timeout`
+> set above the per-TCE `ses_mes` wall time, and a user-approved per-TCE RNG
+> seed in `code/modshift_test.py` (the only TEC-source change). See
+> `inhouse/docs/tec_pipeline_issues.md` §1/§5.8/§6 and
+> `inhouse/docs/decision_inhouse_vs_tec.md`. The manual per-sector steps
+> below document the production sequence itself (`code/tec_commands.dat`).
+
 ## 1. What the pipeline is
 
 TEC is a per-sector batch pipeline that vetts **every** SPOC Threshold

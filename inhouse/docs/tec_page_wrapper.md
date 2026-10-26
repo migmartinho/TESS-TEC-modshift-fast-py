@@ -5,11 +5,16 @@
 > | script | what it runs | output |
 > |---|---|---|
 > | `inhouse/tec_page_wrapper.py` (this doc) | the in-house **page stage only**: ephemeris + flux -> the two modshift pages, no upstream chain (no gather/resamp/SES/flux-triage/federation) | `_med` / `_alt` PDFs + `.stats.json` per job |
-> | `code/tec_chain_wrapper.py` | the **reference TEC production chain** (C++ `modshift`) through `modshift_test.py 2`, including flux-triage vetting | TEC pages (PNG) + all chain artifacts; jobs whose TCE is vetoed by flux-triage complete as `ok-vetted-out` with no page |
+> | `code/tec_chain_wrapper.py` | the **reference TEC production chain** (C++ `modshift`) through `modshift_test.py 2`, including flux-triage vetting | TEC pages (**PDF**, under `spocvet/<tecdir>/S-1/<epic>/`) + all chain artifacts; jobs whose TCE is vetoed by flux-triage complete as `ok-vetted-out` with no page |
 >
 > Both share the identical CLI/CSV contract and the same product-acquisition
 > path (`inhouse/tec_products.py`: user dirs -> cache -> MAST), so they can be
 > pointed at the same TCE list and products and compared head to head.
+>
+> Reference condition for the chain wrapper: `--no-skyline`, and a
+> required-step wall cap (`--req-timeout`) set **above** the per-TCE
+> `ses_mes` wall time (2026-10-26: 7/15 TCEs exceeded 600 s) — see
+> `inhouse/docs/tec_pipeline_issues.md` §5.8 and §6.
 >
 > Page suffixes (both wrappers, both iterations): `_med` = median detrend
 > (iteration 1), `_alt` = altDetrend (iteration 2).
@@ -205,9 +210,10 @@ Each job's `timing.json` records the driver's own wall time of the
 conditioning, the trapezoid fit and the page render (per detrend), plus the
 driver total and interpreter overhead; with `--timing`, `summary.json` folds
 each job's `timing` block in and the wrapper prints a batch cost‑centre table
-(min/median/mean/max/sum per stage + end‑to‑end driver wall). A full 15‑TCE
+(min/median/mean/max/sum per stage + end-to-end driver wall). A full 15-TCE
 2min run with timings lives under `runs/inhouse_15tce_2026-10-16/`
-(`summary.json` + `TIMING_REPORT.md`).
+(`summary.json` + `TIMING_REPORT.md`); the current page-parity batch is
+`runs/inhouse_15tce_2026-10-25_ticksfix/`.
 
 ## 5. Notes and caveats
 

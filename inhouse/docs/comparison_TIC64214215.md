@@ -11,8 +11,11 @@ SPOC TCE **TIC 64214215 p1 (TOI-3530)**, sector run S75 (federation of S55 + S75
 > *before* the trapezoid model-builder was made self-contained. The in-house
 > `trpz_fit` was then an independent L‑BFGS‑B least‑squares objective; it is
 > now a **verbatim port of the TEC chain's own 6 random‑start Nelder–Mead
-> minimiser** (`code/trpz_fit.py`, commit `504d71a`) — the same algorithm the
-> pipeline uses, so the in-house fit is the chain's fit. With that in place,
+> minimiser** (`inhouse/trpz_fit.py`, commit `504d71a`) — the same algorithm
+> the pipeline uses (the chain's copy is unseeded; on 2026‑10‑26 it received
+> a user‑approved per‑TCE seed, see
+> `inhouse/docs/tec_pipeline_issues.md` §1), so the in‑house deterministic
+> fit is the chain's fit. With that in place,
 > the independent-fit deltas this doc attributes to "two independent multi‑start
 > fits" (§7.1, §9) are closed: the engine now reproduces the C++ `modshift`
 > reference to ≤ 0.01 on the core statistics on the production grid
