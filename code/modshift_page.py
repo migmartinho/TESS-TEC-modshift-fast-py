@@ -1016,9 +1016,12 @@ def _render(full, M, Tat, Oe, g, time, period, epoch, binsize_unit, label,
     ter_scale = full["depfacter"]
     pos_scale = full["depfacpos"]
 
-    # TEC (modshift.cpp L1075): every zoom is centred on the feature itself
-    # (xrange = feat + 3*tstart/period .. feat + 3*tend/period, symmetric) --
-    # the dip / positive peak sits at the panel centre.
+    # TEC (modshift.cpp L1075/1096/1116/1136/1162/1185): every zoom window is
+    # feat/period + 3*tstart/period .. feat/period + 3*tend/period, where
+    # tstart/tend are the first/last in-transit points of the REFERENCE
+    # transit (the C++ `data[i].phase` in days, L201/L206; may be slightly
+    # asymmetric).  g["tstart"]/g["tend"] are the in-house equivalent.
+    zwin = (3.0 * g["tstart"] / period, 3.0 * g["tend"] / period)
     # Primary zoom: the TAT ingress/egress half-models (red/green) scaled to
     # the left/right-only depths (modshift.cpp L1087).
     halves = None
@@ -1033,16 +1036,16 @@ def _render(full, M, Tat, Oe, g, time, period, epoch, binsize_unit, label,
     # centre (midpoint of its flat bottom) on it.  The data are already
     # folded around the same transit (dip within a bin of 0).
     _zoom(ax_pri, "Primary", 0.0, bins_full, tr_p, tr_mm,
-          [0.0], 0.0 - mc, 1.0, dph, halves=halves)
+          [0.0], 0.0 - mc, 1.0, dph, halves=halves, window=zwin)
     _zoom(ax_odd, "Odd", 0.0, b_odd, tr_p, tr_mm,
-          [0.0], 0.0 - mc, scale_odd, dph)
+          [0.0], 0.0 - mc, scale_odd, dph, window=zwin)
     _zoom(ax_even, "Even", 0.0, b_even, tr_p, tr_mm,
-          [0.0], 0.0 - mc, scale_even, dph)
+          [0.0], 0.0 - mc, scale_even, dph, window=zwin)
     _zoom(ax_sec, "Secondary", sec_f, bins_full, tr_p, tr_mm,
-          [-1.0, 0.0, 1.0], sec_f - mc, sec_scale, dph)
+          [-1.0, 0.0, 1.0], sec_f - mc, sec_scale, dph, window=zwin)
     if full.get("ter_found", True):
         _zoom(ax_ter, "Tertiary", ter_f, bins_full, tr_p, tr_mm,
-              [-1.0, 0.0, 1.0], ter_f - mc, ter_scale, dph)
+              [-1.0, 0.0, 1.0], ter_f - mc, ter_scale, dph, window=zwin)
     else:
         # No tertiary event found (sigter = 0): TEC omits this panel entirely
         # (modshift.cpp: `if(results.terlowtime/period > -0.25)` guards the
@@ -1051,7 +1054,7 @@ def _render(full, M, Tat, Oe, g, time, period, epoch, binsize_unit, label,
         ax_ter.axis("off")
     if full.get("pos_found", True):
         _zoom(ax_pos, "Positive", pos_f, bins_full, tr_p, tr_mm,
-              [-1.0, 0.0, 1.0], pos_f - mc, pos_scale, dph)
+              [-1.0, 0.0, 1.0], pos_f - mc, pos_scale, dph, window=zwin)
     else:
         # No positive peak found (sigpos = 0): same as the tertiary panel
         # (modshift.cpp: `if(results.sechightime/period > -0.25)` guards the
@@ -1325,18 +1328,25 @@ def _detail_yaxis(ax):
 
 
 def _zoom(ax, title, center, bins, model_phase, model_ppm, bins_dx, model_dx,
-          scale, durophase, halves=None):
+          scale, durophase, halves=None, window=None):
     """Zoom panel centred on the engine-detected feature phase `center`
     (feature time / period, exactly as TEC builds `lowtime/period` -- the
     model is NOT snapped to any local data extremum).
 
     The binned data (error bars, folded curve via `bins_dx` offsets) and the
     transit model (shifted by `model_dx` so its dip sits at `center`, scaled
-    by `scale` = the chi2 depth-factor) are drawn as in TEC.  The y-axis
-    autoscales to the WINDOW content (baseline kept in view), matching TEC's
-    `set autoscale y`, with fine ppm ticks."""
-    half = 1.5 * durophase
-    xlo, xhi = center - half, center + half
+    by `scale` = the chi2 depth-factor) are drawn as in TEC.
+    The panel window defaults to `center +- 1.5*durophase`; if `window`
+    = (lo, hi) offsets are given (C++ L1075: xrange = feat + 3*tstart/period
+    .. feat + 3*tend/period, where tstart/tend need not be symmetric) those
+    are used instead.
+    The y-axis autoscales to the WINDOW content (baseline kept in view),
+    matching TEC's `set autoscale y`, with fine ppm ticks."""
+    if window is not None:
+        xlo, xhi = center + window[0], center + window[1]
+    else:
+        half = 1.5 * durophase
+        xlo, xhi = center - half, center + half
     yvals = [np.array([0.0])]                       # always keep the baseline in view
     if bins[0].size:
         bx, by, be = np.asarray(bins[0]), np.asarray(bins[1]), np.asarray(bins[2])
@@ -1375,11 +1385,27 @@ def _zoom(ax, title, center, bins, model_phase, model_ppm, bins_dx, model_dx,
                 ax.plot(mx[wr], yv, "-", color="g", lw=1.6)
                 yvals.append(yv)
     ax.set_xlim(xlo, xhi)
-    # exactly three x ticks: centre and centre +- T14/P
-    # (modshift.cpp L1076: xtics spacing = (3*tend - 3*tstart)/3 / period,
-    # with tstart/-tend = the model half-width -> spacing = T14/P);
-    # angled + small so the tight labels do not overlap
-    t3 = [center - durophase, center, center + durophase]
+    # X ticks -- gnuplot-faithful placement, exactly as TEC renders it.
+    # modshift.cpp emits `set xtics <spacing>` with spacing = (tend-tstart)/period
+    # (C++ L1076/1097/1117/1137/1160/1183, one per zoom panel); gnuplot places
+    # those ticks at INTEGER MULTIPLES of the spacing anchored at phase 0,
+    # clipped to the panel window -- NOT centered on the feature.  Hence a
+    # Secondary panel centred
+    # at 0.5041 shows ticks 0.458/0.515/0.572 (8w,9w,10w of w=0.0572), not
+    # 0.447/0.504/0.561 (c-w, c, c+w).  Verified against the 10-16 anchor
+    # reference page (all four zoom panels reproduce to the printed decimals:
+    # pri -0.057/0.000/0.057 = -1w,0,+1w; sec 8w,9w,10w; ter -5w,-4w,-3w;
+    # pos 2w,3w,4w).  Labels are 3-decimal like TEC's '%5.3f'.
+    w = float(durophase)
+    if not (w > 0):
+        t3 = [center - max(xhi - xlo, 1e-9) / 3, center, center + max(xhi - xlo, 1e-9) / 3]
+    else:
+        eps = 1e-9
+        kmin = int(np.ceil((xlo - eps) / w))
+        kmax = int(np.floor((xhi + eps) / w))
+        t3 = [k * w for k in range(kmin, kmax + 1)]
+        if not t3:
+            t3 = [center - w, center, center + w]
     ax.set_xticks(t3)
     ax.set_xticklabels(["%.3f" % v for v in t3], fontsize=6.8, rotation=25,
                        ha="right")
