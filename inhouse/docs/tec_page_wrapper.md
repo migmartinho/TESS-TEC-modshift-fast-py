@@ -18,6 +18,10 @@
 >
 > Page suffixes (both wrappers, both iterations): `_med` = median detrend
 > (iteration 1), `_alt` = altDetrend (iteration 2).
+>
+> **Flow diagrams (Mermaid, colour-coded by module and data type):** TEC
+> chain — [`running_tec_pipeline.md` §1.1](running_tec_pipeline.md); in-house
+> engine — [`modshift_page.md` §0](modshift_page.md).
 
 Runs the in-house TEC modshift page engine
 (`modshift_tess.py` -> `modshift_page.py`, see

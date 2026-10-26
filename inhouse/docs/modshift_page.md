@@ -24,6 +24,102 @@ conditioning of the same photometry — iteration 1 on the DV-median (
 different fits (`To`, depth, duration) and statistics; whichever conditioning
 best removes stellar/systematic signal will give the more secure statistics.
 
+## 0. Pipeline flow (module map)
+
+The in‑house engine is a one‑to‑one mirror of the TEC chain's modshift
+backbone (the required path of
+[`running_tec_pipeline.md` §1.1](running_tec_pipeline.md)), with no upstream
+chain and no C++ binary: the same public SPOC products in (`_dvt.fits` +
+`_dvr.xml`, or a plain light curve), the same two flux conditionings, the
+same trapezoid fit — done deterministically — and the same two pages and
+statistics out. Colour key (also in the legend box): **inputs** blue,
+**in‑house modules** green (dark = the per‑job driver), **per‑iteration data
+artifacts** amber, **outputs** teal.
+
+```mermaid
+flowchart TB
+    classDef in fill:#dbeafe,stroke:#1d4ed8,color:#1e3a8a;
+    classDef mod fill:#dcfce7,stroke:#16a34a,color:#14532d;
+    classDef drv fill:#a7f3d0,stroke:#047857,color:#064e3b,stroke-width:2px;
+    classDef data fill:#fef9c3,stroke:#a16207,color:#713f12;
+    classDef out fill:#ccfbf1,stroke:#0e7490,color:#155e75,stroke-width:2px;
+
+    subgraph IN["Inputs - public SPOC products"]
+        CSV["TCE list CSV<br/>uid, planet, run, mode"]:::in
+        FITS["SPOC 2-min DVT<br/>..._dvt.fits - federated"]:::in
+        DVX["SPOC DV XML ..._dvr.xml<br/>ephemeris seeds - or CLI"]:::in
+    end
+
+    subgraph BATCH["Batch layer"]
+        WR["tec_page_wrapper.py<br/>CSV to per-TCE jobs - N workers - per-job summary.json"]:::drv
+    end
+
+    subgraph JOB["Per-TCE job - driver: modshift_tess.py"]
+        RES["tec_products.py<br/>resolve DVT + DV XML<br/>user dir, cache, MAST"]:::mod
+        SEED["parse_dvxml - or CLI seeds<br/>period, epoch, duration, depth, b, rp, limb law"]:::mod
+        subgraph FLUX["Flux conditioning - dvt_fluxes.py"]
+            RS["resample to 10-min point grid<br/>per-sector blocks + valid mask"]:::mod
+            FT["tec_detrend.py<br/>robust smoothn edge-detrend - port of ses_mes"]:::mod
+            F1["iteration 1 flux<br/>1 + LC_DETREND - DV median"]:::data
+            F2["iteration 2 flux<br/>altDetrend - smoothn on PDCSAP"]:::data
+        end
+        FIT["trpz_fit.py - runs once per flux variant<br/>deterministic 6-start Nelder-Mead trapezoid fit<br/>port of pgmcmc_run_minimizer, seeded"]:::mod
+        subgraph PG["Statistics + page - modshift_page.py - runs once per flux variant"]
+            BAT["stat battery - Pri Sec Ter Pos, FA1 FA2 FRed,<br/>OE, DMM, Shape, TAT (left-right) + Pri-Ter / Pri-Pos<br/>(full 11-col TEC row, see modshift_page.py)"]:::mod
+            REN["render 5-row page<br/>gnuplot-faithful ticks - black conv line - steelblue FA1"]:::mod
+        end
+    end
+
+    subgraph OUT["Outputs - mirror of the TEC pages"]
+        PA["plain page - iteration 2 - alt flux<br/>...pdf + .stats.json"]:::out
+        PM["_med page - iteration 1 - median flux<br/>..._med.pdf + .stats.json"]:::out
+        SM["per-job summary.json + stage timing"]:::out
+    end
+
+    subgraph LEGEND["Legend"]
+        K1["input product"]:::in
+        K2["in-house module"]:::mod
+        K3["data artifact - per iteration"]:::data
+        K4["output - page + stats"]:::out
+    end
+
+    CSV --> WR
+    FITS --> RES
+    DVX --> RES
+    WR -->|one job per TCE row| RES
+    RES --> SEED
+    RES --> RS
+    SEED --> RS
+    RS --> F1
+    RS --> F2
+    FT -.->|altDetrend detrend core| F2
+    F1 --> FIT
+    F2 --> FIT
+    SEED --> FIT
+    FIT --> BAT
+    BAT --> REN
+    REN --> PA
+    REN --> PM
+    WR --> SM
+```
+
+Mapping to the TEC chain it mirrors:
+
+| in-house module | TEC chain stage mirrored |
+|---|---|
+| `tec_page_wrapper.py` | batch/staging layer (`parallel -n 20`) + `code/tec_chain_wrapper.py` for the reference run |
+| `tec_products.py` | product staging: DV XML + federated DVT (one per TCE per run) |
+| `dvt_fluxes.py` (resample, masks) | `dvts_bulk_resamp.py` |
+| `dvt_fluxes.py` `1 + LC_DETREND` conditioning | iteration 1 flux of `modshift_test.py 1` |
+| `tec_detrend.py` + `dvt_fluxes.py` `altDetrend` | `ses_mes_stats.py` (smoothn edge‑detrend of PDCSAP) |
+| `trpz_fit.py` | `pgmcmc_run_minimizer` (6‑start Nelder‑Mead) inside `modshift_test.py` — ported to be **deterministic/seeding‑capable**, unlike the unseeded TEC original (see `tec_pipeline_issues.md` §1) |
+| `modshift_page.py` (stats + render) | the C++ `modshift` binary (chi‑square battery + gnuplot page) |
+
+What the engine deliberately does **not** do: run the upstream vetting
+context steps (skyline, federation, TPF, Sweet, ranking) — none of them feed
+the modshift statistics (see
+[`running_tec_pipeline.md` §1.1](running_tec_pipeline.md)).
+
 ---
 
 ## 1. Required inputs for a SPOC TCE
