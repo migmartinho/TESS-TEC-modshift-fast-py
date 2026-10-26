@@ -92,6 +92,29 @@ resolution that failed 15/15:
   (tick-label) parity" and the 10‑23 COMPARISON doc); 156002449 med
   pri/TAT (open, see below).
 
+### 15‑TCE seeded fan‑out: SES wall‑time timeouts found & budget raised
+- **Non‑determinism fix (user‑approved):** `np.random.seed(20261026)` per TCE
+  immediately before the trapezoid fit in `code/modshift_test.py` — same
+  draws every run, algorithm‑neutral; validated deterministic (two re‑runs
+  bit‑identical at 42.9170 MED / 42.3294 ALT) and matching the TEC
+  reference. Commit `0cec43e`; catalogued in `doc/tec_pipeline_issues.md`
+  §1 (commit `4fd41a4` with the doc + the 15‑TCE comparison harness).
+- **15‑TCE seeded run (`/tmp/opencode/chain_15tce_seeded/`, nproc 6):**
+  8 jobs completed end‑to‑end with pages; **7 jobs died at `ses_mes` with
+  `rc=None`, wall_s=600.01s — the wrapper's hard‑coded 600 s required‑step
+  budget, hit exactly** (`summary.json` records `status FAIL` + timeout).
+  These are **not** TEC vet decisions: the jobs were mid‑computation when
+  cut (12938488's log ends mid‑detrend in `fluxts_conditioning.py:40`), and
+  the same 7 include strong‑signal TCEs (277507814, 219854519: Pri ~95–110
+  in the 10‑16 reference). The completed jobs took 132–590 s in SES (one at
+  590 s — razor‑thin); under 6‑worker CPU contention several exceeded 600 s.
+- **Fix:** `code/tec_chain_wrapper.py` now exposes `--req-timeout` (default
+  600) and `--opt-timeout` (default 30) CLI flags (previously hard‑coded in
+  `build_tasks`), and the 7 TCEs are being re‑run with `--req-timeout 3600
+  --nproc 3` into the same job dirs (SES re‑computes; `ses_mes_stats` has
+  no skip‑if‑exists logic; none of the 7 had modshift rows yet, so the
+  fragile `OVERWRITE=False` resume path is not triggered).
+
 ## 2026‑10‑26 (earlier)
 
 - `6e50441` — **Zoom panels: gnuplot-faithful tick anchoring (TEC rule).**
@@ -200,21 +223,25 @@ resolution that failed 15/15:
    (see the 2026-10-26 milestone above). **Remaining:** fan out to the 15-TCE
    list (`data/tec_run_inputs_10-15-2026_1056.csv`) and record per-stat
    deltas vs the existing TEC reference rows and the in-house batch.
-2. **New - TEC trapezoid MCMC is non-deterministic (reproducibility bug).**
-   `pgmcmc_run_minimizer(ioblk,6)`: 6 Nelder-Mead from **random starts, no
-   seed anywhere in the chain**. On the anchor, the *same* ALT draw was
-   42.33 (x8), but also 40.89 (x1) and 33.37 (x1) - sub-optimal local
-   minima. The correct mode is ~42.3 (matches the production page and the
-   in-house deterministic fit). Likely root of the 156002449 pri/TAT residue
-   below and of the AGENTS.md "TEC fit sometimes different" known issue. Per
-   the report-before-changing rule this is **reported, not patched** - needs
-   a decision (fixed seed for reproducible TEC references vs. report upstream).
+   **Status:** seeded fan-out run; 8/15 jobs paged, 7/15 aborted by the
+   600 s `ses_mes` wall cap (see 2026-10-26 entry above) — re-running the 7
+   with `--req-timeout 3600`; comparison harness ready
+   (`tests/agent/tec_ref_compare_15tce.py`).
+2. **Decided (2026-10-26): fixed per-TCE seed.** User approved the
+   deterministic-reference option: `np.random.seed(20261026)` per TCE added
+   in `code/modshift_test.py` (the single TEC-source change in the repo;
+   commit `0cec43e`). Two re-runs bit-identical (42.3294 ALT / 42.9170 MED).
+   Upstream question stays open: production TEC remains unseeded — reported
+   in `doc/tec_pipeline_issues.md` §1/§5, no upstream change made.
 3. **156002449 med pri/TAT residue** - max |delta| of the 30-cell batch
     (Pri IH 112.84 vs TEC ~102.6, ~9 %; TAT IH 0.05 vs TEC ~1.24); same TCE
     matches on the other DV vintage (|delta| <= 0.24 / 0.00 in the 10-16
     batch). Fit/sampling class (AGENTS.md: report before changing; potential
-    TEC quirk). No decision taken yet - possibly the same non-deterministic-
-    MCMC class as item 2 (a bad local minimum on one draw).
+    TEC quirk). **Note (2026-10-26):** this TCE was among the 7 cut by the
+    600 s `ses_mes` wall cap in the first seeded fan-out, so it has no fresh
+    TEC-seeded reference yet — check the re-run output before re-assessing;
+    the legacy 10-16 reference it was compared against was produced by an
+    unseeded (stochastic) fit.
 4. **22 s / 0.33 % in-transit-width residual** - *accepted and documented*
     (2026-10-26): only 3rd-decimal sec/ter/pos tick labels shift; centres
     agree to 4-6 digits; pri/odd/even byte-identical.

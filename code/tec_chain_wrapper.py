@@ -582,7 +582,8 @@ def build_tasks(rows: List[TceRow], workdir: str, cache_dir: str,
                 xml_dirs: Sequence[str], fits_dirs: Sequence[str],
                 lc_dirs: Sequence[str], local_only: bool, retries: int,
                 timeout_s: float, default_sectors_cli: Optional[Tuple[int, ...]],
-                no_skyline: bool = False
+                no_skyline: bool = False,
+                req_timeout: float = 600.0, opt_timeout: float = 30.0
                 ) -> List[Dict]:
     """Turn parsed CSV rows into pool task dicts.
 
@@ -629,7 +630,7 @@ def build_tasks(rows: List[TceRow], workdir: str, cache_dir: str,
             "xml_dirs": list(xml_dirs), "fits_dirs": list(fits_dirs),
             "lc_dirs": list(lc_dirs),
             "local_only": local_only, "retries": retries, "timeout_s": timeout_s,
-            "req_timeout": 600.0, "opt_timeout": 30.0,
+            "req_timeout": req_timeout, "opt_timeout": opt_timeout,
             "no_skyline": no_skyline,
         })
     return tasks
@@ -672,6 +673,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                     help="per-product download retry count")
     ap.add_argument("--timeout-s", type=float, default=90.0,
                     help="per-attempt download socket timeout (s)")
+    ap.add_argument("--req-timeout", type=float, default=600.0,
+                    help="per-step wall cap (s) for REQUIRED chain steps; "
+                         "raise when ses_mes/modshift_test are slow on the "
+                         "local cluster (default 600; the 2026-10-26 15-TCE "
+                         "batch needed >3600 for 7 of 15 TCEs)")
+    ap.add_argument("--opt-timeout", type=float, default=30.0,
+                    help="per-step wall cap (s) for optional chain steps "
+                         "(federation/TOI lookups, report pages; default 30)")
     ap.add_argument("--dry-run", action="store_true",
                     help="parse + plan; run nothing")
     args = ap.parse_args(argv)
@@ -698,7 +707,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                         args.xml_dir, args.fits_dir,
                         args.lc_dir or args.xml_dir,
                         args.local_only, args.retries, args.timeout_s,
-                        default_sectors, no_skyline=args.no_skyline)
+                        default_sectors, no_skyline=args.no_skyline,
+                        req_timeout=args.req_timeout,
+                        opt_timeout=args.opt_timeout)
 
     if args.dry_run:
         for t in tasks:

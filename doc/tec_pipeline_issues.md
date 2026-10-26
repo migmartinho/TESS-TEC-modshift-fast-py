@@ -216,6 +216,15 @@ remains unseeded (AGENTS.md: report before changing; decision recorded in
 7. **`modshift_test`**: drops the `print('hello')` debug (L417); uses
    `robust.mad` on *out‑of‑transit* flux (or the C++'s OOT sigma) for the
    fit's error instead of the whole series (§2).
+ 8. **SES wall time**: `ses_mes_stats` on the federated S1‑69 / S14‑86
+   series needs **>10 minutes per TCE** on our node (2026‑10‑26 batch: 7 of
+   15 TCEs exceeded a 600 s wall cap under 6‑worker CPU contention; the
+   completed ones took 132.9–590.8 s, i.e. one barely survived). The
+   per‑visit work is serial and unlogged, so a wall budget shorter than the
+   per‑TCE cost aborts mid‑SES and *silently drops the TCE* (no page, no vet
+   line, no error in the usual sense) — any operator must set the step
+   budget well above the observed maximum (the wrapper now exposes
+   `--req-timeout`/`--opt-timeout` for exactly this).
 
 ## 6. What we run locally (adaptations, all job‑scoped)
 
@@ -232,8 +241,10 @@ through `code/tec_chain_wrapper.py`, which per job:
   (`NP_PATCHES`, with in‑comment rationale) — repo source untouched;
 - compiles `modshift.cpp` with `-std=c++11 -Wno-unused-result -O3 -include
   cmath` (works around the missing `#include <cmath>`);
-- caps the TOI‑DB‑dependent optional steps at 30 s and supports
-  `--no-skyline` (the faithful reference condition, §3);
+- caps the TOI‑DB‑dependent optional steps at 30 s (configurable via
+  `--opt-timeout`; the 600 s required‑step budget is `--req-timeout` —
+  both must be set above the observed per‑TCE `ses_mes` wall time, §5.8)
+  and supports `--no-skyline` (the faithful reference condition, §3);
 - and contains the user‑approved per‑TCE RNG seed in `code/modshift_test.py`
   (the **single** TEC‑source modification in the repo; see CHANGELOG
   2026‑10‑26 entry and Open item 2 for the open upstream question).
@@ -254,4 +265,5 @@ through `code/tec_chain_wrapper.py`, which per job:
 | §3 skyline degeneracy | `inhouse/dvt_fluxes.py` docstring (repro `KeyError(conv_ppm)`); `runs/tecref_10-16-2026/README.md` §Local sky caveat; `skyline_spoc.py` L99–126 |
 | §4 S{sector} | `dvts_bulk_resamp.py` `S{0:02d}` write; `ses_mes_stats.py` L304; `modshift_test.py` L310/L407; 2026‑10‑23 failure: `runs/tec_chain_15tce_2026-10-23/README.md` |
 | §4 cadence | `ses_mes_stats.py` L326; `tec_make_params.py` L61/L86; 50‑min degeneration A/B in `inhouse/dvt_fluxes.py::_auto_resamp` docstring |
-| seed fix + validation | per‑TCE seed in `code/modshift_test.py` (working tree, commit follows this doc); `tests/agent/tec_ref_verify_anchor.py`, `tests/agent/tec_ref_compare_15tce.py`; `/tmp/opencode/chain_anchor_seeded/` (deterministic: two re‑runs bit‑identical at 42.3294/42.9170) |
+| seed fix + validation | per‑TCE seed in `code/modshift_test.py` (commit `0cec43e`); `tests/agent/tec_ref_verify_anchor.py`, `tests/agent/tec_ref_compare_15tce.py`; `/tmp/opencode/chain_anchor_seeded/` (deterministic: two re‑runs bit‑identical at 42.3294/42.9170) |
+| §5.8 SES wall time | `/tmp/opencode/chain_15tce_seeded/summary.json` (7× `ses_mes` FAIL, `rc=None`, `wall_s≈600.01`; completed jobs 132.92–590.77 s per `summary.json`); `steps/ses_mes.log` of 12938488 (cut mid‑detrend, `fluxts_conditioning.py:40` warning) |
