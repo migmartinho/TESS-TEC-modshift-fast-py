@@ -1,7 +1,7 @@
 # TEC modshift page — what the code produces
 
 This document describes, panel by panel, the page(s) produced by
-`code/modshift_tess.py` (driver) + `code/modshift_page.py` (page engine).
+`inhouse/modshift_tess.py` (driver) + `inhouse/modshift_page.py` (page engine).
 The pages are a **standalone reproduction of the TEC modshift pages** for a
 SPOC Threshold Crossing Event (TCE) using public SPOC products — no TEC
 binary or TEC flux product is needed.
@@ -32,7 +32,7 @@ best removes stellar/systematic signal will give the more secure statistics.
 |---|---|---|
 | SPOC **DV time‑series** `tess...-sNNNN-<TIC>_NNNNdvt.fits` (one or more **sectors**; the pipeline code calls a single sector's observation of the target a “visit”) | MAST, the SPOC `_dvt.fits` release | **all** photometry. Both flux variants are reproduced from this product: `TCE_1/LC_DETREND` (+ `LC_INIT`, `CADENCENO`) feed iteration 1; `Statistics/PDCSAP_FLUX` feeds iteration 2. Must contain the `TCE_1` and `Statistics` extensions. **No ephemeris lives in this file** — it carries the photometry (plus a `PHASE` column already folded at the TCE period); the ephemeris comes from the DV XML (or the CLI). |
 | SPOC **DV XML** (`...dvr.xml`) | MAST | **the ephemeris / seeds only**: period, transit epoch `E`, transit duration (→ T14 seed), depth, plus shape parameters `b`, `rp`, limb‑darkening coefficients. Note the CLI wins: `--period/--epoch/--duration/--depth`, when given, override the XML values (the epoch is then taken in the light‑curve's time reference). |
-| nothing else | — | Python ≥3 with `numpy`, `scipy`, `matplotlib`, `astropy`. The pipeline stages are ported in `code/dvt_fluxes.py` (dvts bulk resample + ses_mes smoothn detrend; see `code/dvts_bulk_resamp.py`, `code/ses_mes_stats.py` L404‑559), `code/tec_detrend.py` (smoothn detrend, `robust_mad = 1.4826·MAD`). |
+| nothing else | — | Python ≥3 with `numpy`, `scipy`, `matplotlib`, `astropy`. The pipeline stages are ported in `inhouse/dvt_fluxes.py` (dvts bulk resample + ses_mes smoothn detrend; see `code/dvts_bulk_resamp.py`, `code/ses_mes_stats.py` L404‑559), `inhouse/tec_detrend.py` (smoothn detrend, `robust_mad = 1.4826·MAD`). |
 
 Example (TOI‑3530 / TIC 64214215, s55+s75+s82 federation).  Page file naming
 convention (see §10): `modshift_<tic_id>_<planet>_<sector_run>_<detrend>.pdf`.
@@ -118,7 +118,7 @@ runs (`modshift_test.py` L421‑488), fit to the detrended flux with:
 - **fit: a 6 random‑start Nelder–Mead** over the free parameters `(To,
   depth, BigT, littleT/BigT)` in the pipeline's bounded (logistic) space,
   period fixed — a **verbatim in‑house port of the TEC chain's own trapezoid
-  minimiser** (`code/trpz_fit.py`, the minimiser path of `modshift_test.py`
+  minimiser** (`inhouse/trpz_fit.py`, the minimiser path of `modshift_test.py`
   L48–284 + `pgmcmc.py` L816–890). The chain's MCMC / parallel‑tempering /
   state‑save side‑effects of `pgmcmc_setup` are **not** exercised.
 
@@ -510,7 +510,7 @@ largest single stage (≈1.8 s/job), the two trapezoid fits together are
 least‑squares objective; it is now a **verbatim port of the TEC chain's
 trapezoid minimiser** — the 6 random‑start Nelder–Mead in the bounded
 (logistic) space over `(To, depth, BigT, littleT/BigT)` (period fixed) in
-`code/trpz_fit.py`, with the chain's subsampled trapezoid model and its
+`inhouse/trpz_fit.py`, with the chain's subsampled trapezoid model and its
 `1.4826·MAD`-weighted χ² likelihood, copied from `modshift_test.py` L48–284
 + `pgmcmc.py` L816–890. Seeds and bounds mirror the chain's ioblk exactly,
 and because this is the *same* algorithm the pipeline uses, the fitted

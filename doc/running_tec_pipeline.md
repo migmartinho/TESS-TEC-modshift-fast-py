@@ -195,7 +195,7 @@ TIC 64214215 run, per TCE:
 
 ## 6. The standalone alternative (for reference)
 
-`code/modshift_tess.py` + `code/modshift_page.py` reproduce the two TEC pages
+`inhouse/modshift_tess.py` + `inhouse/modshift_page.py` reproduce the two TEC pages
 (and their numbers, to well inside the fit's own parameter uncertainties —
 see `doc/comparison_TIC64214215.md`) from public SPOC products with
 **no** C++ build, **no** gnuplot, **no** `/pdo`, and **no** other pipeline

@@ -59,6 +59,12 @@ from typing import Dict, List, Optional, Sequence, Tuple
 CODE_DIR = str(Path(__file__).resolve().parent)
 if CODE_DIR not in sys.path:
     sys.path.insert(0, CODE_DIR)
+# The in-house pipeline lives in the sibling ``inhouse/`` directory (project
+# split: TEC chain code stays in ``code/``).  This wrapper reuses the
+# in-house shared CSV row contract and product-acquisition layer by design.
+INHOUSE_DIR = str(Path(CODE_DIR).parent / "inhouse")
+if INHOUSE_DIR not in sys.path:
+    sys.path.insert(0, INHOUSE_DIR)
 import tec_products                    # shared SPOC product acquisition  # noqa: E402
 from tec_page_wrapper import TceRow, parse_csv   # shared CSV/row contract  # noqa: E402
 

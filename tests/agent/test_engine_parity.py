@@ -38,7 +38,8 @@ import pytest
 
 # --- make code/ importable regardless of pytest's rootdir ------------------
 _HERE = os.path.abspath(os.path.dirname(__file__))
-_CODE = os.path.abspath(os.path.join(_HERE, os.pardir, "code"))
+_ROOT = os.path.abspath(os.path.join(_HERE, os.pardir, os.pardir))
+_CODE = os.path.join(_ROOT, "code")
 if _CODE not in sys.path:
     sys.path.insert(0, _CODE)
 import modshift_page as mp  # noqa: E402

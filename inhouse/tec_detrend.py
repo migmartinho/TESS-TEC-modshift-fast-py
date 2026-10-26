@@ -7,6 +7,16 @@ the TEC logic), using TEC's own code/smoothn.py.  The only change is that
 `statsmodels.robust.mad` calls are replaced by the local `robust_mad`,
 which computes the identical quantity: median(|a - median(a)|).
 """
+import os
+import sys
+
+# TEC's smoothn.py lives in the project's ``code/`` directory (sibling of
+# ``inhouse/``).  Make it importable regardless of where this module is
+# launched from (the in-house engine is the only consumer).
+_CODE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), os.pardir, "code"))
+if os.path.isdir(_CODE_DIR) and _CODE_DIR not in sys.path:
+    sys.path.insert(0, _CODE_DIR)
+
 import numpy as np
 import scipy.stats as st
 import scipy.signal as sig

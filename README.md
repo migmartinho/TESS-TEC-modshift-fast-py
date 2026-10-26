@@ -16,7 +16,7 @@ if missing, creates `.venv` and installs everything):
 ```bash
 bash scripts/setup_env.sh           # create/refresh .venv (idempotent)
 bash scripts/setup_env.sh --fresh   # delete .venv first, then recreate
-.venv/bin/python code/tec_page_wrapper.py --csv tce_list.csv --dry-run   # example
+.venv/bin/python inhouse/tec_page_wrapper.py --csv tce_list.csv --dry-run   # example
 ```
 
 ### Authors:

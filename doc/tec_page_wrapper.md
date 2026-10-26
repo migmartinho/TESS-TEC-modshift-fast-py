@@ -4,11 +4,11 @@
 >
 > | script | what it runs | output |
 > |---|---|---|
-> | `code/tec_page_wrapper.py` (this doc) | the in-house **page stage only**: ephemeris + flux -> the two modshift pages, no upstream chain (no gather/resamp/SES/flux-triage/federation) | `_med` / `_alt` PDFs + `.stats.json` per job |
+> | `inhouse/tec_page_wrapper.py` (this doc) | the in-house **page stage only**: ephemeris + flux -> the two modshift pages, no upstream chain (no gather/resamp/SES/flux-triage/federation) | `_med` / `_alt` PDFs + `.stats.json` per job |
 > | `code/tec_chain_wrapper.py` | the **reference TEC production chain** (C++ `modshift`) through `modshift_test.py 2`, including flux-triage vetting | TEC pages (PNG) + all chain artifacts; jobs whose TCE is vetoed by flux-triage complete as `ok-vetted-out` with no page |
 >
 > Both share the identical CLI/CSV contract and the same product-acquisition
-> path (`code/tec_products.py`: user dirs -> cache -> MAST), so they can be
+> path (`inhouse/tec_products.py`: user dirs -> cache -> MAST), so they can be
 > pointed at the same TCE list and products and compared head to head.
 >
 > Page suffixes (both wrappers, both iterations): `_med` = median detrend
@@ -55,7 +55,7 @@ For a row `<tic>-<planet> run=NN[-MM] mode=2min|ffi`:
 4. Runs the page engine on the federated flux → two pages
    (`_alt`, `_med`) + one `<page>.stats.json` each + one `timing.json`
    (per‑stage wall times) + the driver log, all in the run's folder. The
-   trapezoid model‑builder is the self‑contained `code/trpz_fit.py` (a
+   trapezoid model‑builder is the self‑contained `inhouse/trpz_fit.py` (a
    verbatim port of the TEC chain's minimiser — `modshift_page.py`
    `trpz_fit`; §11 of `doc/modshift_page.md`).
 
