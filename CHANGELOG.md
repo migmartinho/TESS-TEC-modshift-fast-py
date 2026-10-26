@@ -128,6 +128,32 @@ resolution that failed 15/15:
   --nproc 3` into the same job dirs (SES re‑computes; `ses_mes_stats` has
   no skip‑if‑exists logic; none of the 7 had modshift rows yet, so the
   fragile `OVERWRITE=False` resume path is not triggered).
+- **Retry completed: 15/15 paged, 0 errors, 0 flux-triage vet-outs**
+  (7/7 on the retry pass; per-job wall 646-2521 s, corroborating the SES
+  wall-time finding). Records: `runs/tec_chain_15tce_seeded_2026-10-26/`
+  (per-job artifacts: both modshift rows, both PDFs, trpzdfit records,
+  flux-triage lines, step logs) + `parity_summary.json`.
+- **Parity verdict (full 15-TCE, 30 cells):**
+  - *S14-86 + S1-65 (9 TCEs):* the seeded as-is TEC chain reproduces the
+    10-16 TEC reference to <= 0.06 on all five headline stats, and the
+    in-house engine agrees with the TEC chain to <= 0.5 (anchor 6421421:
+    <= 0.07). Only the accepted small residuals remain (left-right ~0.1-0.5;
+    in-transit width 22 s / 0.33 %).
+  - *S1-69 (6 TCEs):* the **10-16 manual reference is the outlier** - its
+    Pri/OE sit ~20-180 (Pri) / ~10 (OE) below both the seeded as-is chain
+    and in-house (e.g. 38680052 MED Pri 64.5 ref16 vs 243.7 chain / 250.1
+    in-house). In-house agrees with the seeded chain within <= 1.7
+    (38680052: 6.4). Per the as-is policy, the seeded chain is the
+    reference; the 10-16 manual staging is historical evidence only.
+  - ***156002449 pri/TAT residue - RESOLVED***: the earlier delta was an
+    artifact of the unseeded/manual reference. Seeded as-is chain: MED
+    Pri **112.37** (delta 0.47 vs in-house 112.84) and left-right
+    **0.049** (== in-house 0.049); the "TEC ~102.6 / 1.24" figures were an
+    unlucky 10-16 manual draw. Not an in-house fit gap.
+  - *Remaining in-house gaps (next formula-port work, decision doc section
+    3):* 347538174 MED Pri (in-house 1.84 lower; both TEC references agree
+    at 209.76), 12938488 MED/ALT Sec (in-house -19.3/-16.7 vs TEC
+    -4.2/-3.3; plus Pri -2.4/-2.5), 38680052 MED Pri (in-house +6.4, 2.6 %).
 
 ## 2026‑10‑26 (earlier)
 
@@ -234,31 +260,32 @@ resolution that failed 15/15:
    (federated run-level resolution, production multi-sector params,
    `--no-skyline`, corrected page detection) and validates on anchor
    64214215: MED and ALT both match the TEC reference / production page
-   (see the 2026-10-26 milestone above). **Remaining:** fan out to the 15-TCE
-   list (`data/tec_run_inputs_10-15-2026_1056.csv`) and record per-stat
-   deltas vs the existing TEC reference rows and the in-house batch.
-   **Status:** seeded fan-out run; 8/15 jobs paged, 7/15 aborted by the
-   600 s `ses_mes` wall cap (see 2026-10-26 entry above) — re-running the 7
-   with `--req-timeout 3600`; comparison harness ready
-   (`tests/agent/tec_ref_compare_15tce.py`).
+   (see the 2026-10-26 milestone above). **Status: 15/15 paged
+   (2026-10-26)** — full parity verdict and per-TCE deltas recorded in
+   `runs/tec_chain_15tce_seeded_2026-10-26/` (README + `parity_summary.json`);
+   `tests/agent/tec_ref_compare_15tce.py` is the regression gate.
 2. **Decided (2026-10-26): fixed per-TCE seed.** User approved the
    deterministic-reference option: `np.random.seed(20261026)` per TCE added
    in `code/modshift_test.py` (the single TEC-source change in the repo;
    commit `0cec43e`). Two re-runs bit-identical (42.3294 ALT / 42.9170 MED).
    Upstream question stays open: production TEC remains unseeded — reported
    in `inhouse/docs/tec_pipeline_issues.md` §1/§5, no upstream change made.
-3. **156002449 med pri/TAT residue** - max |delta| of the 30-cell batch
-    (Pri IH 112.84 vs TEC ~102.6, ~9 %; TAT IH 0.05 vs TEC ~1.24); same TCE
-    matches on the other DV vintage (|delta| <= 0.24 / 0.00 in the 10-16
-    batch). Fit/sampling class (AGENTS.md: report before changing; potential
-    TEC quirk). **Note (2026-10-26):** this TCE was among the 7 cut by the
-    600 s `ses_mes` wall cap in the first seeded fan-out, so it has no fresh
-    TEC-seeded reference yet — check the re-run output before re-assessing;
-    the legacy 10-16 reference it was compared against was produced by an
-    unseeded (stochastic) fit.
+3. **156002449 med pri/TAT residue - RESOLVED (2026-10-26).** The earlier
+    delta (Pri IH 112.84 vs ~102.6; TAT IH 0.05 vs ~1.24) was an artifact
+    of the unseeded/manual 10-16/23 TEC references, not an in-house fit
+    gap: the seeded as-is chain gives MED Pri **112.37** (delta 0.47 vs
+    in-house) and left-right **0.049** (== in-house). See the 2026-10-26
+    verdict entry and `runs/tec_chain_15tce_seeded_2026-10-26/`.
 4. **22 s / 0.33 % in-transit-width residual** - *accepted and documented*
     (2026-10-26): only 3rd-decimal sec/ter/pos tick labels shift; centres
     agree to 4-6 digits; pri/odd/even byte-identical.
+5. **In-house gaps to close (formula-ports from the TEC side, 2026-10-26):**
+    347538174 MED Pri (in-house 1.84 low; both TEC references agree at
+    209.76); 12938488 MED/ALT Sec (in-house -19.3/-16.7 vs TEC
+    -4.2/-3.3, same sign; Pri -2.4/-2.5); 38680052 MED Pri (in-house +6.4,
+    2.6 %); plus the general ~0.1-0.5 left-right residual. Everything else
+    in the 30-cell batch is within <= 0.5. These are in-house bugs/gaps per
+    the decision doc (`inhouse/docs/decision_inhouse_vs_tec.md` section 3).
 
 
 ## Branches
