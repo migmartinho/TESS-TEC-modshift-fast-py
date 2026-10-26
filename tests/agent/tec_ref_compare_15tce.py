@@ -5,7 +5,8 @@
 Inputs (defaults):
   new   : /tmp/opencode/chain_15tce_seeded/<tic16>_S<run>_2min/  (spoc_modshift rows)
   ref16 : runs/tec_chain_15tce_2026-10-16/<tic16>_S<run>_2min/  (spoc_modshift_row_{med,alt})
-  inhouse: runs/inhouse_15tce_2026-10-25_ticksfix/<tic16>_S<run>_2min/*.stats.json
+  inhouse: runs/inhouse_15tce_2026-10-26_seedfix/<tic16>_S<run>_2min/*.stats.json
+           (env overrides: PARITY_NEW / PARITY_REF16 / PARITY_INH)
   csv   : data/tec_run_inputs_10-15-2026_1056.csv
 
 Read-only analysis. Print a headline table (5 primary stats) and a full per-stat
@@ -16,9 +17,9 @@ import csv, json, os, sys
 REPO = os.getcwd() if os.path.isdir(os.path.join(os.getcwd(), "runs")) \
     else os.path.abspath(os.path.join(os.path.dirname(__file__), os.pardir))
 
-NEW   = "/tmp/opencode/chain_15tce_seeded"
-REF16 = os.path.join(REPO, "runs", "tec_chain_15tce_2026-10-16")
-INH   = os.path.join(REPO, "runs", "inhouse_15tce_2026-10-25_ticksfix")
+NEW   = os.environ.get("PARITY_NEW", "/tmp/opencode/chain_15tce_seeded")
+REF16 = os.environ.get("PARITY_REF16", os.path.join(REPO, "runs", "tec_chain_15tce_2026-10-16"))
+INH   = os.environ.get("PARITY_INH", os.path.join(REPO, "runs", "inhouse_15tce_2026-10-26_seedfix"))
 CSVF  = os.path.join(REPO, "data", "tec_run_inputs_10-15-2026_1056.csv")
 
 STATS = ["pri", "sec", "ter", "pos", "oe", "dmm", "shape", "lr", "fa1", "fa2", "fred"]

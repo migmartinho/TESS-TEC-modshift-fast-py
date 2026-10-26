@@ -87,9 +87,16 @@ def _mode(x):
 
 
 def _phase_c_unit(t, period, epoch):
-    """Centered phase in [-0.5, 0.5) with 0 at the epoch."""
+    """C++ phase frame [-0.25, 0.75) with 0 at the epoch (modshift.cpp L540-546),
+    NOT the centred [-0.5, 0.5) frame.  The frame is load-bearing:
+    (a) the DO_SHIFT outlier-rejection neighbourhood is a raw
+    |phase_i - phase_j| < window test that has a discontinuity at the frame
+    wrap, and C++'s wrap sits at 0.75P (in-house used to put it at 0.5P,
+    i.e. on top of the secondary, breaking local medians there), and
+    (b) the TAT left/right split (phase <= 0 || phase > 0.5) is defined in
+    C++ terms.  Both must use this frame for parity."""
     ph = ((t - epoch) / period) % 1.0
-    return np.where(ph > 0.5, ph - 1.0, ph)
+    return np.where(ph > 0.75, ph - 1.0, ph)
 
 
 def _scale(flux_rel, model_rel):
@@ -356,13 +363,13 @@ def _do_shift(t, flux_rel, model_rel, geom):
     def _pool_mask(wf_):
         a1 = prlo + wf_ * tstart_p; b1 = prlo + wf_ * tend_p
         a2 = seclo + wf_ * tstart_p; b2 = seclo + wf_ * tend_p
-        # NOTE: the C++ secondary "+period" clause is a C-precedence
-        # tautology  ((A||B)+period, always nonzero)  in THEIR phase frame
-        # (−0.25, 0.75]*P, where the sec band [0.61, 0.76] sits fully
-        # in-range and the +P copy is out of range.  In OUR centred frame
-        # (−0.5, 0.5]*P that same physical band is the base copy OR the
-        # +P copy (whichever wraps in-range) -- so we MUST keep a real +P
-        # clause for the secondary, exactly like the primary's.
+        # NOTE: the C++ secondary "+period" clause (and the -period one) are
+        # well-formed  (phase < a+P || phase > b+P)  -- NOT a tautology as a
+        # stale comment once claimed -- but in the C++ phase frame
+        # ([-0.25,0.75)P) the secondary band [sec+2tstart, sec+2tend] sits
+        # fully inside the frame, so its +/-P copies are out-of-range and the
+        # clauses are vacuous.  We keep real copies anyway so the mask stays
+        # correct under any band/frame position.
         return (((shph < a1) | (shph > b1)) &
                 ((shph < a1 + P) | (shph > b1 + P)) &
                 ((shph < a1 - P) | (shph > b1 - P)) &
@@ -386,9 +393,15 @@ def _do_shift(t, flux_rel, model_rel, geom):
     # the convolved depths  tdepth*(chi2-chi2med)/(chi2inlow-chi2med).
     #  C++ OVERWRITES rmsmin at L842, and depsig (L863) uses that value.
     all_resid = flux_rel - model_rel
+    # C++ L831-843: the pooled value is the residual of the SAME point whose
+    # phase passed the band test -- C++ collects  data[i+midti].flux -
+    # data[i+midti].model  for the index i with  data[i+midti].phase  outside
+    # the bands.  The in-house band test runs on shph[k] = phase[k+midti], so
+    # the value at pool-index k is the residual of point (k+midti) -- NOT of k.
+    resid_pool = all_resid[(np.arange(n) + midti) % n]
     denmed = (chi2inlow - chi2med)
     conv_pool = tdepth * (chi2[pool] - chi2med) / denmed if denmed != 0 else np.zeros(ntmp)
-    rms_oot = float(math.sqrt(np.mean(all_resid[pool] ** 2)))
+    rms_oot = float(math.sqrt(np.mean(resid_pool[pool] ** 2)))
     stdev_d = float(math.sqrt(np.mean((conv_pool - conv_pool.mean()) ** 2))) if ntmp > 1 else 0.0
     fred = float(math.sqrt(nintrans) * stdev_d / rms_oot) if rms_oot > 0 else 0.0
     rmsmin = rms_oot                                      # C++ L842: overwritten
@@ -843,10 +856,14 @@ def trpz_fit(time, flux, period, epoch_seed, dur_seed, depth_seed_rel=None):
     bl.likecount = 0
 
     bl = pgmcmc_setup(bl)
-    # Deterministic RNG so the multi-start result is reproducible.  The chain
-    # does not seed ``np.random`` here (non-deterministic), but the anchor's
-    # chi2 landscape has a clear global minimum, so the optimum is unchanged.
-    np.random.seed(20261016)
+    # Deterministic RNG so the multi-start result is reproducible AND identical
+    # to the seeded TEC oracle: the chain re-seeds with 20261026 before EVERY
+    # fit (code/modshift_test.py L423-428, user-approved, commit 0cec43e), so
+    # we seed with the SAME value here and both sides draw the identical 6
+    # start points.  (The older 20261016 seed drew different starts and, for
+    # multi-minima chi2 landscapes such as TIC 347538174, settled in a
+    # different local trapezoid fit -> different Pri/Sec stats.)
+    np.random.seed(20261026)
     bl = pgmcmc_run_minimizer(bl, 6)
     bl.physvals = np.copy(bl.bestphysvals)
     bl.calcvals = np.copy(bl.bestcalcvals)

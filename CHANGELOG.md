@@ -12,6 +12,61 @@ disallowed (AGENTS.md).
 
 ## 2026‑10‑26
 
+### In‑house DO_SHIFT engine closed: two porting bugs found & fixed (`inhouse/`)
+**347538174 MED Pri: in‑house 207.96 → 209.7954 vs TEC oracle 209.7608
+(Δ +0.035, 0.016 %)**; 12938488 MED/ALT Sec: −19.3/−16.7 → **−4.1715/−3.2790**
+vs TEC −4.1776/−3.2552 (Δ ≤ 0.024); 38680052 MED Pri gap narrowed from
+−6.4 to **−1.83** (0.75 %). Root cause of the 347538174 gap: two
+non‑faithful spots in the in‑house port of `DO_SHIFT` vs `modshift.cpp`
+(the oracle), proven with per‑point accept/reject and pool‑membership
+diffs against an instrumented C++ working copy
+(`tests/agent/modshift_dbg.cpp`, prints only, `code/` untouched):
+
+1. **Phase frame.** The port folded phase to a centred `[−0.5, 0.5)` frame;
+   C++ uses `[−0.25, 0.75)` (modshift.cpp L540‑546). The frame is
+   load‑bearing: the outlier‑rejection neighbourhood is a raw
+   `|phase_i − phase_j| < window` test with a discontinuity at the frame
+   wrap. The in‑house wrap sat at 0.5 P — on top of the secondary dip of
+   this TCE — and broke the local median of the borderline point
+   t=2729.588273 (in‑house rejected; C++ kept → 300 vs 299 removals,
+   7608 vs 7609 kept), flipping the secondary argmin, the exclusion band and
+   the OOT‑pool membership (pool rms 862.2 vs 854.7 ppm) → Pri. Fix:
+   `_phase_c_unit` now uses the C++ frame, which also makes the TAT
+   left/right split (`phase<=0 || phase>0.5`, L344 in C++) physically
+   identical to C++.
+2. **Pool‑value pairing.** C++ collects the residual of the *same* data
+   point whose phase passed the band test
+   (`data[i+midti].flux − data[i+midti].model`); the port paired the band
+   test on `shph[k]=phase[k+midti]` with the residual of the *unshifted*
+   index k. Fix: `rms_oot` now pools `all_resid[(k+midti)%n]`
+   (modshift.cpp L831‑843). Also corrected a stale comment that claimed the
+   C++ secondary “+period” pool clause was a precedence tautology — it is
+   well‑formed (vacuous in the C++ frame).
+
+Validation evidence (all scripts kept under `tests/agent/`):
+- `rej_diff_347538174.py` + `modshift_dbg.cpp`: per‑point keep/reject tables
+  joined by TIME — after the frame fix, 299=299 with **zero** flag or
+  neighbourhood differences (was 1 flag flip at the in‑house wrap).
+- `pool_diff_347538174.py`: the C++ pool multiset is reproduced **bitwise**
+  (rms 854.7470 = C++ actual); the pre‑fix in‑house replica was 876.48.
+- `frame_confirm_347538174.py`: fixed in‑house engine on the TEC
+  `tess_trpzdfit` file → pri **209.7608377913** vs C++ **209.7608361940**;
+  sec/ter/pos/fred/nintrans/chi2inlow/sec‑locations all agree to ≤ 7e‑7 and
+  pool rms matches to 4 decimals. **Engine verified faithful to ~1e‑6.**
+- `engine_split_38680052.py` + as‑is C++ To‑scan: fixed in‑house engine on
+  the TEC file is within **0.03 %** of C++ on identical input (pri
+  241.8694 in‑house vs 241.8046 C++ at the in‑house To) → the 38680052
+  residual is **fit‑basin**, not engine: in‑house To 2036.441028 vs the
+  TEC‑oracle To (≈2036.4399; this TCE’s pri moves ≈2 per ≈0.8 min of To).
+- 15/15 batch re‑run `runs/inhouse_15tce_2026-10-26_framefix/` + gate
+  `tests/agent/tec_ref_compare_15tce.py` (env‑overridable
+  `PARITY_NEW/REF16/INH`): 12/15 TCEs now within **≤ 0.05 on all 11
+  stats**; residual pri Δ 0.10–1.83 and TAT (lr) Δ 0.05–0.33 on 5 TCEs are
+  fit‑basin class (each verified engine‑faithful where an oracle file
+  existed).
+- The in‑house fit seed 20261016→**20261026** (matching the user‑approved
+  TEC‑oracle seed, commit `0cec43e`) is committed with this fix.
+
 ### Decision: in-house pipeline = production; TEC chain = oracle (user‑approved)
 Project decision recorded in **`inhouse/docs/decision_inhouse_vs_tec.md`**: the
 in‑house engine (`inhouse/`) is the production path for stats *and* page;
@@ -279,13 +334,17 @@ resolution that failed 15/15:
 4. **22 s / 0.33 % in-transit-width residual** - *accepted and documented*
     (2026-10-26): only 3rd-decimal sec/ter/pos tick labels shift; centres
     agree to 4-6 digits; pri/odd/even byte-identical.
-5. **In-house gaps to close (formula-ports from the TEC side, 2026-10-26):**
-    347538174 MED Pri (in-house 1.84 low; both TEC references agree at
-    209.76); 12938488 MED/ALT Sec (in-house -19.3/-16.7 vs TEC
-    -4.2/-3.3, same sign; Pri -2.4/-2.5); 38680052 MED Pri (in-house +6.4,
-    2.6 %); plus the general ~0.1-0.5 left-right residual. Everything else
-    in the 30-cell batch is within <= 0.5. These are in-house bugs/gaps per
-    the decision doc (`inhouse/docs/decision_inhouse_vs_tec.md` section 3).
+5. **In-house DO_SHIFT engine gaps - RESOLVED (2026-10-26).** The porting
+   bugs behind 347538174 MED Pri (207.96 -> **209.795** vs TEC 209.76,
+   was 1.8 low), 12938488 MED/ALT Sec (-19.3/-16.7 -> **-4.172/-3.279** vs
+   TEC -4.178/-3.255) and 38680052 MED Pri (-6.4 -> **-1.83**) are fixed in
+   `inhouse/modshift_page.py` (phase frame + pool-value pairing; see the
+   2026-10-26 milestone above). **Status: fit-basin class residuals only** -
+   pri deltas 0.10-1.83 and TAT (lr) 0.05-0.33 on a few TCEs trace to
+   in-house vs TEC fits settling ~1-2 min apart in To on multi-minima
+   landscapes (38680052: 99 s; 277507814: 1.1-1.5), not to the stats
+   engine, which is verified faithful to ~1e-6 (347538174) / 0.03 %
+   (38680052) on oracle files.
 
 
 ## Branches
