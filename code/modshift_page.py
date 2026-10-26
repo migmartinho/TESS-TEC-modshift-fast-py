@@ -629,7 +629,22 @@ def make_modshift_page(time, flux, model=None, period=None, epoch=None,
         rightdepth_err_ppm=(Tat["right"].get("depsig_ppm") if Tat.get("right") else None),
     )
 
-    full["_durophase"] = full["duration_days"] / period          # transit width in period units
+    # C++ (modshift.cpp L230-231) sets its "duration" to tend-tstart -- the
+    # first/last model points that deviate from the baseflux (L197-206) -- and
+    # uses THAT width, not the fitted T14, for the zoom panels:
+    #   xrange = prilowtime/period + 3*tstart/period .. +3*tend/period  (L1075)
+    #   xtics  = (3*tend/period - 3*tstart/period)/3  (L1076)
+    # Note this width is legitimately WIDER than the nominal T14: the chain
+    # model is subsampled over cadence cells (pgmcmc_model), so cells that
+    # straddle the ingress/egress ramps average to intermediate values and the
+    # model deviates up to half a cadence beyond the geometric contact points.
+    # g["duration"] is the in-house equivalent (same first/last-deviating
+    # model points, see _center_and_geometry L164-180), so the zoom tick
+    # spacing and half-window reproduce the C++ exactly for the same input --
+    # on the anchor: 0.07789 d / P = 0.05740 -> "0.057", as the TEC page shows
+    # (the fitted T14 alone would give 0.0528 -> "0.053").
+    # (The header / stats "duration_days" stays the fitted T14.)
+    full["_durophase"] = g["duration"] / period             # transit width in period units
     full["_tdepth_abs"] = abs(full["tdepth_ppm"])
 
     _render(full, M, Tat, Oe, g, time, period, epoch, binsize_unit, label, out_pdf,
