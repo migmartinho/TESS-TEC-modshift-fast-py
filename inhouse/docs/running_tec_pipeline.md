@@ -4,7 +4,7 @@ Reference doc for running the TESS-ExoClass (TEC) pipeline — in particular its
 **modshift stage**, which produces the `tess_<tic>_<pn>[-_med]-modshift.pdf`
 pages and the `spoc_modshift[_med]_*.txt` statistic tables. Written for the
 S75 run (TIC 64214215 / TOI-3530); the same steps apply to any sector.
-Companion to `doc/comparison_TIC64214215.md`.
+Companion to `inhouse/docs/comparison_TIC64214215.md`.
 
 ## 1. What the pipeline is
 
@@ -197,7 +197,7 @@ TIC 64214215 run, per TCE:
 
 `inhouse/modshift_tess.py` + `inhouse/modshift_page.py` reproduce the two TEC pages
 (and their numbers, to well inside the fit's own parameter uncertainties —
-see `doc/comparison_TIC64214215.md`) from public SPOC products with
+see `inhouse/docs/comparison_TIC64214215.md`) from public SPOC products with
 **no** C++ build, **no** gnuplot, **no** `/pdo`, and **no** other pipeline
 stages:
 

@@ -38,8 +38,8 @@ accepted unless re‑opened with evidence.
   `code/tec_chain_wrapper.py` (inhouse CSV/product layer),
   `inhouse/tec_detrend.py` (TEC `smoothn` from `code/`).
 - Live doc references updated (`README.md`, `scripts/setup_env.sh`,
-  `doc/tec_page_wrapper.md`, `doc/modshift_page.md`,
-  `doc/running_tec_pipeline.md`).
+  `inhouse/docs/tec_page_wrapper.md`, `inhouse/docs/modshift_page.md`,
+  `inhouse/docs/running_tec_pipeline.md`).
 - Test suite moved to `tests/agent/` (new AGENTS.md rule); the salvaged
   TEC-reference build scripts from `/tmp/opencode` were preserved there
   (see `tests/agent/README.md`).

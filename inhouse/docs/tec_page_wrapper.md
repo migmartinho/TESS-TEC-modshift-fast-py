@@ -16,7 +16,7 @@
 
 Runs the in-house TEC modshift page engine
 (`modshift_tess.py` -> `modshift_page.py`, see
-`doc/modshift_page.md`) over a **CSV list of TCEs** (e.g. the output of the
+`inhouse/docs/modshift_page.md`) over a **CSV list of TCEs** (e.g. the output of the
 ExoMiner SPOC TCE vetter: one row per TCE + prediction), and writes **all
 per-run products into one folder per (target, sector-run, mode)**.
 
@@ -57,7 +57,7 @@ For a row `<tic>-<planet> run=NN[-MM] mode=2min|ffi`:
    (per‑stage wall times) + the driver log, all in the run's folder. The
    trapezoid model‑builder is the self‑contained `inhouse/trpz_fit.py` (a
    verbatim port of the TEC chain's minimiser — `modshift_page.py`
-   `trpz_fit`; §11 of `doc/modshift_page.md`).
+   `trpz_fit`; §11 of `inhouse/docs/modshift_page.md`).
 
 Product resolution order (per file): **user directories → MAST cache →
 MAST live**.  A job whose products cannot be resolved fails *that job only*;
@@ -244,7 +244,7 @@ each job's `timing` block in and the wrapper prints a batch cost‑centre table
     `tess…s0055…vt.fits` + the two (non-SPOC-named) S75/S82 products —
     **bit-identical** page statistics (fit block, full stat vector,
     flags) to the single-page reference runs
-    (`doc/comparison_TIC64214215.md`) for the identical configuration;
+    (`inhouse/docs/comparison_TIC64214215.md`) for the identical configuration;
   - `mode=ffi`, run S55: seed XML = the FFI S55 `hlsp…dvr.xml`
     (`pipelineTaskId` 3870) + FFI S55 `hlsp…vt.fits`, valid separate
     product set in its own folder;

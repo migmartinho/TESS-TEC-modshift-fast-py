@@ -16,7 +16,7 @@ SPOC TCE **TIC 64214215 p1 (TOI-3530)**, sector run S75 (federation of S55 + S75
 > the independent-fit deltas this doc attributes to "two independent multi‑start
 > fits" (§7.1, §9) are closed: the engine now reproduces the C++ `modshift`
 > reference to ≤ 0.01 on the core statistics on the production grid
-> (`doc/modshift_page.md` §11). The numbers below remain the faithful record
+> (`inhouse/docs/modshift_page.md` §11). The numbers below remain the faithful record
 > of the pre‑port engine; the parity harness that is the actual deliverable
 > here (§5, same model + To) is unaffected by the model-builder change and
 > still holds.

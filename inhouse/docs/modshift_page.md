@@ -357,7 +357,7 @@ while a **significant secondary** at phase ≈ 0.50 is flagged on both pages
 (`Sec 5.25 / 8.26`, `Ter 2.82 / 2.62`, `Pos 1.57 / 2.23`, `FA1 4.70`, `FA2 1.94–1.95`,
 `FRed 1.06 / 1.12`, `Odd‑Evn 2.74 / 1.19`, `DMM 0.985 / 0.97`, `Shape 0.068 / 0.055`,
 `TAT 0.395 / 1.25` — TAT is the To-sensitive one, see §12 and
-doc/comparison_TIC64214215.md §7.1). Flags: `Sec`, `Sec–Ter`, `Sec–Pos`.
+inhouse/docs/comparison_TIC64214215.md §7.1). Flags: `Sec`, `Sec–Ter`, `Sec–Pos`.
 
 ---
 
@@ -395,7 +395,7 @@ doc/comparison_TIC64214215.md §7.1). Flags: `Sec`, `Sec–Ter`, `Sec–Pos`.
   statistic on the page — its numerator is the difference of two correlated
   ~full-depth half-transit measurements, so a sub-second epoch spread between
   independently fitted epochs can change it from 0.03 to ~1 while every other
-  statistic moves < 1 % (see doc/comparison_TIC64214215.md §7.1).
+  statistic moves < 1 % (see inhouse/docs/comparison_TIC64214215.md §7.1).
 
 ---
 
@@ -434,7 +434,7 @@ phase ≈ 0.50, i.e. the pipeline's albedo/dayside candidate, `calbedo` ≈
 183–420 ppm) is seed-robust.
 
 **Agreement with the real TEC output for this TCE** (full tables, timing and
-verdict in `doc/comparison_TIC64214215.md`):
+verdict in `inhouse/docs/comparison_TIC64214215.md`):
 
 | | mine (this page) | TEC pipeline | engine vs C++ *with TEC's own model/To* |
 |---|---|---|---|
@@ -492,13 +492,13 @@ pipeline modshift stage: **4.32 s (it1) + 4.65 s (it2) = 8.97 s** for fit +
 C++ + gnuplot per iteration, *excluding* the flux-conditioning stage that the
 engine includes. So the standalone path is ≈1.6× faster than the pipeline's
 modshift stage alone for one TCE — a modest gain, not an order of magnitude
-(see `doc/comparison_TIC64214215.md` §8–9 for the measured breakdown and the
+(see `inhouse/docs/comparison_TIC64214215.md` §8–9 for the measured breakdown and the
 run-TEC-vs-use-page verdict at scale).
 
 The wrapper can now break that wall time down natively: `modshift_tess.py
 --timing-out` times conditioning / trapezoid fit / page render per detrend
 into a per-job `timing.json`, and `tec_page_wrapper.py --timing` prints a
-cost‑centre table across the batch (`doc/tec_page_wrapper.md` §3–4). On the
+cost‑centre table across the batch (`inhouse/docs/tec_page_wrapper.md` §3–4). On the
 15‑TCE 2min batch (production ~10‑min grid, 3 workers) the per‑job
 end‑to‑end wall is **3.0–19.6 s** (median 5.5 s) — flux conditioning is the
 largest single stage (≈1.8 s/job), the two trapezoid fits together are
@@ -545,11 +545,11 @@ not a regression).
 - **Reference parity.** With TEC's own fitted model + To, the engine
   reproduces the C++ `modshift` outputs to 0.01–1 % on the core statistics,
   10⁻⁵ % on the FA thresholds and <0.0015 % on the odd/even class depths
-  (`doc/comparison_TIC64214215.md` §5). End‑to‑end (own fit, same seeds) the
+  (`inhouse/docs/comparison_TIC64214215.md` §5). End‑to‑end (own fit, same seeds) the
   self‑contained model‑builder now closes the independent‑fit delta — the page
   matches the chain to ≤ 0.01 on the core stats on the production grid (§11).
 - **Batch repro & timing.** `tec_page_wrapper.py` folds the driver's
   per‑stage timing into each job's `summary.json` (and prints a cost‑centre
-  table with `--timing`; `doc/tec_page_wrapper.md` §3–4). A complete 15‑TCE
+  table with `--timing`; `inhouse/docs/tec_page_wrapper.md` §3–4). A complete 15‑TCE
   2min batch run with per‑stage timings lives under
   `runs/inhouse_15tce_2026-10-16/` (`summary.json` + `TIMING_REPORT.md`).
