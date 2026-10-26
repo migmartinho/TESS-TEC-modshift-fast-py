@@ -13,7 +13,7 @@ disallowed (AGENTS.md).
 ## 2026‑10‑26
 
 ### Decision: in-house pipeline = production; TEC chain = oracle (user‑approved)
-Project decision recorded in **`doc/decision_inhouse_vs_tec.md`**: the
+Project decision recorded in **`inhouse/docs/decision_inhouse_vs_tec.md`**: the
 in‑house engine (`inhouse/`) is the production path for stats *and* page;
 the TEC chain (`code/`, as‑is via `tec_chain_wrapper.py`) stays the
 reproducibility oracle / regression gate. Consequences: (a) the 15‑TCE
@@ -111,7 +111,7 @@ resolution that failed 15/15:
   immediately before the trapezoid fit in `code/modshift_test.py` — same
   draws every run, algorithm‑neutral; validated deterministic (two re‑runs
   bit‑identical at 42.9170 MED / 42.3294 ALT) and matching the TEC
-  reference. Commit `0cec43e`; catalogued in `doc/tec_pipeline_issues.md`
+  reference. Commit `0cec43e`; catalogued in `inhouse/docs/tec_pipeline_issues.md`
   §1 (commit `4fd41a4` with the doc + the 15‑TCE comparison harness).
 - **15‑TCE seeded run (`/tmp/opencode/chain_15tce_seeded/`, nproc 6):**
   8 jobs completed end‑to‑end with pages; **7 jobs died at `ses_mes` with
@@ -246,7 +246,7 @@ resolution that failed 15/15:
    in `code/modshift_test.py` (the single TEC-source change in the repo;
    commit `0cec43e`). Two re-runs bit-identical (42.3294 ALT / 42.9170 MED).
    Upstream question stays open: production TEC remains unseeded — reported
-   in `doc/tec_pipeline_issues.md` §1/§5, no upstream change made.
+   in `inhouse/docs/tec_pipeline_issues.md` §1/§5, no upstream change made.
 3. **156002449 med pri/TAT residue** - max |delta| of the 30-cell batch
     (Pri IH 112.84 vs TEC ~102.6, ~9 %; TAT IH 0.05 vs TEC ~1.24); same TCE
     matches on the other DV vintage (|delta| <= 0.24 / 0.00 in the 10-16

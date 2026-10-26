@@ -51,7 +51,7 @@ Rationale for the three options considered:
   silently ignored by Nelder‑Mead, SES >10 min/TCE with silent-drop
   under any shorter wall cap, numpy≥2 0-d crashes, hardcoded `/pdo`
   contracts, `S{sector}` and `cadPerHr=6` implicit handoffs, self-
-  deleting plot scratch. Full catalogue: `doc/tec_pipeline_issues.md`.
+  deleting plot scratch. Full catalogue: `inhouse/docs/tec_pipeline_issues.md`.
 - **Goal fit:** the project exists to *port* the TEC modshift page into
   the in-house TESS-ExoClass engine; the TEC chain is the ground-truth
   yardstick for that port (AGENTS.md: TEC statistics are the ground
@@ -84,9 +84,9 @@ Rationale for the three options considered:
 
 ## Related records
 
-- Non-determinism finding + draw table: `doc/tec_pipeline_issues.md` §1,
+- Non-determinism finding + draw table: `inhouse/docs/tec_pipeline_issues.md` §1,
   CHANGELOG 2026-10-26.
-- SES wall-time / silent-drop: `doc/tec_pipeline_issues.md` §5.8
+- SES wall-time / silent-drop: `inhouse/docs/tec_pipeline_issues.md` §5.8
   (2026-10-26 batch evidence).
 - Seed change + validation: commit `0cec43e`,
   `tests/agent/tec_ref_verify_anchor.py`.
