@@ -161,6 +161,38 @@ behaviors* are matched — one removed (proven dead), one kept and
 documented with a measured, second-order impact — and the rest are
 reference-faithful conventions.
 
+## Degenerate-input hardening (2026-10-27)
+
+Pre-share robustness sweep (`tests/agent/degenerate_sweep.py` +
+`tests/agent/determinism_sweep.py`). Two latent defects in degenerate
+(no-signal) corners were found in the in-house engine and fixed; both
+paths are unreachable for real flux-triaged TCEs and neither change
+touches a numerically used line (verified: 11 stats × 6 anchored-batch
+pages bit-identical to the run-2 reference after the change):
+
+1. **`nintrans == 0` branch (`_do_shift`):** the in-house line
+   `nintrans = max(1, W)` referenced an undefined `W` (NameError) and
+   was dead anyway (the value is unused; the function returns
+   immediately). Restored to the literal C++ L744-745 `return;`, and
+   `make_modshift_page` now raises one clean, documented
+   `ValueError` ("no in-transit points … C++ row is all-zero") instead
+   of a `KeyError`.
+2. **Flat / zero-depth model:** the C++ reference emits an all-zero
+   stat line and a NaN convolved profile that breaks its own gnuplot
+   script (measured: `line 127: undefined variable: nan`). The
+   in-house engine raises a clean, explicit `ValueError` instead
+   (strictly better; uses the same 1e-10 "no in-transit model" test as
+   C++ L562-583, i.e. a 1e-4 ppm floor that no detected transit falls
+   below).
+
+Both degradations are *avoided reference NaN/zero behavior on inputs
+the reference itself handles as UB* — not ported TEC quirks.
+
+**Determinism verified** (`tests/agent/determinism_sweep.py`, 6
+anchored-batch pages): 3 in-process runs + BLAS/OpenMP thread budgets
+1 and 4 all bit-identical (IEEE `==`) on all 11 stats; NaN stats are
+explicitly flagged, never masked by float equality.
+
 ## Consequences / guardrails
 
 1. **Parity is a regression gate.** `tests/agent/tec_ref_compare_15tce.py`
