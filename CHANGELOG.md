@@ -12,6 +12,29 @@ disallowed (AGENTS.md).
 
 ## 2026‑10‑27
 
+### SME page-layout direction: shared P/O/E y-range, de-redundant axis labels, bigger plots
+SME feedback on the in-house modshift summary pages, implemented as a
+display-only change in `inhouse/modshift_page.py`:
+
+- **Primary/Odd/Even share one common y-range** (union of the three
+  per-panel autoscaled ranges) so the three flux curves compare directly —
+  TEC autoscales each panel to its own extremes, which visually
+  exaggerates/hides the odd‑even depth asymmetry the OE statistic measures.
+  The Sec/Ter/Pos row keeps per-panel autoscaling.
+- **Axis labels de-redundant:** the `Phase` x-label is printed only on the
+  bottom row; the `Flux (ppm)` y-label only on the leftmost panel of each
+  zoom row (Primary, Secondary); y-tick numbers hidden off the leftmost
+  panel of each row. The full-phase and convolved rows keep their y-label
+  but drop the x-label.
+- **Free real-estate goes to the plots:** figure 8.5×12.8 → 8.5×13.8 in,
+  zoom rows carry the largest height ratios (3.3 vs 2.7), row/column
+  gutters shrank (hspace 0.62→0.50, wspace 0.90→0.60).
+- **Verified display-only:** anchor 64214215 re-rendered with vs without
+  the change — every stats-JSON field identical (only label/pdf paths
+  differ). Regression test `tests/agent/test_sme_page_layout.py`
+  (shared ylim, per-panel label rules, figsize, stats determinism across
+  renders) passes.
+
 ### Pre-share hardening: determinism + degenerate-input sweeps; two latent engine fixes
 Robustness pass ahead of sharing with the SPOC / TESS‑MIT SMEs
 (`inhouse/docs/decision_inhouse_vs_tec.md` §Degenerate‑input hardening):
