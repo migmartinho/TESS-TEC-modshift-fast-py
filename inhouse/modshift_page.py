@@ -123,7 +123,21 @@ def _scale(flux_rel: np.ndarray, model_rel: np.ndarray) -> float:
 
 def _outlier_keep(resid: np.ndarray, phase: np.ndarray,
                   window: float) -> np.ndarray:
-    """Per-point local-median MAD rejection (DO_SHIFT L604-651). phase/window in same units."""
+    """Per-point local-median MAD rejection (DO_SHIFT L604-651). phase/window in same units.
+
+    Vectorized 2026-10-27 (parity-preserving): each point's window
+    segment resid_s[lo[i]:hi[i]] is gathered with a sliding-window view
+    (padding outside the segment masked to +inf), and the per-row median
+    uses exactly np.median's even rule (v[k-1] + v[k])/2.  Medians of the
+    same value sets are order-independent, so this is bit-identical to
+    the former per-point np.median loop (verified:
+    tests/agent/vectorize_outlier_keep_check.py -- keep sets identical on
+    all 30 anchored-batch calls, and 11 parity stats x 6 pages
+    bit-identical; measured 0.71 s -> 0.16 s (4.3x) on the 87 270-point
+    page, full page 3.87 s -> 2.24 s).
+    NaN inputs fall back to the loop, since selection-based medians do not
+    propagate NaN the way np.median does.
+    """
     n = resid.size
     if n < 3:
         return np.ones(n, dtype=bool)
@@ -137,13 +151,30 @@ def _outlier_keep(resid: np.ndarray, phase: np.ndarray,
     lo = np.searchsorted(phase_s, phase_s - window)
     hi = np.searchsorted(phase_s, phase_s + window)
 
-    def _loc(i: int) -> float:
-        """Local median of resid in the window around point i (or the
-        point's own residual when the window is empty)."""
-        seg = resid_s[lo[i]:hi[i]]
-        return float(np.median(seg)) if seg.size else float(resid_s[i])
+    if not bool(np.isnan(resid_s).any()):
+        widths = hi - lo                                  # >= 1: every window contains i
+        wmax = int(widths.max())
+        # Tail-pad so every window row [lo[i], lo[i]+wmax) is in range, then
+        # advance-index to each point's row (copy, n x wmax).
+        resid_p = np.concatenate([resid_s, np.full(wmax - 1, np.inf)])
+        swv = np.lib.stride_tricks.sliding_window_view(resid_p, wmax)
+        segs = swv[lo]
+        segs = np.where(np.arange(wmax)[None, :] >= (widths[:, None]),
+                        np.inf, segs)                      # mask true padding
+        m2 = np.sort(segs, axis=1)
+        k = widths // 2
+        j_lo = k - (1 - (widths % 2))                       # odd: == k; even: k-1
+        up = np.take_along_axis(m2, k[:, None], axis=1).ravel()
+        dn = np.take_along_axis(m2, j_lo[:, None], axis=1).ravel()
+        local = (up + dn) / 2.0
+    else:
+        # NaN-safe fallback: np.median propagates NaN; the original loop.
+        def _loc(i: int) -> float:
+            seg = resid_s[lo[i]:hi[i]]
+            return float(np.median(seg)) if seg.size else float(resid_s[i])
 
-    local = np.array([_loc(i) for i in range(n)])
+        local = np.array([_loc(i) for i in range(n)])
+
     keep_s = np.abs(resid_s - local) <= sigreject * sigma
     keep = np.empty(n, dtype=bool)
     keep[order] = keep_s

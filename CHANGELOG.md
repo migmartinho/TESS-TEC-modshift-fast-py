@@ -10,6 +10,30 @@ disallowed (AGENTS.md).
 
 ---
 
+## 2026‑10‑27
+
+### Vectorized `_outlier_keep` (parity-preserving)
+The engine's single per-point Python-loop hotspot — `_outlier_keep`, the
+per-point local-median MAD rejection mirroring C++ `DO_SHIFT` L604‑651 —
+was vectorized in `inhouse/modshift_page.py`: each point's phase-window
+segment is gathered with a sliding-window view (outside-segment padding
+masked to +inf) and the per-row median reproduces `np.median`'s even rule
+`(v[k-1] + v[k])/2` exactly. A NaN-safe fallback keeps the original loop.
+
+Parity evidence (`tests/agent/vectorize_outlier_keep_check.py`, run against
+the 15‑TCE anchored batch):
+- **Keep sets bit-identical** old vs new on all 30 pages × 3 call shapes
+  (full data, TAT left/right half);
+- **11 parity stats × 6 pages bit-identical** with the run-2 reference,
+  old-patched engine == new engine;
+- **Measured speedup:** `_outlier_keep` on the 87 270-point page
+  0.710 s → 0.164 s (**4.3x**); full page generation 3.87 s → 2.24 s.
+
+No numerics, no rejection counts, no stat values changed; the change is
+performance-only, bit-exact.
+
+---
+
 ## 2026‑10‑26
 
 ### Edge-behavior audit; dead TEC-quirk branch removed, TAT s=-1 branch documented
