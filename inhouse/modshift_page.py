@@ -729,7 +729,7 @@ def make_modshift_page(time: np.ndarray, flux: np.ndarray,
                        label: str = "",
                        out_pdf: str = "modshift_page.pdf",
                        bins_per_transit: int = 10,
-                       figsize: tuple[float, float] = (8.5, 12.8),
+                       figsize: tuple[float, float] = (8.5, 13.8),
                        dpi: int = 150,
                        b: float | None = None,
                        rp: float | None = None,
@@ -741,6 +741,12 @@ def make_modshift_page(time: np.ndarray, flux: np.ndarray,
     Pri-Pos, Sec-Ter, Sec-Pos), the TAT, OE, DMM and Shape sub-tests,
     writes the PDF page to out_pdf, and returns the complete statistics
     dict (with a 'pdf' key naming the written file).
+
+    Page layout (SME direction, 2026-10-27): the Primary/Odd/Even zoom
+    panels share one common y-range; the ``Phase`` axis label is printed
+    only on the bottom row and the ``Flux (ppm)`` label only on the
+    leftmost panel of each zoom row; the freed label space is used to
+    enlarge the two zoom rows.
     """
     time = np.asarray(time, float)
 
@@ -1174,14 +1180,16 @@ def _render(full: dict[str, Any], M: dict[str, Any], Tat: dict[str, Any],
     # Zoom panels (rows 3 and 4) are made portrait -- taller than they are wide
     # -- so the (potentially shallow) transit dip reads as a strong vertical
     # feature.  The full-phase / convolved rows keep the full width.
-    # Rows 1-2 (full phase + model) are the tall full-width plots; the zoom rows
-    # stay portrait.  A single uniform hspace sizes every inter-row gap to fit
-    # exactly the x-tick labels + "Phase" label + next title (no dead space:
-    # earlier spacer rows got an hspace gap on EACH side, tripling the gap);
-    # a larger bottom margin keeps the LAST row's Phase label in frame.
-    gs = fig.add_gridspec(5, 3, hspace=0.62, wspace=0.9,
-                          left=0.12, right=0.95, top=0.92, bottom=0.055,
-                          height_ratios=[0.55, 3.0, 3.0, 3.0, 3.0])
+    # Layout (SME 2026-10-27): the "Phase" x-label is now printed only on the
+    # bottom row and "Flux (ppm)" only on the leftmost panel of each row, so
+    # the row gaps no longer reserve label space -- hspace shrank from 0.62 to
+    # 0.50, the wspace gutter shrank from 0.90 to 0.60 (no middle-panel
+    # y-labels to hold), and the two zoom rows got extra height ratio (3.0 ->
+    # 3.3) on a taller figure (12.8 -> 13.8 in): the freed real-estate goes
+    # to the plots themselves, as requested.
+    gs = fig.add_gridspec(5, 3, hspace=0.50, wspace=0.60,
+                          left=0.12, right=0.95, top=0.92, bottom=0.06,
+                          height_ratios=[0.55, 2.7, 2.7, 3.3, 3.3])
     ax_table = fig.add_subplot(gs[0, :])
     ax_p2 = fig.add_subplot(gs[1, :])
     ax_p3 = fig.add_subplot(gs[2, :])
@@ -1276,17 +1284,35 @@ def _render(full: dict[str, Any], M: dict[str, Any], Tat: dict[str, Any],
     # middle axis tick reads 0.000 -- and place the model's true dip
     # centre (midpoint of its flat bottom) on it.  The data are already
     # folded around the same transit (dip within a bin of 0).
+    # Label rule (SME 2026-10-27): "Phase" only on the bottom row,
+    # "Flux (ppm)" only on the leftmost panel of each row.
     _zoom(ax_pri, "Primary", 0.0, bins_full, tr_p, tr_mm,
-          [0.0], 0.0 - mc, 1.0, dph, halves=halves, window=zwin)
+          [0.0], 0.0 - mc, 1.0, dph, halves=halves, window=zwin,
+          xlab=False, ylab=True)
     _zoom(ax_odd, "Odd", 0.0, b_odd, tr_p, tr_mm,
-          [0.0], 0.0 - mc, scale_odd, dph, window=zwin)
+          [0.0], 0.0 - mc, scale_odd, dph, window=zwin,
+          xlab=False, ylab=False)
     _zoom(ax_even, "Even", 0.0, b_even, tr_p, tr_mm,
-          [0.0], 0.0 - mc, scale_even, dph, window=zwin)
+          [0.0], 0.0 - mc, scale_even, dph, window=zwin,
+          xlab=False, ylab=False)
+    # SME (2026-10-27): the Primary/Odd/Even flux panels share one common
+    # y-range (the union of the three per-panel autoscaled ranges), so the
+    # three curves compare directly instead of each being rescaled to its
+    # own extremes (TEC autoscales per panel; that visually exaggerates or
+    # hides the odd/even depth asymmetry the OE statistic measures).
+    _lo = min(ax.get_ylim()[0] for ax in (ax_pri, ax_odd, ax_even))
+    _hi = max(ax.get_ylim()[1] for ax in (ax_pri, ax_odd, ax_even))
+    if not (_hi > _lo):
+        _lo, _hi = _lo - 1.0, _lo + 1.0
+    for _ax in (ax_pri, ax_odd, ax_even):
+        _ax.set_ylim(_lo, _hi)
     _zoom(ax_sec, "Secondary", sec_f, bins_full, tr_p, tr_mm,
-          [-1.0, 0.0, 1.0], sec_f - mc, sec_scale, dph, window=zwin)
+          [-1.0, 0.0, 1.0], sec_f - mc, sec_scale, dph, window=zwin,
+          xlab=True, ylab=True)
     if full.get("ter_found", True):
         _zoom(ax_ter, "Tertiary", ter_f, bins_full, tr_p, tr_mm,
-              [-1.0, 0.0, 1.0], ter_f - mc, ter_scale, dph, window=zwin)
+              [-1.0, 0.0, 1.0], ter_f - mc, ter_scale, dph, window=zwin,
+              xlab=True, ylab=False)
     else:
         # No tertiary event found (sigter = 0): TEC omits this panel entirely
         # (modshift.cpp: `if(results.terlowtime/period > -0.25)` guards the
@@ -1295,7 +1321,8 @@ def _render(full: dict[str, Any], M: dict[str, Any], Tat: dict[str, Any],
         ax_ter.axis("off")
     if full.get("pos_found", True):
         _zoom(ax_pos, "Positive", pos_f, bins_full, tr_p, tr_mm,
-              [-1.0, 0.0, 1.0], pos_f - mc, pos_scale, dph, window=zwin)
+              [-1.0, 0.0, 1.0], pos_f - mc, pos_scale, dph, window=zwin,
+              xlab=True, ylab=False)
     else:
         # No positive peak found (sigpos = 0): same as the tertiary panel
         # (modshift.cpp: `if(results.sechightime/period > -0.25)` guards the
@@ -1399,7 +1426,8 @@ def _draw_full(ax: plt.Axes, kp: np.ndarray, kf: np.ndarray,
     hi = hi if hi is not None else 1000.0
     ax.set_ylim(lo, hi)
     ax.yaxis.set_major_locator(ticker.MaxNLocator(nbins=9, integer=True))
-    ax.set_xlabel("Phase")
+    # No x-label here (SME 2026-10-27): the "Phase" axis label is drawn only
+    # on the bottom row of the page; the tick numbers carry the scale.
     ax.set_ylabel("Flux (ppm)")
     ax.set_title("Full phase: data (points) + model fit", fontsize=10)
     ax.legend(loc="upper right", fontsize=8, ncol=3, framealpha=0.85)
@@ -1486,7 +1514,8 @@ def _draw_conv(ax: plt.Axes, x: np.ndarray, y: np.ndarray,
         span = max(hi - lo, 200.0)
         ax.set_ylim(lo - 0.12 * span, hi + 0.12 * span)
     ax.yaxis.set_major_locator(ticker.MaxNLocator(nbins=9, integer=True))
-    ax.set_xlabel("Phase")
+    # No x-label here (SME 2026-10-27): "Phase" is printed only on the bottom
+    # row of the page; the tick numbers carry the scale on this row.
     ax.set_ylabel("Flux (ppm)")
     ax.set_title("Convolved depth + FA1 significance", fontsize=10)
     ax.legend(loc="center right", fontsize=8, framealpha=0.85)
@@ -1580,7 +1609,8 @@ def _zoom(ax: plt.Axes, title: str, center: float,
           bins_dx: Sequence[float], model_dx: float,
           scale: float, durophase: float,
           halves: tuple[float, float] | None = None,
-          window: tuple[float, float] | None = None) -> None:
+          window: tuple[float, float] | None = None,
+          xlab: bool = True, ylab: bool = True) -> None:
     """Zoom panel centred on the engine-detected feature phase `center`
     (feature time / period, exactly as TEC builds `lowtime/period` -- the
     model is NOT snapped to any local data extremum).
@@ -1668,10 +1698,18 @@ def _zoom(ax: plt.Axes, title: str, center: float,
     span = max(abs(ymin), abs(ymax), 1e-6)
     pad = 0.14 * span
     ax.set_ylim(ymin - pad, ymax + pad)
-    ax.set_xlabel("Phase")
-    ax.set_ylabel("Flux (ppm)")
-    ax.set_title("%s" % title, fontsize=11)
+    # Axis labels (SME 2026-10-27): the "Phase" x-label is printed only on
+    # the bottom row of the page, and the "Flux (ppm)" y-label only on the
+    # LEFTMOST panel of each two-column row; the tick numbers remain on
+    # every panel so the per-panel windows still read standalone.
+    if xlab:
+        ax.set_xlabel("Phase")
+    if ylab:
+        ax.set_ylabel("Flux (ppm)")
+    else:
+        ax.tick_params(axis="y", labelleft=False)
     _detail_yaxis(ax)
+    ax.set_title("%s" % title, fontsize=11)
 
 
 def _demo_inputs(noise_ppm: float = 25.0,

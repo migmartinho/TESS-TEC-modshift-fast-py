@@ -278,6 +278,27 @@ page’s time reference), and the transit **Duration** (fitted T14, days).
 **red text = flagged** (see §6). “red = flagged” is noted at the right of the
 box.
 
+### Axis labels and composition (SME direction, 2026-10-27)
+
+- **Shared y-range:** the Primary, Odd and Even zoom panels all use ONE
+  common y-range — the union of the three per-panel autoscaled ranges —
+  so the three fluxes compare directly (TEC autoscales each panel to its
+  own extremes, which visually exaggerates or hides the odd/even depth
+  asymmetry the OE statistic measures). The Secondary/Tertiary/Positive
+  row keeps per-panel autoscaling (different features, different depths).
+- **Axis labels:** the `Phase` x‑axis label is printed **only on the
+  bottom row**, and the `Flux (ppm)` y‑axis label **only on the leftmost
+  panel of each zoom row** (Primary, Secondary). Tick numbers remain on
+  every panel. The full‑phase and convolved rows keep their y‑labels but
+  no x‑label.
+- **Real‑estate:** the freed label space is used to enlarge the plots —
+  figure 8.5×13.8 in (was 8.5×12.8), zoom rows carry the largest height
+  ratios (3.3 vs 2.7 for the full/conv rows), and the inter‑row/column
+  gutters shrank (hspace 0.62→0.50, wspace 0.90→0.60).
+- Display‑only: none of this touches the statistics (verified: a baseline
+  render and a re‑render with the new layout are identical in every stats
+  JSON field — `tests/agent/test_sme_page_layout.py`).
+
 ---
 
 ## 5. The plots
@@ -376,8 +397,10 @@ any systematic or genuine asymmetry shows as one half lifting off. This
 visualises the TAT statistic (§6).
 
 **Y axis (all zooms):** ppm; autoscaled to the window content (data ± error
-bars, all model curves, and the 0 baseline) with ~14% padding and 9 integer
-ticks — so even shallow features read with fine ppm resolution.
+bars, all model curves, and the 0 baseline) with ~14% padding and fine
+integer ticks — so even shallow features read with fine ppm resolution.
+**Exception (SME 2026-10-27):** Primary/Odd/Even then get a *shared*
+common y-range (union of the three), see §4.
 
 ---
 
