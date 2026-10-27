@@ -614,6 +614,32 @@ modshift stage alone for one TCE — a modest gain, not an order of magnitude
 (see `inhouse/docs/comparison_TIC64214215.md` §8–9 for the measured breakdown and the
 run-TEC-vs-use-page verdict at scale).
 
+**Fair batch comparison — “up to the modshift page” only (2026-10-27).**
+Counting the TEC chain **only up to and including the two modshift page
+steps** (everything from run start through `ses_mes`, flux triage,
+`modshift1` + `modshift2`; the steps after the page add ≤ 5 s in our
+recorded runs): from the per-step wall times in the chain `summary.json`s
+(shared 72-core node, under contention):
+
+| batch | chain min | chain median | chain max | did not reach the page within a 1 h budget |
+|---|---|---|---|---|
+| 15-TCE (10-26) | 10.7 min | **18 min** | 42 min | 0/7 |
+| wave-1 (10-27) | 52 s | **13 min** | 45 min | 3/12 |
+| strata (10-27) | 60 s | **14 min** | 52 min | 8/25 |
+
+`ses_mes` alone is 85–95 % of the chain total per TCE (multi-candidate
+shallow targets are the ones that blow past 1 h). The in-house engine’s
+entire run *is* “up to the page”: median 5.5 s, 3–19.6 s typical on the
+15-TCE batch, 20–106 s on the multi-candidate/shallow corner (7 s and
+31 s for anchor 64214215 and TIC 258827113 p2 re-rendered 2026-10-27).
+Fair ratio: **≈ 100–200× typical, ≈ 30–500× in the slow corner, and the
+chain silently drops a TCE at any fixed wall budget below its own per-TCE
+cost while the in-house engine completes it** (11/37 rows hit the 1 h
+timeout this week). Caveat: both sides on the same contended node —
+`ses_mes` is serial and unlogged, so its wall time is the most
+contention-sensitive piece (observed 2 min–40 min for similar TCEs);
+quote the band, not the point.
+
 The wrapper can now break that wall time down natively: `modshift_tess.py
 --timing-out` times conditioning / trapezoid fit / page render per detrend
 into a per-job `timing.json`, and `tec_page_wrapper.py --timing` prints a
