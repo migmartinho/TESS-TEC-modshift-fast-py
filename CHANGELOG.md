@@ -12,6 +12,29 @@ disallowed (AGENTS.md).
 
 ## 2026‑10‑27
 
+### TAT per-component breakdown: TIC 258827113 candidate 2 (EB P/2 frame split)
+Investigation of the p2 page the SMEs were reviewing (in-house TAT
+2.095 alt / 0.879 med vs TEC oracle 1.093 / 1.110, and Pri/Sec off by
+>10x). Findings in `inhouse/docs/tat_p2_258827113.md`:
+
+- The TEC recorded trapezoid sits on the **deep** companion eclipse
+  (24,000 ppm) while the in-house production fit anchored on
+  candidate 2's own epoch (the 1156 ppm eclipse) — exactly P/2 apart.
+  Every page statistic is therefore computed on a different eclipse:
+  a fit-basin ambiguity, not an engine defect.
+- At the chain's **true** fitted (P, To), the in-house TAT halves
+  (left/right tdepth + depsig) match the C++ (instrumented working
+  copy, arithmetic untouched) to <0.01 ppm on a 24,000 ppm depth, and
+  the combined TAT agrees to ±0.001 (alt 1.1102 vs 1.1090 C++ /
+  1.0928 recorded; med 1.1067 vs 1.1072 C++ / 1.1098 recorded).
+- TAT is a sub-percent L/R residual: a 16 s epoch offset (pri-LOCK
+  scan) moved C++ TAT 1.109 → 2.170 with unchanged component
+  agreement — TAT probes must anchor at the trapezoid-center epoch.
+
+New scripts (read-only w.r.t. TEC): `tests/agent/tat_breakdown_258827113_p2.py`,
+`tests/agent/tat_true_to_258827113_p2.py`; debug C++ print-only copy
+kept in `/tmp/opencode/tatdbg/` (node-local).
+
 ### SME page-layout direction: shared P/O/E y-range, de-redundant axis labels, bigger plots
 SME feedback on the in-house modshift summary pages, implemented as a
 display-only change in `inhouse/modshift_page.py`:
