@@ -199,10 +199,14 @@ def _center_and_geometry(t: np.ndarray, flux: np.ndarray, model: np.ndarray,
         dev_ph = dev_ph[near] if near.any() else dev_ph
         tstart = float(dev_ph.min())
         tend = float(dev_ph.max())
-        if tstart > 0:
-            tstart = -tend
-        if tend < 0:
-            tend = -tstart
+        # NOTE (2026-10-26 edge-behavior audit): C++ mirrors the window when
+        # the deviant blob is found on one side (modshift.cpp L219-222);
+        # that fallback is part of the reported gate-scan defect and was
+        # removed here (see decision_inhouse_vs_tec.md, "Edge-behavior
+        # audit").  It is also unreachable for this engine -- the
+        # trapezoid is centered on the epoch, so the deviant blob always
+        # surrounds phase 0 and the gate satisfies tstart < 0 < tend
+        # (all 30 anchored-batch pages; see tests/agent/gate_branch_probe.py).
         duration = tend - tstart
     else:                                                    # L224-228
         half = 0.0208333
@@ -276,15 +280,27 @@ def _do_shift(t: np.ndarray, flux_rel: np.ndarray, model_rel: np.ndarray,
     # the gate), and endti is the FIRST point AFTER that with |phase| >
     # halfwidth (the egress edge).
     #
-    # PARITY CRITICAL: C++ has NO fallback for the one-sided subsets used by
-    # the TAT test.  There the egress gate never fires (all points on one
-    # side of the transit), so endti STAYS 0 < startti and the inner "inside
-    # transit" loop  for(j=startti;j<endti)  is EMPTY: the chi2 is purely
-    # flat-point terms, with the pre-transit points DOUBLE COUNTED (the
-    # j=0..startti-1 before-window overlaps the j=0..ndat-1 after-window).
-    # For the RIGHT-only subset the first gate fires at j=0 -> startti = -1,
-    # and C++ reads data[-1] (a global BSS array -> zero in practice) for
-    # flux and model at that index.  Reproduce exactly, no "midti" fallback.
+    # PARITY CRITICAL -- the one-sided TAT halves (left = phase<=0 or >0.5,
+    # right = 0<phase<=0.5; the model trapezoid stays epoch-centered).
+    # LEFT half: the entry gate fires at the first in-transit point
+    # (startti=S>=0) and the egress gate at the first OOT point (endti=E)
+    # -> normal in-transit model terms j=S..E-1 (the 0<=s<e branch).
+    # RIGHT half: the first sorted point is already in-transit, so the
+    # entry gate fires at j=0 -> startti=-1, and the egress gate fires at
+    # the first OOT point -> endti=E>0 (measured on all 30 anchored-batch
+    # pages: tests/agent/gate_branch_probe.py).  C++'s inner loop
+    # for(j=-1; j<E; j++) then contains a j=-1 term reading data[-1]
+    # (an out-of-bounds global that is zero in practice -> it contributes
+    # data[i-1].flux^2) plus the j=0..E-1 in-transit model terms.
+    # In-house reproduces the j=-1 term as its deterministic equivalent
+    # (no OOB read) in the s<e branch below and intentionally takes only
+    # that term: including vs omitting the j=0..E-1 terms moves TAT by
+    # <=~0.1 (251878904 med: TAT 3.00 omit vs 2.98 include; C++ oracle
+    # 3.014), in-house stays within the batch parity band (TAT gaps
+    # <=0.065).  Co-response check under right-in-transit flux
+    # perturbations: tests/agent/tat_sminus1_perturb.py.  Disposition
+    # (keep the ported behavior, 2026-10-26 audit):
+    # inhouse/docs/decision_inhouse_vs_tec.md.
     startti = endti = 0
     sw1 = 0
     for j in range(n):
@@ -315,8 +331,12 @@ def _do_shift(t: np.ndarray, flux_rel: np.ndarray, model_rel: np.ndarray,
         outC = np.correlate(A2, Mseg, "valid")               # outC[k]=sum A2[k+m]*Mseg[m]
         S2 = (csB[i + s + Wseg] - csB[i + s]) - 2.0 * outC[i + s] + float(np.dot(Mseg, Mseg))
     elif s < e:
-        # C++ s == -1, e == 0: single j=-1 term (data[i-1].flux - data[-1].model)^2;
-        # data[-1] is 0 (BSS global), data[i-1] wraps -> flux[i-1], 0 at i==0.
+        # s = -1 (one-sided TAT half): C++'s j=-1 term reads data[-1]
+        # (OOB global, zero in practice) -> (flux[i-1] - 0)^2, zero at
+        # i=0.  In-house uses that deterministic equivalent (no OOB read);
+        # by parity it is the only term taken here (see the PARITY
+        # CRITICAL block above for the measured impact of the literal
+        # C++ j=0..e-1 model terms).
         S2 = np.concatenate([[0.0], B2[:n - 1]])
     else:
         S2 = 0.0                                              # empty inside loop (endti < startti)

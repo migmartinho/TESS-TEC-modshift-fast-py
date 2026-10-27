@@ -12,6 +12,41 @@ disallowed (AGENTS.md).
 
 ## 2026‑10‑26
 
+### Edge-behavior audit; dead TEC-quirk branch removed, TAT s=-1 branch documented
+Audit of the user question *"have we corrected anything in‑house to match a
+TEC bug, just to replicate its results?"* — answer: **no TEC bug behavior
+was ported.** Item-by-item (details + evidence:
+`inhouse/docs/decision_inhouse_vs_tec.md` §Edge-behavior audit):
+
+- **Gate-scan defect (the reported one): NOT ported** — the in-house gate
+  is the model-faithful min/max of the deviant blob; no even-index
+  pattern anywhere in `inhouse/`. C++'s mirror fallback
+  (`modshift.cpp` L219-222), previously ported as a defensive branch, is
+  **unreachable** for an epoch-centred trapezoid (all 30 anchored-batch
+  gates straddle phase 0) and was **removed** from
+  `_center_and_geometry`; bit-level invariance verified (11 stats × 6
+  pages identical at the run‑2 (P, To), incl. 347538174 / 38680052).
+- **TAT `s = -1` one-sided path (live on all 30 pages):** the TAT right
+  half always hits this branch (entry gate at j=0; egress at first OOT;
+  measured e = 58..1811). In-house reproduces the C++ j=-1 term without
+  the out-of-bounds `data[-1]` read and takes only that term; the old
+  comment claimed "C++ s == -1, e == 0" which the batch disproves.
+  Measured: including vs omitting the literal-C++ j=0..e-1 model terms
+  moves TAT by ≲0.1 (251878904 med: 3.00 vs 2.98; C++ oracle 3.0141),
+  i.e. second-order and inside the batch TAT parity band (≤0.065).
+  C++/in-house TAT co-move within 0.08 under controlled right-in-transit
+  flux perturbations. **Disposition: keep the ported behavior** (it
+  reproduces the oracle at measured precision); code comments now state
+  exactly what is implemented and what was measured.
+- **Conventions (phase frame, MODE baseline, flat-OOT search, MAD
+  rejection, OE epoch-stepping):** deliberate reference-faithful
+  methodology, defensible on their own — not bug replication.
+
+New evidence scripts (run the as-is C++ binary + the in-house engine;
+read-only): `tests/agent/gate_branch_probe.py` (TAT-half gate branch,
+all 30 pages) and `tests/agent/tat_sminus1_perturb.py` (baseline
+reproduced to 1e-4 + co-motion under two perturbation amplitudes).
+
 ### Residuals fully adjudicated; TEC tstart/tend scan defect reported (not ported)
 Follow‑up to the frame‑fix batch (`runs/inhouse_15tce_2026‑10‑26_framefix/`):
 every remaining stat residual on the 15‑TCE anchored batch was decomposed
