@@ -295,6 +295,9 @@ explicitly flagged, never masked by float equality.
   `tests/agent/stage_products.py`, planet-aware parity harness
   `tests/agent/engine_check_all_15tce.py` (EC_CHAIN / EC_ARTS / EC_CSV /
   EC_OUT env-parameterized, planet-2+ aware).
+- Reproducibility: `inhouse/docs/reproduce_evidence.md` runbook +
+  `tests/agent/agent_env.py` (TEC_REPO / TEC_SCRATCH / EC_REF
+  indirection; evidence scripts carry no unoverridable node paths).
 - In-house wrapper cold-cache MAST resolution bug (astroquery
   `Observations.download_file` local-write failure): §Population-
   coverage sample v2, decision (2) — pre-staging is the mitigation; a

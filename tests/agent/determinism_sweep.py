@@ -32,13 +32,20 @@ import sys
 
 import numpy as np
 
-REPO = "/nobackupp19/msaragoc/work_dir/TESS-ExoClass"
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import agent_env  # noqa: E402  (local tests/agent support module)
+
+REPO = agent_env.repo()
+SCRATCH = agent_env.scratch()
 sys.path.insert(0, os.path.join(REPO, "tests", "agent"))
 sys.path.insert(0, os.path.join(REPO, "inhouse"))
 import engine_check_all_15tce as ec  # noqa: E402
 import modshift_page as mp  # noqa: E402
 
-REF = "/tmp/opencode/engine_check_15tce_v2.json"
+# Run-2 (P, To) reference produced by the parity harness (EC_OUT of the
+# anchored batch); override with EC_REF on a node that has it elsewhere.
+REF = os.environ.get(
+    "EC_REF", os.path.join(SCRATCH, "engine_check_15tce_v2.json"))
 STATS = ("sigpri", "sigsec", "sigter", "sigpos", "sigoe", "dmm",
          "shape", "siglr", "sigfa1", "sigfa2", "fred")
 PAGES = (("0000000012938488", "med", 1), ("0000000012938488", "alt", 2),
@@ -79,7 +86,7 @@ def run_thread_variant(tic: str, page: str, nthreads: int
     out = subprocess.run(
         [sys.executable, os.path.abspath(__file__),
          "--run-page", tic, page,
-         "--pdf", "/tmp/opencode/det_thr%s.pdf" % nthreads],
+         "--pdf", os.path.join(SCRATCH, "det_thr%d.pdf" % nthreads)],
         env=env, capture_output=True, text=True, timeout=600)
     if out.returncode != 0:
         raise RuntimeError("thread-variant run failed:\n" + out.stderr[-400:])
@@ -90,7 +97,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--run-page", nargs=2, metavar=("TIC", "med|alt"),
                     help="subprocess mode: run one page, print JSON stats")
-    ap.add_argument("--pdf", default="/tmp/opencode/det_page.pdf")
+    ap.add_argument("--pdf", default=os.path.join(SCRATCH, "det_page.pdf"))
     args = ap.parse_args()
     if args.run_page:
         tic, page = args.run_page
@@ -102,8 +109,9 @@ def main() -> int:
     base: dict = {}
     for tic, page, idx in PAGES:
         # A: 3 in-process runs
-        runs = [run_page(tic, page, idx, "/tmp/opencode/det_%s_%s_%d.pdf"
-                         % (tic, page, i + 1)) for i in range(3)]
+        runs = [run_page(tic, page, idx, os.path.join(
+                     SCRATCH, "det_%s_%s_%d.pdf" % (tic, page, i + 1)))
+                for i in range(3)]
         ok_ab, diff_ab = bit_equal(runs[0], runs[1])
         ok_bc, diff_bc = bit_equal(runs[1], runs[2])
         if not (ok_ab and ok_bc):

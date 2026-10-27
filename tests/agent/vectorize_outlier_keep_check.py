@@ -18,12 +18,14 @@ required -- the in-house engine + the run-2 reference JSON):
      for all 15 TCEs x 2 pages -> keep arrays must be IDENTICAL.
   2. Engine stats: ``make_modshift_page`` at the run-2 (P, To) with the
      old function (monkeypatched) vs the new function vs the run-2
-     reference (``/tmp/opencode/engine_check_15tce_v2.json``), 6 pages,
+     reference (EC_REF, default the scratch dir's
+     ``engine_check_15tce_v2.json``), 6 pages,
      11 stats each -> bit-identical (1e-9).
   3. Benchmark: old vs new on the 87 270-point page (219854519 med),
      both the ``_outlier_keep`` call and the full page generation.
 
-Read-only (writes only a scratch PDF under /tmp/opencode).
+Read-only (writes only scratch PDFs under TEC_SCRATCH, default
+/tmp/opencode).
 """
 
 import os
@@ -33,7 +35,11 @@ import time
 
 import numpy as np
 
-REPO = "/nobackupp19/msaragoc/work_dir/TESS-ExoClass"
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import agent_env  # noqa: E402  (local tests/agent support module)
+
+REPO = agent_env.repo()
+SCRATCH = agent_env.scratch()
 sys.path.insert(0, os.path.join(REPO, "tests", "agent"))
 sys.path.insert(0, os.path.join(REPO, "inhouse"))
 import engine_check_all_15tce as ec  # noqa: E402
@@ -128,7 +134,8 @@ def check_engine() -> int:
     """Check 2: 11 stats x 6 pages bit-identical (old vs new vs run-2 ref)."""
     import json
     ref = {r["tic"]: r for r in json.load(
-        open("/tmp/opencode/engine_check_15tce_v2.json"))}
+        open(os.environ.get(
+            "EC_REF", os.path.join(SCRATCH, "engine_check_15tce_v2.json"))))}
     pages = [("0000000012938488", "med", 1), ("0000000012938488", "alt", 2),
              ("0000000347538174", "med", 1), ("0000000347538174", "alt", 2),
              ("0000000038680052", "med", 1), ("0000000038680052", "alt", 2)]
@@ -146,7 +153,7 @@ def check_engine() -> int:
             p, to = (ref[tic]["pages"][page]["P_fit"],
                      ref[tic]["pages"][page]["To_fit"])
             args = dict(period=p, epoch=to,
-                        out_pdf="/tmp/opencode/vk_page.pdf")
+                        out_pdf=os.path.join(SCRATCH, "vk_page.pdf"))
             mp._outlier_keep = _outlier_keep_old
             full_old = mp.make_modshift_page(
                 a[:, 0], 1.0 + a[:, 1], model=1.0 + a[:, 2], **args)
@@ -187,7 +194,8 @@ def bench() -> None:
     a = np.loadtxt(f)
     p0, _ = ec.seed_params(ec.jobdir_of(tic, lab))
     p, to = ec.estimate_fit(a, p0)
-    args = dict(period=p, epoch=to, out_pdf="/tmp/opencode/vk_bench.pdf")
+    args = dict(period=p, epoch=to,
+                out_pdf=os.path.join(SCRATCH, "vk_bench.pdf"))
     orig = mp._outlier_keep
     try:
         mp._outlier_keep = _outlier_keep_old

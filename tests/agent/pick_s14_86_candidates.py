@@ -34,7 +34,10 @@ import os
 import re
 import sys
 
-REPO = "/nobackupp19/msaragoc/work_dir/TESS-ExoClass"
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import agent_env  # noqa: E402  (local tests/agent support module)
+
+REPO = agent_env.repo()
 sys.path.insert(0, os.path.join(REPO, "inhouse"))
 import tec_products  # noqa: E402
 
@@ -43,7 +46,7 @@ BATCH_S14_86 = {"277507814", "347538174", "64214215", "311703724",
                 "207425203", "416368336", "12938488", "219854519"}
 N_SAMPLE = 66          # screen this many (roughly 1/158 of the catalog)
 N_PICK = 12            # how many to run
-CACHE = "/tmp/opencode/s14_86_screen"
+CACHE = os.path.join(agent_env.scratch(), "s14_86_screen")
 CAD_PER_DAY = 720.0    # 2-min cadence
 
 
@@ -167,6 +170,7 @@ def main() -> int:
             r = fut.result()
             if r:
                 rows.append(r)
+
     def plausible(r: dict) -> bool:
         """A physically plausible TCE (the parity target class): planet
         depth, sane stellar radius, a planet radius.  Excludes the
@@ -201,7 +205,8 @@ def main() -> int:
         f.write("uid,target_id,sector_run,mode\n")
         for r in picks:
             f.write("%s-1-S14-86,%s,14-86,2min\n" % (r["tic"], r["tic"]))
-    with open("/tmp/opencode/s14_86_ext_screen.json", "w") as f:
+    with open(os.path.join(agent_env.scratch(), "s14_86_ext_screen.json"),
+              "w") as f:
         json.dump({"screened": rows, "picked": picks,
                    "n_pick": N_PICK_USED}, f, indent=1)
     print("CSV: %s (%d rows)" % (cpath, len(picks)))

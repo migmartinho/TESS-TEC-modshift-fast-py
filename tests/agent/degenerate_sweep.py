@@ -21,7 +21,8 @@ Two tiers:
     Each must run to completion; pri>0 is required on the clean
     single-transit case only.
 
-Read-only apart from scratch PDFs under /tmp/opencode.
+Read-only apart from scratch PDFs under the TEC_SCRATCH dir
+(default ``/tmp/opencode``).
 """
 
 import os
@@ -29,7 +30,11 @@ import sys
 
 import numpy as np
 
-REPO = "/nobackupp19/msaragoc/work_dir/TESS-ExoClass"
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import agent_env  # noqa: E402  (local tests/agent support module)
+
+REPO = agent_env.repo()
+SCRATCH = agent_env.scratch()
 sys.path.insert(0, os.path.join(REPO, "inhouse"))
 import modshift_page as mp  # noqa: E402
 
@@ -116,7 +121,7 @@ def unit_sweeps() -> None:
 
 def engine_sweeps() -> None:
     print("\n-- engine: make_modshift_page --")
-    pdf = "/tmp/opencode/degen_%s.pdf"
+    pdf = os.path.join(SCRATCH, "degen_%s.pdf")
     cases = (
         # (name, synth kw, pri_expected) -- pri_expected: True = clean run
         # with pri>0; False = clean run (no pri requirement); None = the

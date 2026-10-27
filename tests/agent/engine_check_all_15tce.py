@@ -52,16 +52,27 @@ import time
 
 import numpy as np
 
-REPO = "/nobackupp19/msaragoc/work_dir/TESS-ExoClass"
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import agent_env  # noqa: E402  (local tests/agent support module)
+
+REPO = agent_env.repo()
+SCRATCH = agent_env.scratch()
 # Batch parameters (env-overridable so the same harness serves any batch:
 # the S14-86 extended sample uses EC_CHAIN / EC_ARTS / EC_CSV / EC_OUT).
-CHAIN = os.environ.get("EC_CHAIN", "/tmp/opencode/chain_15tce_seeded")
-ARTS = os.environ.get(
-    "EC_ARTS", os.path.join(REPO, "runs", "tec_chain_15tce_seeded_2026-10-26"))
-CSVF = os.environ.get(
-    "EC_CSV", os.path.join(REPO, "data", "tec_run_inputs_10-15-2026_1056.csv"))
-OUT = os.environ.get("EC_OUT", "/tmp/opencode/engine_check_15tce_v2.json")
-WORKDIR = "/tmp/opencode"  # C++ writes asrun-outfile*.dat into the CWD
+# Resolved to absolute paths: the as-is C++ binary runs with
+# ``cwd=WORKDIR`` (not the caller's CWD), so a relative EC_ARTS/EC_CHAIN
+# would not resolve.
+CHAIN = os.path.abspath(os.environ.get(
+    "EC_CHAIN", os.path.join(SCRATCH, "chain_15tce_seeded")))
+ARTS = os.path.abspath(os.environ.get(
+    "EC_ARTS", os.path.join(
+        REPO, "runs", "tec_chain_15tce_seeded_2026-10-26")))
+CSVF = os.path.abspath(os.environ.get(
+    "EC_CSV", os.path.join(
+        REPO, "data", "tec_run_inputs_10-15-2026_1056.csv")))
+OUT = os.path.abspath(os.environ.get(
+    "EC_OUT", os.path.join(SCRATCH, "engine_check_15tce_v2.json")))
+WORKDIR = SCRATCH  # C++ writes asrun-outfile*.dat into the CWD
 LOCK_TOL = 0.25   # |C++pri - oracle_pri| gate before a To lock-in scan
 LOCK1_HALF = 0.002  # first lock-in window, days (+/- ~1.7 min)
 LOCK1_STEP = 0.0002  # ~10 s
@@ -145,10 +156,13 @@ def seed_params(jobdir: str) -> tuple[float, float]:
     """(P_seed, To_seed) from the chain's pre-fit snapshot (pkl).
 
     Both pages carry the same seed; used only as a sanity reference for
-    the trapezoid-extracted (P_fit, To_fit).
+    the trapezoid-extracted (P_fit, To_fit).  (nan, nan) when the chain
+    never reached the fit stage (e.g. flux-triage rejected the TCE).
     """
     _ensure_pgmcmc()
     pkl = os.path.join(jobdir, "modshift_1_runstart.pkl")
+    if not os.path.exists(pkl):
+        return float("nan"), float("nan")
     with open(pkl, "rb") as fh:
         d = pickle.load(fh)
     bp = np.asarray(d.bestphysvals, float)
@@ -197,14 +211,15 @@ def estimate_fit(a: np.ndarray, p_seed: float) -> tuple[float, float]:
 
 
 def cpp_asrun(jobdir: str, tfile: str, p_eff: float, to: float,
-              tic16: str) -> dict | None:
+              tic16: str, planet: int = 1) -> dict | None:
     """Run the as-is job-directory C++ binary; return the full row.
 
     Returns the 11 statistics (pri..fred) plus the diagnostic tail
     (prilow..depsig) that the asrun print carries (modshift.cpp L258).
     """
+    token = "%s_%02d" % (tic16, planet)
     cmd = [os.path.join(jobdir, "modshift"), tfile, "asrun",
-           "%s_01" % tic16, "%.15f" % p_eff, "%.15f" % to, "0"]
+           token, "%.15f" % p_eff, "%.15f" % to, "0"]
     try:
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=3600,
                            cwd=WORKDIR)
@@ -363,6 +378,13 @@ def main() -> None:
         rec = {"tic": tic16, "pn": pn, "run": lab,
                "P_seed": p_seed, "To_seed": to_seed, "pages": {}}
         results.append(rec)
+        if not np.isfinite(p_seed):
+            for page, _idx in (("med", 1), ("alt", 2)):
+                rec["pages"][page] = {"skip": "chain never reached the "
+                                              "fit stage (flux-triage "
+                                              "reject?)"}
+            save(results)
+            continue
         for page, idx in (("med", 1), ("alt", 2)):
             done = prior.get((tic16, pn, lab), {}).get(page)
             if done is not None:

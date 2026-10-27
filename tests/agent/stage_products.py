@@ -36,7 +36,10 @@ import os
 import re
 import sys
 
-REPO = "/nobackupp19/msaragoc/work_dir/TESS-ExoClass"
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import agent_env  # noqa: E402  (local tests/agent support module)
+
+REPO = agent_env.repo()
 sys.path.insert(0, os.path.join(REPO, "inhouse"))
 import tec_page_wrapper as tw  # noqa: E402
 import tec_products  # noqa: E402
@@ -124,7 +127,8 @@ def main() -> int:
             print(tic16, "p%d  XML-MISSING-PLANET" % pn)
             continue
         d = tec_products.resolve_run_dvt(
-            hit, [a.out, a.out], "/tmp/opencode/stage_dummy_cache",
+            hit, [a.out, a.out],
+            os.path.join(agent_env.scratch(), "stage_dummy_cache"),
             local_only=True)
         if d is None:
             print(tic16, "p%d  DVT-RESOLVE-FAIL" % pn)

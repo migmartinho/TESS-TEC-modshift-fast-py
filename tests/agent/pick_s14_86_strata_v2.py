@@ -57,7 +57,10 @@ import re
 import sys
 import urllib.request
 
-REPO = "/nobackupp19/msaragoc/work_dir/TESS-ExoClass"
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import agent_env  # noqa: E402  (local tests/agent support module)
+
+REPO = agent_env.repo()
 sys.path.insert(0, os.path.join(REPO, "inhouse"))
 import tec_products  # noqa: E402
 
@@ -70,7 +73,7 @@ WAVE1 = {"24426191", "121016739", "198182825", "219788862", "233060572",
 CAD_PER_DAY = 720.0        # 2-min cadence
 MAST_DLT = ("https://mast.stsci.edu/api/v0.1/Download/file/"
             "?uri=mast:TESS/product/{name}")
-CACHE = "/tmp/opencode/s14_86_strata_v2_screen"
+CACHE = os.path.join(agent_env.scratch(), "s14_86_strata_v2_screen")
 
 # (stratum id, how many picks) -- the sample design
 BUCKETS = [("p2plus", 4), ("eb_deep", 3), ("blend_artifact", 3),
@@ -357,7 +360,8 @@ def main() -> int:
         for g in picks:
             f.write("%s-%d-S14-86,%s,14-86,2min,%d\n"
                     % (g["tic"], g["pnum"], g["tic"], g["pnum"]))
-    with open("/tmp/opencode/s14_86_strata_v2_screen.json", "w") as f:
+    with open(os.path.join(agent_env.scratch(),
+                           "s14_86_strata_v2_screen.json"), "w") as f:
         json.dump({"screened": rows, "picks": picks,
                    "n_picks": len(picks)}, f, indent=1)
     print("CSV: %s (%d rows)" % (cpath, len(picks)))

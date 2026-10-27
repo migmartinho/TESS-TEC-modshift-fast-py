@@ -6,18 +6,23 @@ gate (min/max of deviant points of the transit crossing phase 0), for all
 
 Reports per page: both gates, nintrans (raw in-gate count), the delta, and
 the approximate pri impact sqrt(nintrans) ratio.
-Writes /tmp/opencode/gate_inventory_15tce.json.
+Writes ``$TEC_SCRATCH/gate_inventory_15tce.json`` (default `/tmp/opencode`).
 """
 
 import glob
 import json
 import os
+import sys
 
 import numpy as np
 
-from c_gate_sim import c_phase, cpp_scan, ih_gate, load
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import agent_env  # noqa: E402  (local tests/agent support module)
 
-REPO = "/nobackupp19/msaragoc/work_dir/TESS-ExoClass"
+from c_gate_sim import c_phase, cpp_scan, ih_gate, load  # noqa: E402
+
+REPO = agent_env.repo()
+SCRATCH = agent_env.scratch()
 IH = REPO + "/runs/inhouse_15tce_2026-10-26_framefix"
 
 TCE = {
@@ -83,9 +88,10 @@ def main() -> None:
     diff = [r for r in rows if r["gate_cpp"] != r["gate_ih"]]
     print(f"\n{len(diff)}/30 pages: C++ parity-scan gate differs from "
           f"in-house model-faithful gate")
-    with open("/tmp/opencode/gate_inventory_15tce.json", "w") as fh:
+    out = os.path.join(SCRATCH, "gate_inventory_15tce.json")
+    with open(out, "w") as fh:
         json.dump(rows, fh, indent=1)
-    print("WROTE /tmp/opencode/gate_inventory_15tce.json")
+    print("WROTE", out)
 
 
 if __name__ == "__main__":
