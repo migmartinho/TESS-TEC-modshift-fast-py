@@ -44,6 +44,7 @@ Examples
   # everything from MAST for TOI-1806 (TIC 166648874), sector 22
   python modshift_tess.py --name TOI-1806 --tic 166648874 --sector 22 -o out.pdf
 """
+from __future__ import annotations
 
 import argparse
 import gzip
@@ -52,7 +53,9 @@ import os
 import sys
 import tempfile
 import time as _time
+import warnings
 import xml.etree.ElementTree as ET
+from typing import Any
 
 import numpy as np
 
@@ -60,7 +63,8 @@ NS = {"ns": "http://www.nasa.gov/2018/TESS/DV"}
 JD2000 = 2457000.0
 
 
-def _match_time_ref(epoch_reduced, period, t):
+def _match_time_ref(epoch_reduced: float, period: float | None,
+                    t: np.ndarray) -> tuple[float, str]:
     """Return (epoch_in_lc_time, reference) so that a transit time falls inside the LC span.
 
     The LC time axis may be BJD-TDB (~2.46e6), reduced BJD (BJD-2457000, ~1.9e3)
@@ -106,11 +110,10 @@ def _match_time_ref(epoch_reduced, period, t):
     return best[2], best[1]
 
 
-
 # ============================================================================
 #  DV XML parsing (mirrors gather_tce_fromdvxml.py, lines 205-302)
 # ============================================================================
-def _open_xml(path):
+def _open_xml(path: str) -> Any:
     """Open a DV XML that may be gzipped (TEC handles both). Returns a file object."""
     try:
         if str(path).endswith(".gz") or open(path, "rb").read(2) == b"\x1f\x8b":
@@ -120,7 +123,8 @@ def _open_xml(path):
     return open(path, "rb")
 
 
-def _param(pres, name):
+def _param(pres: ET.Element, name: str) -> tuple[float | None, float | None]:
+    """Read a named modelParameter value (+ uncertainty, if present) from a fit node."""
     el = pres.find(
         "ns:allTransitsFit/ns:modelParameters/ns:modelParameter[@name='%s']" % name, NS
     )
@@ -136,7 +140,7 @@ def _param(pres, name):
     return v, u
 
 
-def parse_dvxml(path, planet_num=1):
+def parse_dvxml(path: str, planet_num: int = 1) -> dict[str, Any]:
     """Read one TCE's ephemeris from a SPOC DV XML.
 
     Returns a dict with period, epoch (BJD-TDB), duration_hours, duration_days,
@@ -164,7 +168,8 @@ def parse_dvxml(path, planet_num=1):
     imp, _ = _param(pres, "minImpactParameter")
     snr = atfit.get("modelFitSnr")
     pc = pres.find("ns:planetCandidate", NS)
-    ntransits = int(pc.get("observedTransitCount")) if pc is not None and pc.get("observedTransitCount") else None
+    oc = pc.get("observedTransitCount") if pc is not None else None
+    ntransits = int(oc) if oc else None
 
     # Limb-darkening: SPOC stores one (usually 4-coefficient) nonlinear model
     # as a <limbDarkeningModel> element (a direct child of dvTargetResults).
@@ -210,7 +215,8 @@ def parse_dvxml(path, planet_num=1):
 # ============================================================================
 #  MAST helpers (lightkurve / astroquery)
 # ============================================================================
-def _import_mast():
+def _import_mast() -> tuple[Any, Any]:
+    """Import lightkurve + astroquery.mast (exit with advice if unavailable)."""
     try:
         import lightkurve as lk          # noqa
         from astroquery.mast import Observations  # noqa
@@ -221,11 +227,10 @@ def _import_mast():
     return lk, Observations
 
 
-def _resolve_tic(name, tic=None):
+def _resolve_tic(name: str, tic: str | int | None = None) -> str:
     """Resolve a MACE/TOI/catalog name to a TIC via a lightkurve archive search."""
     if tic:
         return str(int(tic))
-    import warnings
     import lightkurve as lk
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
@@ -240,16 +245,15 @@ def _resolve_tic(name, tic=None):
     raise SystemExit("could not resolve a TIC from name=%r" % name)
 
 
-def fetch_dvxml(tic, sector, dest=None):
+def fetch_dvxml(tic: str, sector: int, dest: str | None = None) -> str:
     """Download the `_dvr.xml` for TIC+sector from MAST; return a local path."""
     from astroquery.mast import Observations
     obs = Observations.query_criteria(target_name=tic)
     allp = Observations.get_product_list(obs)
     tag = "s%04d" % sector
-    hits = [
-        p for p in allp
-        if "dvr.xml" in str(p.get("productFilename", "")).lower() and tag in str(p.get("productFilename", ""))
-    ]
+    hits = [p for p in allp
+            if "dvr.xml" in str(p.get("productFilename", "")).lower()
+            and tag in str(p.get("productFilename", ""))]
     if not hits:
         raise SystemExit("no _dvr.xml found for TIC %s sector %d on MAST" % (tic, sector))
     uri = hits[0]["dataURI"]
@@ -260,7 +264,8 @@ def fetch_dvxml(tic, sector, dest=None):
     return dest
 
 
-def load_lightcurve_mast(name=None, tic=None, sector=None):
+def load_lightcurve_mast(name: str | None = None, tic: str | int | None = None,
+                         sector: int | None = None) -> tuple[np.ndarray, np.ndarray]:
     """Return (time[BJD, days], flux) for a TESS target.
 
     Downloads the TESS SPOC PDCSAP light curve for the target (all sectors, or
@@ -276,7 +281,6 @@ def load_lightcurve_mast(name=None, tic=None, sector=None):
         raise SystemExit("need a --name or --tic to download a MAST light curve")
 
     last = None
-    import warnings
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         for cand in candidates:
@@ -311,8 +315,10 @@ def load_lightcurve_mast(name=None, tic=None, sector=None):
 # ============================================================================
 #  DV median-filtered flux variant (iteration 1 input)
 # ============================================================================
-def _median_condition(time, flux, period=None, epoch=None, width_phase=None,
-                      half=2, nsig=4.0):
+def _median_condition(time: np.ndarray, flux: np.ndarray,
+                      period: float | None = None, epoch: float | None = None,
+                      width_phase: float | None = None,
+                      half: int = 2, nsig: float = 4.0) -> np.ndarray:
     """The 'DV median filtered' flavor of the flux that TEC iteration 1 uses
     (modshift_test.py: iteration 1 = DV median detrended light curves).
     Emulation of the median conditioning: isolated single-point outliers
@@ -358,7 +364,9 @@ def _median_condition(time, flux, period=None, epoch=None, width_phase=None,
 # ============================================================================
 #  main
 # ============================================================================
-def _write_page_stats(out_pdf, period, epoch, time_ref, label, fit, full):
+def _write_page_stats(out_pdf: str, period: float, epoch: float, time_ref: str,
+                      label: str, fit: dict[str, Any] | None,
+                      full: dict[str, Any]) -> str:
     """Write a machine-readable stats summary next to a rendered page.
 
     Every page gets a sibling ``<page-stem>.stats.json`` carrying the
@@ -392,9 +400,8 @@ def _write_page_stats(out_pdf, period, epoch, time_ref, label, fit, full):
     str
         The path of the JSON file written.
     """
-    import json
 
-    def _num(v):
+    def _num(v: object) -> Any:
         """Coerce numpy scalars to JSON-safe Python numbers/bools."""
         if isinstance(v, (bool, np.bool_)):
             return bool(v)
@@ -425,13 +432,16 @@ def _write_page_stats(out_pdf, period, epoch, time_ref, label, fit, full):
         "flags_red": {k: v for k, v in _flags_safe(full).items() if v},
         "pdf": out_pdf,
     }
-    path = out_pdf[:-4] + ".stats.json" if out_pdf.lower().endswith(".pdf") else out_pdf + ".stats.json"
+    if out_pdf.lower().endswith(".pdf"):
+        path = out_pdf[:-4] + ".stats.json"
+    else:
+        path = out_pdf + ".stats.json"
     with open(path, "w") as fh:
         json.dump(stats, fh, indent=2, sort_keys=False)
     return path
 
 
-def _flags_safe(full):
+def _flags_safe(full: dict[str, Any]) -> dict[str, bool]:
     """Return the red-flag mapping for a page result (empty on failure).
 
     Parameters
@@ -452,7 +462,8 @@ def _flags_safe(full):
         return {}
 
 
-def main(argv=None):
+def main(argv: list[str] | None = None) -> int:
+    """CLI entry point: build the modshift page(s) for one TESS target."""
     ap = argparse.ArgumentParser(
         description="TEC model-shift page for a TESS target using the SPOC DV XML ephemeris."
     )
@@ -461,19 +472,20 @@ def main(argv=None):
     ap.add_argument("--tic", type=int, help="TIC (used to fetch DV XML / light curve from MAST)")
     ap.add_argument("--sector", type=int, help="TESS sector (for MAST DV XML + light curve)")
     ap.add_argument("--name", help="MACE/TOI/catalog name, e.g. TOI-1806")
-    ap.add_argument("--planet", type=int, default=1, help="planet number within the DV XML (default 1)")
+    ap.add_argument("--planet", type=int, default=1,
+                    help="planet number within the DV XML (default 1)")
     # light curve source
     ap.add_argument("--lc", help="light curve file: 2 col (time flux) or 3 col (time flux model)")
     ap.add_argument("--dvt", nargs="+",
-        help="SPOC DV time-series file(s) (tess..._dvt.fits), one visit or many "
-        "(federation mode): build BOTH flux variants exactly as the TEC pipeline "
-        "does (iteration 1 = 1+LC_DETREND -> '_med' page; iteration 2 = TEC "
-        "smoothn detrend of the PDCSAP column -> plain page)")
+                    help="SPOC DV time-series file(s) (tess..._dvt.fits), one visit or many "
+                    "(federation mode): build BOTH flux variants exactly as the TEC pipeline "
+                    "does (iteration 1 = 1+LC_DETREND -> '_med' page; iteration 2 = TEC "
+                    "smoothn detrend of the PDCSAP column -> plain page)")
     ap.add_argument("--resamp", type=int, default=None,
-        help="dvts_bulk_resamp resample factor for --dvt "
-             "(default None = auto: normalised per file to the chain's "
-             "~10-minute point grid regardless of input cadence; pass 5 to "
-             "force the raw chain factor)")
+                    help="dvts_bulk_resamp resample factor for --dvt "
+                    "(default None = auto: normalised per file to the chain's "
+                    "~10-minute point grid regardless of input cadence; pass 5 to "
+                    "force the raw chain factor)")
     ap.add_argument("--model", help="optional 1-D model array file (overrides depth/duration fit)")
     # optional manual overrides (win over DV XML if given)
     ap.add_argument("--period", type=float, default=None, help="override period (days)")
@@ -484,16 +496,16 @@ def main(argv=None):
     ap.add_argument("--shape", choices=["trapezoid", "box"], default="trapezoid")
     ap.add_argument("--label", default="")
     ap.add_argument("-o", "--out", default="modshift_tess.pdf",
-        help="output stem for the iteration-2 (alternate-detrend) page. "
-             "Convention: modshift_<tic_id>_<planet>_<sector_run>_<detrend>.pdf, "
-             "e.g. modshift_0000000064214215_01_S75_alt.pdf; the iteration-1 page "
-             "is written to the sibling name with the detrend option swapped "
-             "(..._med.pdf). A stem with no _alt/_med suffix gets the legacy "
-             "<stem>_med.pdf")
+                    help="output stem for the iteration-2 (alternate-detrend) page. "
+                          "Convention: modshift_<tic_id>_<planet>_<sector_run>_<detrend>.pdf, "
+                          "e.g. modshift_0000000064214215_01_S75_alt.pdf; the iteration-1 page "
+                          "is written to the sibling name with the detrend option swapped "
+                          "(..._med.pdf). A stem with no _alt/_med suffix gets the legacy "
+                          "<stem>_med.pdf")
     ap.add_argument("--timing-out", default=None, metavar="PATH",
-        help="when set, write a per-stage timing JSON to PATH (conditioning, "
-             "trapezoid fit and page render per detrend).  Used by the batch "
-             "wrapper --timing mode.")
+                    help="when set, write a per-stage timing JSON to PATH (conditioning, "
+                    "trapezoid fit and page render per detrend).  Used by the batch "
+                    "wrapper --timing mode.")
     args = ap.parse_args(argv)
 
     # -- per-stage timing (only populated/reported when --timing-out is set) --
@@ -518,7 +530,8 @@ def main(argv=None):
     if ep is None:
         if not (args.period and args.epoch is not None and args.depth is not None
                 and args.duration is not None):
-            ap.error("need --dvxml, or (--tic --sector), or manual --period/--epoch/--duration/--depth")
+            ap.error("need --dvxml, or (--tic --sector), or manual "
+                     "--period/--epoch/--duration/--depth")
         ep = {
             "period": args.period, "epoch": args.epoch,
             "duration_days": args.duration, "duration_hours": args.duration * 24.0,
@@ -646,9 +659,16 @@ def main(argv=None):
     else:
         flux_med = _median_condition(time, flux_alt, period, epoch, width_phase)
 
-    def _one_page(fluxv, anchor_epoch, out_pdf, do_fit):
+    def _one_page(fluxv: np.ndarray, anchor_epoch: float, out_pdf: str,
+                  do_fit: bool) -> tuple[dict[str, Any], dict[str, Any] | None, float]:
+        """Fit (when requested) and render one page; return (full, fit, epoch)."""
         # stage tag from the output suffix (_alt / _med) for the timing JSON
-        _tag = "alt" if out_pdf.endswith("_alt.pdf") else ("med" if out_pdf.endswith("_med.pdf") else "page")
+        if out_pdf.endswith("_alt.pdf"):
+            _tag = "alt"
+        elif out_pdf.endswith("_med.pdf"):
+            _tag = "med"
+        else:
+            _tag = "page"
         if do_fit:
             _t0 = _time.perf_counter()
             fit = ms.trpz_fit(time, fluxv, period, anchor_epoch, duration_days, depth_seed_rel)
@@ -680,7 +700,8 @@ def main(argv=None):
 
     stem = args.out[:-4] if args.out.lower().endswith(".pdf") else args.out
 
-    def _sibling(stem):
+    def _sibling(stem: str) -> str:
+        """Sibling page stem with the detrend suffix swapped (med <-> alt)."""
         # naming convention: modshift_<tic>_<planet>_<sector>_<detrend>.pdf
         # if the primary page is named for one detrend option, name the
         # sibling page for the other one (med <-> alt)
@@ -731,9 +752,11 @@ def main(argv=None):
                  full["sigfa1"], full["sigfa2"], full["fred"]))
         print("  Odd-Evn=%.3g DMM=%.3g Shape=%.3g TAT=%.3g"
               % (full["sigoe"], full["dmm"], full["shape"], full["siglr"]))
-        print("  event phases (pri/sec/ter/pos) = %.4f  %.4f  %.4f  %.4f  (model scale: sec %.2f x, ter %.2f x, pos %.2f x)"
-              % (full["prilowtime"], full["seclowtime"], full["terlowtime"], full["sechightime"],
-                 full["depfacsec"], full["depfacter"], full["depfacpos"]))
+        print("  event phases (pri/sec/ter/pos) = %.4f  %.4f  %.4f  %.4f  "
+              "(model scale: sec %.2f x, ter %.2f x, pos %.2f x)"
+              % (full["prilowtime"], full["seclowtime"], full["terlowtime"],
+                 full["sechightime"], full["depfacsec"], full["depfacter"],
+                 full["depfacpos"]))
         print("  tdepth=%.4g ppm  depsig=%.4g ppm" % (abs(full["tdepth_ppm"]), full["depsig_ppm"]))
         print("  flags   :", {k: v for k, v in ms._flags(full).items() if v})
         print("  Wrote   : %s" % full["pdf"])

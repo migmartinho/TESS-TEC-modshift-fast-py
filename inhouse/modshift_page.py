@@ -37,16 +37,20 @@ Required inputs (pipeline agnostic)
 Run  python modshift_page.py --demo  for a synthetic example.
 """
 
+from __future__ import annotations
+
 import argparse
 import math
 import os
 import sys
+from collections.abc import Sequence
+from typing import Any
 
 import numpy as np
 import matplotlib
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt
-from matplotlib import ticker
+import matplotlib.pyplot as plt  # noqa: E402
+from matplotlib import ticker  # noqa: E402
 
 # The transit light-curve model: a faithful, dependency-free re-host of the
 # transitleastsquares (TESS SPOC / TEC) model, i.e. the flat-bottomed,
@@ -54,13 +58,13 @@ from matplotlib import ticker
 _HERE = os.path.dirname(os.path.abspath(__file__))
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
-import tlc_model
+import tlc_model  # noqa: E402
 
 
 # ============================================================================
 #  Low-level numerical helpers (faithful ports from modshift.cpp)
 # ============================================================================
-def _inverfc(p):
+def _inverfc(p: float) -> float:
     """INVERFC (L1278): solve erfc(x)=p."""
     if p >= 2.0:
         return -100.0
@@ -75,24 +79,33 @@ def _inverfc(p):
     return x if p < 1.0 else -x
 
 
-def _mad(x):
+def _mad(x: np.ndarray) -> float:
+    """Median absolute deviation (MAD) of the array x."""
     med = np.median(x)
     return float(np.median(np.abs(x - med)))
 
 
-def _mode(x):
+def _mode(x: np.ndarray) -> float:
+    """Most frequent value (mode) of the array x."""
     x = np.asarray(x)
     vals, counts = np.unique(x, return_counts=True)
     return float(vals[np.argmax(counts)])
 
 
-def _phase_c_unit(t, period, epoch):
-    """Centered phase in [-0.5, 0.5) with 0 at the epoch."""
+def _phase_c_unit(t: np.ndarray, period: float, epoch: float) -> np.ndarray:
+    """C++ phase frame [-0.25, 0.75) with 0 at the epoch (modshift.cpp L540-546),
+    NOT the centred [-0.5, 0.5) frame.  The frame is load-bearing:
+    (a) the DO_SHIFT outlier-rejection neighbourhood is a raw
+    |phase_i - phase_j| < window test that has a discontinuity at the frame
+    wrap, and C++'s wrap sits at 0.75P (in-house used to put it at 0.5P,
+    i.e. on top of the secondary, breaking local medians there), and
+    (b) the TAT left/right split (phase <= 0 || phase > 0.5) is defined in
+    C++ terms.  Both must use this frame for parity."""
     ph = ((t - epoch) / period) % 1.0
-    return np.where(ph > 0.5, ph - 1.0, ph)
+    return np.where(ph > 0.75, ph - 1.0, ph)
 
 
-def _scale(flux_rel, model_rel):
+def _scale(flux_rel: np.ndarray, model_rel: np.ndarray) -> float:
     """MODSCALE (L471): RMS-optimal scale  argmin_s sum((flux - s*model)^2)
     = sum(flux*model)/sum(model^2), where flux/model sit in the SAME
     zero-baseline representation as the C++ (model normalised to its own
@@ -100,14 +113,16 @@ def _scale(flux_rel, model_rel):
     same baseflux -- NOT by the flux median; a different flux offset
     biases the numerator by  offset*sum(model), a ~3% scale error here).
     The closed form equals the C++'s search to its 1e-8 convergence."""
-    fx = np.asarray(flux_rel, float); mo = np.asarray(model_rel, float)
+    fx = np.asarray(flux_rel, float)
+    mo = np.asarray(model_rel, float)
     den = float(np.sum(mo * mo))
     if den <= 0.0:
         return 1.0
     return float(np.sum(fx * mo) / den)
 
 
-def _outlier_keep(resid, phase, window):
+def _outlier_keep(resid: np.ndarray, phase: np.ndarray,
+                  window: float) -> np.ndarray:
     """Per-point local-median MAD rejection (DO_SHIFT L604-651). phase/window in same units."""
     n = resid.size
     if n < 3:
@@ -117,11 +132,14 @@ def _outlier_keep(resid, phase, window):
         return np.ones(n, dtype=bool)
     sigreject = math.sqrt(2.0) * _inverfc(1.0 / n)
     order = np.argsort(phase)
-    resid_s = resid[order]; phase_s = phase[order]
+    resid_s = resid[order]
+    phase_s = phase[order]
     lo = np.searchsorted(phase_s, phase_s - window)
     hi = np.searchsorted(phase_s, phase_s + window)
 
-    def _loc(i):
+    def _loc(i: int) -> float:
+        """Local median of resid in the window around point i (or the
+        point's own residual when the window is empty)."""
         seg = resid_s[lo[i]:hi[i]]
         return float(np.median(seg)) if seg.size else float(resid_s[i])
 
@@ -135,8 +153,15 @@ def _outlier_keep(resid, phase, window):
 # ============================================================================
 #  Geometry (main L179-234).  All returned phase quantities are in DAYS.
 # ============================================================================
-def _center_and_geometry(t, flux, model, period, epoch):
-    t = np.asarray(t, float); flux = np.asarray(flux, float); model = np.asarray(model, float)
+def _center_and_geometry(t: np.ndarray, flux: np.ndarray, model: np.ndarray,
+                         period: float, epoch: float) -> dict[str, Any]:
+    """Step the epoch back into the data span and derive the shared
+    transit-geometry dict: relative flux/model arrays (C++ zero
+    baseline), tstart/tend in days, duration, fullmoddepth and cadence.
+    """
+    t = np.asarray(t, float)
+    flux = np.asarray(flux, float)
+    model = np.asarray(model, float)
     # C++ MAIN L165-167: the epoch is stepped back by whole periods until it
     # does not precede the first data point.  This does not move any transit
     # relative to phase 0, but it DEFINES THE ODD/EVEN PARITY of the OE
@@ -172,7 +197,8 @@ def _center_and_geometry(t, flux, model, period, epoch):
         dev_ph = phase_d[np.where(dev)[0]]
         near = np.abs(dev_ph) < 0.25 * period
         dev_ph = dev_ph[near] if near.any() else dev_ph
-        tstart = float(dev_ph.min()); tend = float(dev_ph.max())
+        tstart = float(dev_ph.min())
+        tend = float(dev_ph.max())
         if tstart > 0:
             tstart = -tend
         if tend < 0:
@@ -194,18 +220,34 @@ def _center_and_geometry(t, flux, model, period, epoch):
 # ============================================================================
 #  DO_SHIFT (L529-897)
 # ============================================================================
-def _do_shift(t, flux_rel, model_rel, geom):
-    period = geom["period"]; epoch = geom["epoch"]; dur = geom["duration"]
-    window = max(geom["cadence"], dur / 200.0)               # days
+def _do_shift(t: np.ndarray, flux_rel: np.ndarray, model_rel: np.ndarray,
+              geom: dict[str, Any]) -> dict[str, Any]:
+    """DO_SHIFT (modshift.cpp L529-897) port: MAD-reject outliers, scale the
+    model, then scan all phase shifts for the best chi2 at the primary,
+    secondary, tertiary and positive peak.
+
+    Returns a result dict (ok, kept arrays, sigpri/sigsec/sigter/sigpos,
+    depfacs, event phase times, FRed, depsig, the convolved-depth profile
+    and the pooled statistics).
+    """
+    period = geom["period"]
+    epoch = geom["epoch"]
+    dur = geom["duration"]
+    window = 0.02043981                                # C++ L602: FIXED detrenddur (days)
     R = {"ok": False}
-    t = np.asarray(t, float); flux_rel = np.asarray(flux_rel, float); model_rel = np.asarray(model_rel, float)
+    t = np.asarray(t, float)
+    flux_rel = np.asarray(flux_rel, float)
+    model_rel = np.asarray(model_rel, float)
     if t.size < 3 or dur <= 0:
         return R
 
     # phase + sort (L540-549)  [phase in DAYS]
     phase = period * _phase_c_unit(t, period, epoch)
     order = np.argsort(phase)
-    t = t[order]; flux_rel = flux_rel[order]; model_rel = model_rel[order]; phase = phase[order]
+    t = t[order]
+    flux_rel = flux_rel[order]
+    model_rel = model_rel[order]
+    phase = phase[order]
 
     midti = int(np.argmin(np.abs(phase)))                    # L551-560
     if not np.any(np.abs(model_rel) > 1e-10):                # L562-583 no in-transit model
@@ -215,7 +257,10 @@ def _do_shift(t, flux_rel, model_rel, geom):
     model_rel = model_rel * _scale(flux_rel, model_rel)      # L586-596
     resid = flux_rel - model_rel
     keep = _outlier_keep(resid, phase, window)               # L604-651
-    t = t[keep]; flux_rel = flux_rel[keep]; model_rel = model_rel[keep]; phase = phase[keep]
+    t = t[keep]
+    flux_rel = flux_rel[keep]
+    model_rel = model_rel[keep]
+    phase = phase[keep]
     n = phase.size
     if n < 2:
         return R
@@ -227,41 +272,55 @@ def _do_shift(t, flux_rel, model_rel, geom):
 
     # transit start/end indices (C++ L683-700): a SINGLE gated scan in
     # ascending phase -- startti is the point just before phase crosses
-    # -halfwidth, and endti is the FIRST point AFTER that with |phase| >
-    # halfwidth (the egress edge).  Scanning endti from index 0 instead
-    # picks the head of the array (phase head) and collapses the window to 1.
+    # -halfwidth (j-1, so it CAN be -1 when the first point is already past
+    # the gate), and endti is the FIRST point AFTER that with |phase| >
+    # halfwidth (the egress edge).
+    #
+    # PARITY CRITICAL: C++ has NO fallback for the one-sided subsets used by
+    # the TAT test.  There the egress gate never fires (all points on one
+    # side of the transit), so endti STAYS 0 < startti and the inner "inside
+    # transit" loop  for(j=startti;j<endti)  is EMPTY: the chi2 is purely
+    # flat-point terms, with the pre-transit points DOUBLE COUNTED (the
+    # j=0..startti-1 before-window overlaps the j=0..ndat-1 after-window).
+    # For the RIGHT-only subset the first gate fires at j=0 -> startti = -1,
+    # and C++ reads data[-1] (a global BSS array -> zero in practice) for
+    # flux and model at that index.  Reproduce exactly, no "midti" fallback.
     startti = endti = 0
     sw1 = 0
     for j in range(n):
         if sw1 == 0 and phase[j] > -halfwidth:
-            startti = max(0, j - 1)
+            startti = j - 1                       # matches C++ `j-1` (may be -1)
             sw1 = 1
         if sw1 == 1 and abs(phase[j]) > halfwidth:
             endti = j
             sw1 = 2
-    if endti <= startti:
-        startti, endti = midti, min(n, midti + 1)
-    W = max(1, endti - startti)
 
     # ---- vectorized shift permutation (L702-726) ----
     A2 = np.concatenate([flux_rel, flux_rel])                # len 2n
     B2 = A2 * A2
     F2 = flux_rel * flux_rel
     F2 = np.concatenate([F2, F2])                            # flat = (flux-baseflux)^2, len 2n
-    Mseg = model_rel[startti:endti]
 
     csF = np.concatenate([[0.0], np.cumsum(F2)])             # len 2n+1
     csB = np.concatenate([[0.0], np.cumsum(B2)])
-    outC = np.correlate(A2, Mseg, "valid")                   # outC[k]=sum A2[k+m]*Mseg[m]
 
+    s, e = startti, endti
     i = np.arange(n)
-    before = csF[i + startti] - csF[i]
-    after = csF[i + n] - csF[i + endti]
-    q = csB[i + startti + W] - csB[i + startti]
-    cross = outC[i + startti]
-    Rconst = W * float(np.dot(Mseg, Mseg))
-    middle = q - 2.0 * cross + Rconst
-    rms = np.sqrt(np.maximum(before + middle + after, 0.0) / n)
+    S1 = csF[i + max(s, 0)] - csF[i] if s > 0 else 0.0       # before (j < startti)
+    S3 = csF[i + n] - csF[i + max(e, 0)]                      # after  (j >= endti)
+    if 0 <= s < e:
+        # normal path: inside-transit (data[i+j].flux - model[j])^2, j in [s,e)
+        Mseg = model_rel[s:e]
+        Wseg = e - s
+        outC = np.correlate(A2, Mseg, "valid")               # outC[k]=sum A2[k+m]*Mseg[m]
+        S2 = (csB[i + s + Wseg] - csB[i + s]) - 2.0 * outC[i + s] + float(np.dot(Mseg, Mseg))
+    elif s < e:
+        # C++ s == -1, e == 0: single j=-1 term (data[i-1].flux - data[-1].model)^2;
+        # data[-1] is 0 (BSS global), data[i-1] wraps -> flux[i-1], 0 at i==0.
+        S2 = np.concatenate([[0.0], B2[:n - 1]])
+    else:
+        S2 = 0.0                                              # empty inside loop (endti < startti)
+    rms = np.sqrt(np.maximum(S1 + S2 + S3, 0.0) / n)
     rmsmin = float(rms.min())
 
     chi2 = n * rms * rms / (rmsmin * rmsmin)                 # L733-741
@@ -273,14 +332,17 @@ def _do_shift(t, flux_rel, model_rel, geom):
         return R
 
     P = period
-    tstart_p = geom["tstart"]; tend_p = geom["tend"]
+    tstart_p = geom["tstart"]
+    tend_p = geom["tend"]
     wf = 4.0
 
-    def inside(pr, a, b):
+    def inside(pr: float, a: float, b: float) -> bool:
+        """True when pr lies inside band [a, b] within +/- one period."""
         return ((a <= pr <= b) or (a - P <= pr <= b - P) or (a + P <= pr <= b + P))
 
     BIG = 1e20
-    inlo = np.full(n, BIG); outlo = np.full(n, BIG)
+    inlo = np.full(n, BIG)
+    outlo = np.full(n, BIG)
     for k in range(n):
         pr = shph[k]
         if not inside(pr, wf * tstart_p, wf * tend_p):
@@ -289,17 +351,27 @@ def _do_shift(t, flux_rel, model_rel, geom):
             inlo[k] = chi2[k]
 
     if inlo.min() < BIG:
-        ipri = int(np.argmin(inlo)); chi2inlow = float(inlo.min()); prlo = float(shph[ipri])
+        ipri = int(np.argmin(inlo))
+        chi2inlow = float(inlo.min())
+        prlo = float(shph[ipri])
     else:
-        ipri = -1; chi2inlow = BIG; prlo = -2.0 * P
+        ipri = -1
+        chi2inlow = BIG
+        prlo = -2.0 * P
     if outlo.min() < BIG:
-        isec = int(np.argmin(outlo)); chi2outlow = float(outlo.min()); seclo = float(shph[isec])
+        isec = int(np.argmin(outlo))
+        chi2outlow = float(outlo.min())
+        seclo = float(shph[isec])
     else:
-        isec = -1; chi2outlow = BIG; seclo = -2.0 * P
+        isec = -1
+        chi2outlow = BIG
+        seclo = -2.0 * P
     if isec == -1:                                           # L772 fallback
         cand = np.where((shph > 0.4 * P) & (shph < 0.6 * P))[0]
         if cand.size:
-            isec = int(cand[np.argmin(chi2[cand])]); chi2outlow = float(chi2[isec]); seclo = float(shph[isec])
+            isec = int(cand[np.argmin(chi2[cand])])
+            chi2outlow = float(chi2[isec])
+            seclo = float(shph[isec])
 
     # Tertiary (L784-795) and positive peak (L798-809): best chi2 point
     # OUTSIDE the widened windows around primary AND secondary.  The C++
@@ -307,22 +379,28 @@ def _do_shift(t, flux_rel, model_rel, geom):
     # half-width) -- scaling the centre would move the excluded region to a
     # wrong phase and let the tertiary re-land on the secondary).  C++ uses
     # widthfac = 4 for the tertiary and widthfac = 6 for the positive peak.
-    def off_prisec(pr, wf_):
+    def off_prisec(pr: float, wf_: float) -> bool:
+        """True when pr lies outside both the widened primary and the
+        widened secondary band."""
         return (not inside(pr, prlo + wf_ * tstart_p, prlo + wf_ * tend_p) and
                 not inside(pr, seclo + wf_ * tstart_p, seclo + wf_ * tend_p))
 
-    terbest = BIG; ter_ph = -2.0 * P                          # tertiary (L784-795)
+    terbest = BIG
+    ter_ph = -2.0 * P                          # tertiary (L784-795)
     for k in range(n):
         pr = shph[k]
         if off_prisec(pr, 4.0) and chi2[k] < terbest:
-            terbest = chi2[k]; ter_ph = pr
+            terbest = chi2[k]
+            ter_ph = pr
     chi2terlow = terbest
 
-    chiouthigh = -BIG; sechigh = -2.0 * P                     # positive peak (L798-809)
+    chiouthigh = -BIG
+    sechigh = -2.0 * P                     # positive peak (L798-809)
     for k in range(n):
         pr = shph[k]
         if off_prisec(pr, 6.0) and chi2[k] > chiouthigh:
-            chiouthigh = chi2[k]; sechigh = pr
+            chiouthigh = chi2[k]
+            sechigh = pr
 
     # chi2med + FRed pool (C++ L811-843): a "outside primary & secondary"
     # selection with widthfac starting at 2.  NOTE THE C++ SYNTAX: the
@@ -339,16 +417,20 @@ def _do_shift(t, flux_rel, model_rel, geom):
     #  Also: the C++ secondary "+period" clause is a C-precedence
     #  tautology --  (A||B)+period  is always nonzero  -- so the
     #  secondary contributes only its base and -period window tests.
-    def _pool_mask(wf_):
-        a1 = prlo + wf_ * tstart_p; b1 = prlo + wf_ * tend_p
-        a2 = seclo + wf_ * tstart_p; b2 = seclo + wf_ * tend_p
-        # NOTE: the C++ secondary "+period" clause is a C-precedence
-        # tautology  ((A||B)+period, always nonzero)  in THEIR phase frame
-        # (−0.25, 0.75]*P, where the sec band [0.61, 0.76] sits fully
-        # in-range and the +P copy is out of range.  In OUR centred frame
-        # (−0.5, 0.5]*P that same physical band is the base copy OR the
-        # +P copy (whichever wraps in-range) -- so we MUST keep a real +P
-        # clause for the secondary, exactly like the primary's.
+    def _pool_mask(wf_: float) -> np.ndarray:
+        """Boolean mask of pool points: outside the primary and secondary
+        bands (each including its +/- one-period copies)."""
+        a1 = prlo + wf_ * tstart_p
+        b1 = prlo + wf_ * tend_p
+        a2 = seclo + wf_ * tstart_p
+        b2 = seclo + wf_ * tend_p
+        # NOTE: the C++ secondary "+period" clause (and the -period one) are
+        # well-formed  (phase < a+P || phase > b+P)  -- NOT a tautology as a
+        # stale comment once claimed -- but in the C++ phase frame
+        # ([-0.25,0.75)P) the secondary band [sec+2tstart, sec+2tend] sits
+        # fully inside the frame, so its +/-P copies are out-of-range and the
+        # clauses are vacuous.  We keep real copies anyway so the mask stays
+        # correct under any band/frame position.
         return (((shph < a1) | (shph > b1)) &
                 ((shph < a1 + P) | (shph > b1 + P)) &
                 ((shph < a1 - P) | (shph > b1 - P)) &
@@ -363,7 +445,8 @@ def _do_shift(t, flux_rel, model_rel, geom):
         pool = _pool_mask(wf0)
         ntmp = int(pool.sum())
     if ntmp == 0:
-        pool = np.ones(n, dtype=bool); ntmp = n
+        pool = np.ones(n, dtype=bool)
+        ntmp = n
 
     chi2med = float(np.median(chi2[pool]))       # L825: median of the pool
 
@@ -372,9 +455,15 @@ def _do_shift(t, flux_rel, model_rel, geom):
     # the convolved depths  tdepth*(chi2-chi2med)/(chi2inlow-chi2med).
     #  C++ OVERWRITES rmsmin at L842, and depsig (L863) uses that value.
     all_resid = flux_rel - model_rel
+    # C++ L831-843: the pooled value is the residual of the SAME point whose
+    # phase passed the band test -- C++ collects  data[i+midti].flux -
+    # data[i+midti].model  for the index i with  data[i+midti].phase  outside
+    # the bands.  The in-house band test runs on shph[k] = phase[k+midti], so
+    # the value at pool-index k is the residual of point (k+midti) -- NOT of k.
+    resid_pool = all_resid[(np.arange(n) + midti) % n]
     denmed = (chi2inlow - chi2med)
     conv_pool = tdepth * (chi2[pool] - chi2med) / denmed if denmed != 0 else np.zeros(ntmp)
-    rms_oot = float(math.sqrt(np.mean(all_resid[pool] ** 2)))
+    rms_oot = float(math.sqrt(np.mean(resid_pool[pool] ** 2)))
     stdev_d = float(math.sqrt(np.mean((conv_pool - conv_pool.mean()) ** 2))) if ntmp > 1 else 0.0
     fred = float(math.sqrt(nintrans) * stdev_d / rms_oot) if rms_oot > 0 else 0.0
     rmsmin = rms_oot                                      # C++ L842: overwritten
@@ -384,24 +473,31 @@ def _do_shift(t, flux_rel, model_rel, geom):
     sigfa2 = math.sqrt(2.0) * _inverfc(dur / period)
 
     den = chi2inlow - chi2med
-    def fac(c):
+
+    def fac(c: float) -> float:
+        """Depth factor (c - chi2med) / den for a chi2 value c."""
         if c >= BIG or c <= -BIG:
             c = chi2med
         return (c - chi2med) / den if den != 0 else 0.0
     depfacsec, depfacter, depfacpos = fac(chi2outlow), fac(chi2terlow), fac(chiouthigh)
 
     depsig = rmsmin / math.sqrt(nintrans) if nintrans > 0 else 0.0   # L863
-    def sig(c):
+
+    def sig(c: float) -> float:
+        """Normalized significance of a chi2 value c (-tdepth weighting)."""
         if c >= BIG or c <= -BIG:
             c = chi2med
         # Guard both divisors: a exactly-flat residual (depsig == 0) means no
         # shift signal can be defined (matches the C++ den-guards).
         return (-tdepth * (c - chi2med) / den / depsig
                 if den != 0 and depsig != 0 else 0.0)
-    sigpri = sig(chi2inlow); sigsec = sig(chi2outlow)
-    sigter = sig(chi2terlow); sigpos = sig(2.0 * chi2med - chiouthigh)
+    sigpri = sig(chi2inlow)
+    sigsec = sig(chi2outlow)
+    sigter = sig(chi2terlow)
+    sigpos = sig(2.0 * chi2med - chiouthigh)
 
-    def norm(ph):
+    def norm(ph: float) -> float:
+        """Normalize a phase (days) to period units in the C++ frame."""
         if ph < -0.25 * period:
             ph += period
         return float(ph) / period
@@ -439,8 +535,15 @@ def _do_shift(t, flux_rel, model_rel, geom):
 # ============================================================================
 #  TAT / OE / DMM
 # ============================================================================
-def _tat(t, flux_rel, model_rel, geom):
-    period = geom["period"]; epoch = geom["epoch"]
+def _tat(t: np.ndarray, flux_rel: np.ndarray, model_rel: np.ndarray,
+         geom: dict[str, Any]) -> dict[str, Any]:
+    """TAT (transit asymmetry test): compare the best-fit depths of the two
+    halves of the phase curve (phase <= 0 vs 0 < phase <= 0.5).
+
+    Returns dict(siglr, left, right) with the per-half _do_shift results.
+    """
+    period = geom["period"]
+    epoch = geom["epoch"]
     phase = _phase_c_unit(t, period, epoch)
     left = (phase <= 0.0) | (phase > 0.5)
     right = (phase > 0.0) & (phase <= 0.5)
@@ -454,10 +557,20 @@ def _tat(t, flux_rel, model_rel, geom):
     return {"siglr": siglr, "left": L, "right": Rt}
 
 
-def _oe(t, flux_rel, model_rel, geom):
-    period = geom["period"]; epoch = geom["epoch"]; P2 = 2.0 * period
+def _oe(t: np.ndarray, flux_rel: np.ndarray, model_rel: np.ndarray,
+        geom: dict[str, Any]) -> dict[str, Any]:
+    """OE (odd/even test): compare the depths of consecutive transits via
+    2-period sub-folding.
 
-    def subset(ep2):
+    Returns dict(sigoe, odd, even, odddepth_ppm, evndepth_ppm).
+    """
+    period = geom["period"]
+    epoch = geom["epoch"]
+    P2 = 2.0 * period
+
+    def subset(ep2: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """Select the (phase < 0.25) slice of every transit in the
+        odd/even parity class of ep2, folded on the 2*period grid."""
         # TEC selection (L404-416): fold to the 2*period grid, then WRAP phase>0.75
         # down by 1 so the phase sits in [-0.25,0.75), and keep phase<0.25 ->
         # [-0.25,0.25) of every transit in this parity class.  The wrap is what
@@ -481,21 +594,40 @@ def _oe(t, flux_rel, model_rel, geom):
             "odddepth_ppm": od, "evndepth_ppm": ed}
 
 
-def _dmm(t, flux_rel, model_rel, geom):
-    period = geom["period"]; epoch = geom["epoch"]
-    dmw = 1.5 * geom["duration"]
+def _dmm(t: np.ndarray, flux_rel: np.ndarray, model_rel: np.ndarray,
+         geom: dict[str, Any]) -> float:
+    """DMM: mean / median of the per-event MODSCALE depths of the transits
+    after the epoch; 0.0 when no event has enough in-transit points."""
+    # C++ DMM() (modshift.cpp L269-327), transcribed exactly:
+    #  * events at epoch + k*period (k = 0,1,2,...) while that event time is
+    #    <= last data time;
+    #  * per-event window:  t > event - 1.5*duration && t < event + 1.5*duration
+    #    (duration = tend - tstart, i.e. the transit width);
+    #  * an event counts iff it has data AND > 1 in-transit model points;
+    #  * per-event depth = MODSCALE(flux, model) * fullmoddepth, where MODSCALE
+    #    is the (unweighted) RMS-minimizing scale of model onto flux = the
+    #    closed form dot(flux,model)/dot(model,model) over the raw window --
+    #    NOT the full shifted-chi2 depth (no MAD rejection on this path);
+    #  * statistic = mean(indivdepths) / median(indivdepths) (0 when median is 0).
+    period = geom["period"]
+    epoch = geom["epoch"]
+    dmmwidth = 1.5 * geom["duration"]
+    fullmd = geom["fullmoddepth"]
+    tmax = float(np.max(t))
     depths = []
-    ep = epoch - period
-    guard = 0
-    while ep <= t.max() + period and guard < 5000:
-        m = (t > ep - dmw) & (t < ep + dmw)
-        if m.sum() >= 5:
-            s = _do_shift(t[m], flux_rel[m], model_rel[m], geom)
-            if s.get("ok"):
-                depths.append(abs(s.get("tdepth_ppm", 0.0)))
-        ep += period
-        guard += 1
-    if len(depths) >= 2:
+    ninda = 0
+    while epoch + ninda * period <= tmax:
+        ev = epoch + ninda * period
+        w = (t > ev - dmmwidth) & (t < ev + dmmwidth)
+        if w.any():
+            j = int(np.sum(np.abs(model_rel[w]) > 1e-10))
+            if j > 1:
+                fw = flux_rel[w]
+                mw = model_rel[w]
+                s = float(np.dot(fw, mw)) / float(np.dot(mw, mw))
+                depths.append(abs(s * fullmd))
+        ninda += 1
+    if depths:
         med = float(np.median(depths))
         if med != 0:
             return float(np.mean(depths) / med)
@@ -505,7 +637,12 @@ def _dmm(t, flux_rel, model_rel, geom):
 # ============================================================================
 #  Binning (BIN_NOERR, L1444)
 # ============================================================================
-def _bin(phase_unit, flux_ppm, binsize):
+def _bin(phase_unit: np.ndarray, flux_ppm: np.ndarray,
+         binsize: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Bin phase/flux into uniform-width bins.
+
+    Returns (bin centres, bin-mean flux, bin-mean flux error).
+    """
     if flux_ppm.size == 0:
         return (np.array([]), np.array([]), np.array([]))
     nbin = int(np.ceil((phase_unit.max() - phase_unit.min()) / binsize)) + 1
@@ -524,11 +661,30 @@ def _bin(phase_unit, flux_ppm, binsize):
     return np.array(bph), np.array(bfl), np.array(ber)
 
 
-def make_modshift_page(time, flux, model=None, period=None, epoch=None,
-                       depth_ppm=None, duration_days=None, shape="trapezoid",
-                       ingress_frac=0.3, label="", out_pdf="modshift_page.pdf",
-                       bins_per_transit=10, figsize=(8.5, 12.8), dpi=150,
-                       b=None, rp=None, u=None, law=None):
+def make_modshift_page(time: np.ndarray, flux: np.ndarray,
+                       model: np.ndarray | None = None,
+                       period: float | None = None,
+                       epoch: float | None = None,
+                       depth_ppm: float | None = None,
+                       duration_days: float | None = None,
+                       shape: str = "trapezoid",
+                       ingress_frac: float = 0.3,
+                       label: str = "",
+                       out_pdf: str = "modshift_page.pdf",
+                       bins_per_transit: int = 10,
+                       figsize: tuple[float, float] = (8.5, 12.8),
+                       dpi: int = 150,
+                       b: float | None = None,
+                       rp: float | None = None,
+                       u: Sequence[float] | None = None,
+                       law: str | None = None) -> dict[str, Any]:
+    """Run the full model-shift engine and render the report page.
+
+    Computes the DO_SHIFT stats (Pri/Sec/Ter/Pos, FA1/FA2, FRed, Pri-Ter,
+    Pri-Pos, Sec-Ter, Sec-Pos), the TAT, OE, DMM and Shape sub-tests,
+    writes the PDF page to out_pdf, and returns the complete statistics
+    dict (with a 'pdf' key naming the written file).
+    """
     time = np.asarray(time, float)
 
     if model is None:
@@ -601,7 +757,22 @@ def make_modshift_page(time, flux, model=None, period=None, epoch=None,
         rightdepth_err_ppm=(Tat["right"].get("depsig_ppm") if Tat.get("right") else None),
     )
 
-    full["_durophase"] = full["duration_days"] / period          # transit width in period units
+    # C++ (modshift.cpp L230-231) sets its "duration" to tend-tstart -- the
+    # first/last model points that deviate from the baseflux (L197-206) -- and
+    # uses THAT width, not the fitted T14, for the zoom panels:
+    #   xrange = prilowtime/period + 3*tstart/period .. +3*tend/period  (L1075)
+    #   xtics  = (3*tend/period - 3*tstart/period)/3  (L1076)
+    # Note this width is legitimately WIDER than the nominal T14: the chain
+    # model is subsampled over cadence cells (pgmcmc_model), so cells that
+    # straddle the ingress/egress ramps average to intermediate values and the
+    # model deviates up to half a cadence beyond the geometric contact points.
+    # g["duration"] is the in-house equivalent (same first/last-deviating
+    # model points, see _center_and_geometry L164-180), so the zoom tick
+    # spacing and half-window reproduce the C++ exactly for the same input --
+    # on the anchor: 0.07789 d / P = 0.05740 -> "0.057", as the TEC page shows
+    # (the fitted T14 alone would give 0.0528 -> "0.053").
+    # (The header / stats "duration_days" stays the fitted T14.)
+    full["_durophase"] = g["duration"] / period             # transit width in period units
     full["_tdepth_abs"] = abs(full["tdepth_ppm"])
 
     _render(full, M, Tat, Oe, g, time, period, epoch, binsize_unit, label, out_pdf,
@@ -626,15 +797,19 @@ def make_modshift_page(time, flux, model=None, period=None, epoch=None,
 #  transitleastsquares' transit_model.py), fit to the folded data near the
 #  primary and read on the page with the flat bottom seen in the TEC pages.
 # ============================================================================
-def _tls_lightcurve(t, period, epoch, duration_days, b, rp, u=(0.5, 0.35),
-                    law="quadratic"):
+def _tls_lightcurve(t: np.ndarray, period: float, epoch: float,
+                    duration_days: float, b: float, rp: float,
+                    u: Sequence[float] = (0.5, 0.35),
+                    law: str = "quadratic") -> np.ndarray:
     """Relative flux of the TLS/SPOC transit model with mid-transit at epoch."""
     a, inc = tlc_model.solve_a_inc(rp, float(abs(b)), period, duration_days)
     return tlc_model.light_curve(t, epoch, period, float(abs(rp)), a, inc,
                                  0.0, 90.0, u, law)
 
 
-def _fit_limb(t, flux, period, epoch, duration_days, u=None, law="quadratic"):
+def _fit_limb(t: np.ndarray, flux: np.ndarray, period: float, epoch: float,
+              duration_days: float, u: Sequence[float] | None = None,
+              law: str = "quadratic") -> tuple[np.ndarray, dict[str, Any]]:
     """Fit (impact parameter b, radius ratio rp) of the TLS/SPOC limb-darkened
     transit to the folded data near the primary; return
     (model_flux_over_time, {params}).  Raises when there is not enough data
@@ -656,11 +831,13 @@ def _fit_limb(t, flux, period, epoch, duration_days, u=None, law="quadratic"):
         base = 1.0
     data_frac = 1.0 - ff / base            # fractional depth (0 oot, ~depth in transit)
 
-    def model_frac(b, rp):
+    def model_frac(b: float, rp: float) -> np.ndarray:
+        """Fractional depth (1 - flux) of the limb-darkened model at (b, rp)."""
         m = _tls_lightcurve(t[near], period, epoch, T, b, rp, u, law)
         return 1.0 - m
 
-    def loss(p):
+    def loss(p: Sequence[float]) -> float:
+        """Mean squared fractional-depth residual at the (b, rp) point p."""
         b = max(abs(float(p[0])), 1e-4)
         rp = max(abs(float(p[1])), 1e-4)
         m = model_frac(b, rp)
@@ -693,7 +870,11 @@ def _fit_limb(t, flux, period, epoch, duration_days, u=None, law="quadratic"):
     return model, dict(b=b, rp=rp, a=a, inc=inc, u=list(u), law=law)
 
 
-def _trapezoid(t, period, epoch, duration_days, depth_rel, shape, ingress_frac):
+def _trapezoid(t: np.ndarray, period: float, epoch: float,
+               duration_days: float, depth_rel: float, shape: str,
+               ingress_frac: float) -> np.ndarray:
+    """Analytic trapezoid/box transit model: baseline 1.0 with ramps to a
+    flat bottom at 1.0 - depth_rel (a pure box when shape != trapezoid)."""
     phase_d = period * _phase_c_unit(t, period, epoch)
     z = np.abs(phase_d)
     bigT = duration_days
@@ -707,7 +888,9 @@ def _trapezoid(t, period, epoch, duration_days, depth_rel, shape, ingress_frac):
     return out
 
 
-def trpz_fit(time, flux, period, epoch_seed, dur_seed, depth_seed_rel=None):
+def trpz_fit(time: np.ndarray, flux: np.ndarray, period: float,
+             epoch_seed: float, dur_seed: float,
+             depth_seed_rel: float | None = None) -> dict[str, Any] | None:
     """Fit the TEC trapezoid model -- the exact model the TEC chain computes.
 
     Self-contained in-house port of the TEC chain's trapezoid minimiser
@@ -738,7 +921,8 @@ def trpz_fit(time, flux, period, epoch_seed, dur_seed, depth_seed_rel=None):
     from trpz_fit import pgmcmc_ioblk, pgmcmc_setup, pgmcmc_run_minimizer
     import trpz_fit as _mt
 
-    t = np.asarray(time, float); y = np.asarray(flux, float)
+    t = np.asarray(time, float)
+    y = np.asarray(flux, float)
     ok = np.isfinite(t) & np.isfinite(y)
     t, y = t[ok], y[ok]
     per = float(period)
@@ -748,14 +932,16 @@ def trpz_fit(time, flux, period, epoch_seed, dur_seed, depth_seed_rel=None):
 
     # seed depth (ratio): the TCE discovery value, else the dip at the seed epoch
     if depth_seed_rel is None or not (np.isfinite(depth_seed_rel) and depth_seed_rel > 0.0):
-        med = float(np.median(y)); yr = y - med
+        med = float(np.median(y))
+        yr = y - med
         to = float(epoch_seed)
         ph = np.mod(t - to, per) / per
         ph = np.where(ph > 0.5, ph - 1.0, ph)
         phabs = np.abs(ph)
         s_in = phabs < 0.5 * durH / 24.0 / per
         s_out = (phabs > 0.1) & (phabs < 0.25)
-        d0 = float(np.median(yr[s_out]) - np.median(yr[s_in])) if s_in.any() and s_out.any() else 0.0
+        d0 = (float(np.median(yr[s_out]) - np.median(yr[s_in]))
+              if s_in.any() and s_out.any() else 0.0)
         if not np.isfinite(d0) or d0 < 1e-5:
             d0 = 2e-3
     else:
@@ -800,10 +986,14 @@ def trpz_fit(time, flux, period, epoch_seed, dur_seed, depth_seed_rel=None):
     bl.likecount = 0
 
     bl = pgmcmc_setup(bl)
-    # Deterministic RNG so the multi-start result is reproducible.  The chain
-    # does not seed ``np.random`` here (non-deterministic), but the anchor's
-    # chi2 landscape has a clear global minimum, so the optimum is unchanged.
-    np.random.seed(20261016)
+    # Deterministic RNG so the multi-start result is reproducible AND identical
+    # to the seeded TEC oracle: the chain re-seeds with 20261026 before EVERY
+    # fit (code/modshift_test.py L423-428, user-approved, commit 0cec43e), so
+    # we seed with the SAME value here and both sides draw the identical 6
+    # start points.  (The older 20261016 seed drew different starts and, for
+    # multi-minima chi2 landscapes such as TIC 347538174, settled in a
+    # different local trapezoid fit -> different Pri/Sec stats.)
+    np.random.seed(20261026)
     bl = pgmcmc_run_minimizer(bl, 6)
     bl.physvals = np.copy(bl.bestphysvals)
     bl.calcvals = np.copy(bl.bestcalcvals)
@@ -822,7 +1012,8 @@ def trpz_fit(time, flux, period, epoch_seed, dur_seed, depth_seed_rel=None):
 # ============================================================================
 #  Table cell "flagged" rules (PLOT L984-1024)
 # ============================================================================
-def _flags(full):
+def _flags(full: dict[str, Any]) -> dict[str, bool]:
+    """Per-cell "flagged" rules from TEC (PLOT L984-1024)."""
     f = {}
     f["Pri"] = full["sigpri"] / (full["fred"] or 1e-9) < full["sigfa1"]
     f["Sec"] = full["sigsec"] / (full["fred"] or 1e-9) > full["sigfa1"]
@@ -839,7 +1030,8 @@ def _flags(full):
     return f
 
 
-def _fmt(v):
+def _fmt(v: float | int) -> str:
+    """Format a statistic for the report table (TEC's %g-style rules)."""
     if v == 0:
         return "0"
     a = abs(v)
@@ -855,8 +1047,12 @@ def _fmt(v):
 # ============================================================================
 #  Render
 # ============================================================================
-def _render(full, M, Tat, Oe, g, time, period, epoch, binsize_unit, label,
-            out_pdf, figsize, dpi):
+def _render(full: dict[str, Any], M: dict[str, Any], Tat: dict[str, Any],
+            Oe: dict[str, Any], g: dict[str, Any], time: np.ndarray,
+            period: float, epoch: float, binsize_unit: float, label: str,
+            out_pdf: str, figsize: tuple[float, float], dpi: int) -> None:
+    """Render the five-row model-shift report page (stats table, full phase,
+    convolved depth, Pri/Odd/Even zooms, Sec/Ter/Pos zooms) to out_pdf."""
     # full-phase data: kept points (phase unit, flux ppm) + binned; the plot
     # model (flat-bottom trapezoid) is built below from the kept model curve
     kp = M["kept_phase"] / period
@@ -868,18 +1064,22 @@ def _render(full, M, Tat, Oe, g, time, period, epoch, binsize_unit, label,
     fbase_ppm = float(np.median(M["kept_flux"][_ootm])) * 1e6 if _ootm.any() else 0.0
     kf = M["kept_flux"] * 1e6 - fbase_ppm
 
-    def _wrap(x):
+    def _wrap(x: np.ndarray) -> np.ndarray:
+        """Wrap phase values up into the (−0.25, 0.75) report frame."""
         x = np.asarray(x, float)
         out = np.where(x < -0.25, x + 1.0, x)
         return np.where(out < -0.5, out + 1.0, out)
 
     kp = _wrap(kp)
-    bins_full = _bin(_wrap(M["kept_phase"] / period), M["kept_flux"] * 1e6 - fbase_ppm, binsize_unit)
+    bins_full = _bin(_wrap(M["kept_phase"] / period), kf, binsize_unit)
 
     # per-event binned curves + model scale (relative to primary tdepth)
-    def event_binned(sub):
+    def event_binned(sub: dict[str, Any]) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """Per-event binned curve for a _do_shift result dict (empty bins
+        when the event or its kept points are absent)."""
         if sub.get("ok") and sub["kept_phase"].size:
-            return _bin(_wrap(sub["kept_phase"] / period), sub["kept_flux"] * 1e6 - fbase_ppm, binsize_unit)
+            sub_flux = sub["kept_flux"] * 1e6 - fbase_ppm
+            return _bin(_wrap(sub["kept_phase"] / period), sub_flux, binsize_unit)
         return (np.array([]), np.array([]), np.array([]))
 
     b_odd = event_binned(Oe["odd"])
@@ -906,8 +1106,12 @@ def _render(full, M, Tat, Oe, g, time, period, epoch, binsize_unit, label,
     ax_table = fig.add_subplot(gs[0, :])
     ax_p2 = fig.add_subplot(gs[1, :])
     ax_p3 = fig.add_subplot(gs[2, :])
-    ax_pri = fig.add_subplot(gs[3, 0]); ax_odd = fig.add_subplot(gs[3, 1]); ax_even = fig.add_subplot(gs[3, 2])
-    ax_sec = fig.add_subplot(gs[4, 0]); ax_ter = fig.add_subplot(gs[4, 1]); ax_pos = fig.add_subplot(gs[4, 2])
+    ax_pri = fig.add_subplot(gs[3, 0])
+    ax_odd = fig.add_subplot(gs[3, 1])
+    ax_even = fig.add_subplot(gs[3, 2])
+    ax_sec = fig.add_subplot(gs[4, 0])
+    ax_ter = fig.add_subplot(gs[4, 1])
+    ax_pos = fig.add_subplot(gs[4, 2])
 
     model_p = M["kept_phase"] / period                    # primary model (phase units, ~pri)
     model_mm = M["kept_model"] * 1e6                       # ppm
@@ -917,7 +1121,8 @@ def _render(full, M, Tat, Oe, g, time, period, epoch, binsize_unit, label,
     # FULL phase: flat (0 ppm) out of transit AND the transit dip -- the line
     # follows the model, never straight across a transit.
     tr_p, tr_mm, tr_c = _roundflat_model(model_p, model_mm)
-    tr_p = np.asarray(tr_p, float); tr_mm = np.asarray(tr_mm, float)
+    tr_p = np.asarray(tr_p, float)
+    tr_mm = np.asarray(tr_mm, float)
     # Row 2: TEC's second plot is the convolved-depth (model-shift) profile
     # -- NOT a smoothed phase-folded flux average:
     #       conv[i] = tdepth · (chi2[i] − chi2med) / (chi2inlow − chi2med)   [ppm]
@@ -948,40 +1153,37 @@ def _render(full, M, Tat, Oe, g, time, period, epoch, binsize_unit, label,
     _draw_full(ax_p2, kp, kf, tr_mm, tr_p, bins_full, period, full)
     _draw_conv(ax_p3, conv_x, conv_y, full)
 
-    d = max(abs(full["tdepth_ppm"]), 1e-6)
     dph = full["_durophase"]
 
     # Dip centre of the (centresymmetric) plot model for shifting the
     # reference transit onto each zoom panel's measured feature.
     mc = tr_c
 
-    # Sec/Ter/Pos: locate the visible dip/peak in the binned curve near the
-    # engine's detected (chi2) phase, and centre the panel + model on that
-    # binned feature so the model sits ON the data.  The search window is
-    # kept tight (half a T14) so a noise bin a long way off cannot capture
-    # the centre when the true feature sits elsewhere.
-    frad = 0.5 * dph
-    sec_f = _feature_phase(bins_full[0], bins_full[1], full["seclowtime"], False, frad)
-    ter_f = _feature_phase(bins_full[0], bins_full[1], full["terlowtime"], False, frad)
-    pos_f = _feature_phase(bins_full[0], bins_full[1], full["sechightime"], True, frad)
+    # Sec/Ter/Pos zoom panels -- faithful to TEC (modshift.cpp L1149/L1172/L1195):
+    # the stats dict already stores the C++-normalised PHASE --
+    # lowtime wrapped to (-0.25, 0.75], then divided by the period (see
+    # norm() at L418, mirroring the C++ row output's `lowtime/phase`), -- so
+    # use the values DIRECTLY as the axis centre (do NOT divide by the period
+    # again).  The reference transit is drawn with the chi2 depth-factor
+    # (modshift.cpp: `baseflux + depfac*(model - baseflux)`); our model ppm
+    # vector is 0 at the out-of-transit baseline, so the drawn dip depth is
+    # depfac * tdepth -- the statistical STRENGTH of the event, NOT the local
+    # binned dip (TEC's page shows a ~130-ppm drawn tertiary dip where the
+    # binned data run to ~400 ppm).  The sign matters: the Positive panel's
+    # depfacpos is NEGATIVE, flipping the dip into a peak above the baseline.
+    sec_f = full["seclowtime"]
+    ter_f = full["terlowtime"]
+    pos_f = full["sechightime"]
+    sec_scale = full["depfacsec"]
+    ter_scale = full["depfacter"]
+    pos_scale = full["depfacpos"]
 
-    # Scale the Sec/Ter/Pos reference transit to the ACTUAL dip/peak depth in the
-    # binned curve at each feature (not the chi2 depth-factor) so the model hugs
-    # the data instead of overshooting it several-fold (the depth-factor is a
-    # chi2 *strength*, not a depth -- it drew all three at ~full transit depth).
-    base = float(np.median(bins_full[1])) if bins_full[1].size else 0.0
-    feat_rad = 0.6 * dph
-    ad = max(abs(tdepth), 1e-6)
-    sec_mag = _feature_depth(bins_full[0], bins_full[1], sec_f, False, feat_rad, base)
-    ter_mag = _feature_depth(bins_full[0], bins_full[1], ter_f, False, feat_rad, base)
-    pos_mag = _feature_depth(bins_full[0], bins_full[1], pos_f, True, feat_rad, base)
-    sec_scale = (sec_mag / ad) if sec_mag > 1 else full["depfacsec"]
-    ter_scale = (ter_mag / ad) if ter_mag > 1 else full["depfacter"]
-    pos_scale = (-pos_mag / ad) if pos_mag > 1 else full["depfacpos"]
-
-    # TEC (modshift.cpp L1075): every zoom is centred on the feature itself
-    # (xrange = feat + 3*tstart/period .. feat + 3*tend/period, symmetric) --
-    # the dip / positive peak sits at the panel centre.
+    # TEC (modshift.cpp L1075/1096/1116/1136/1162/1185): every zoom window is
+    # feat/period + 3*tstart/period .. feat/period + 3*tend/period, where
+    # tstart/tend are the first/last in-transit points of the REFERENCE
+    # transit (the C++ `data[i].phase` in days, L201/L206; may be slightly
+    # asymmetric).  g["tstart"]/g["tend"] are the in-house equivalent.
+    zwin = (3.0 * g["tstart"] / period, 3.0 * g["tend"] / period)
     # Primary zoom: the TAT ingress/egress half-models (red/green) scaled to
     # the left/right-only depths (modshift.cpp L1087).
     halves = None
@@ -996,16 +1198,16 @@ def _render(full, M, Tat, Oe, g, time, period, epoch, binsize_unit, label,
     # centre (midpoint of its flat bottom) on it.  The data are already
     # folded around the same transit (dip within a bin of 0).
     _zoom(ax_pri, "Primary", 0.0, bins_full, tr_p, tr_mm,
-          [0.0], 0.0 - mc, 1.0, d, dph, halves=halves)
+          [0.0], 0.0 - mc, 1.0, dph, halves=halves, window=zwin)
     _zoom(ax_odd, "Odd", 0.0, b_odd, tr_p, tr_mm,
-          [0.0], 0.0 - mc, scale_odd, d, dph)
+          [0.0], 0.0 - mc, scale_odd, dph, window=zwin)
     _zoom(ax_even, "Even", 0.0, b_even, tr_p, tr_mm,
-          [0.0], 0.0 - mc, scale_even, d, dph)
+          [0.0], 0.0 - mc, scale_even, dph, window=zwin)
     _zoom(ax_sec, "Secondary", sec_f, bins_full, tr_p, tr_mm,
-          [-1.0, 0.0, 1.0], sec_f - mc, sec_scale, d, dph)
+          [-1.0, 0.0, 1.0], sec_f - mc, sec_scale, dph, window=zwin)
     if full.get("ter_found", True):
         _zoom(ax_ter, "Tertiary", ter_f, bins_full, tr_p, tr_mm,
-              [-1.0, 0.0, 1.0], ter_f - mc, ter_scale, d, dph)
+              [-1.0, 0.0, 1.0], ter_f - mc, ter_scale, dph, window=zwin)
     else:
         # No tertiary event found (sigter = 0): TEC omits this panel entirely
         # (modshift.cpp: `if(results.terlowtime/period > -0.25)` guards the
@@ -1014,7 +1216,7 @@ def _render(full, M, Tat, Oe, g, time, period, epoch, binsize_unit, label,
         ax_ter.axis("off")
     if full.get("pos_found", True):
         _zoom(ax_pos, "Positive", pos_f, bins_full, tr_p, tr_mm,
-              [-1.0, 0.0, 1.0], pos_f - mc, pos_scale, d, dph)
+              [-1.0, 0.0, 1.0], pos_f - mc, pos_scale, dph, window=zwin)
     else:
         # No positive peak found (sigpos = 0): same as the tertiary panel
         # (modshift.cpp: `if(results.sechightime/period > -0.25)` guards the
@@ -1033,7 +1235,7 @@ def _render(full, M, Tat, Oe, g, time, period, epoch, binsize_unit, label,
     plt.close(fig)
 
 
-def _draw_table(ax, full, label):
+def _draw_table(ax: plt.Axes, full: dict[str, Any], label: str) -> None:
     """TEC's statistics box (PLOT L936-1024): outer border, one horizontal
     separator between the statistics NAMES (top row) and their VALUES (bottom
     row), and a vertical divider between every column.  Flagged values are red."""
@@ -1065,7 +1267,10 @@ def _draw_table(ax, full, label):
             ha="right", va="bottom", color="dimgray")
 
 
-def _draw_full(ax, kp, kf, km, kmp, bins, period, full):
+def _draw_full(ax: plt.Axes, kp: np.ndarray, kf: np.ndarray,
+               km: np.ndarray, kmp: np.ndarray,
+               bins: tuple[np.ndarray, np.ndarray, np.ndarray],
+               period: float, full: dict[str, Any]) -> None:
     """TEC's first plot (PLOT L1026-1043):
       * detrended data as RED points            (gnuplot lc 1, ps 0.1 -> faint haze)
       * binned light curve as BLUE points       (lc 3)
@@ -1140,7 +1345,8 @@ def _draw_full(ax, kp, kf, km, kmp, bins, period, full):
         ax.plot(full["sechightime"], hi, marker="v", color="k", ls="none", **mkr)
 
 
-def _draw_conv(ax, x, y, full):
+def _draw_conv(ax: plt.Axes, x: np.ndarray, y: np.ndarray,
+               full: dict[str, Any]) -> None:
     """TEC's second plot: the CONVOLVED-DEPTH (model-shift) chi² profile --
     conv = tdepth·(chi2−chi2med)/(chi2inlow−chi2med) in ppm vs phase -- NOT a
     smoothed phase-folded flux average.  It sits ≈ 0 out of transit and dips
@@ -1224,30 +1430,8 @@ def _draw_conv(ax, x, y, full):
         ax.plot(full["sechightime"], hi, marker="v", color="k", ls="none", **mkr)
 
 
-def _feature_phase(bx, by, ref, positive=False, radius=0.25):
-    """Phase of the binned extremum (argmin of a dip / argmax of a positive
-    peak) nearest the reference phase `ref`.  Wrap-aware: also inspects the
-    ref-P and ref+P copies so a dip sitting near 0 is found even if the
-    reference is near -0.1.  Returns `ref` when there is no data."""
-    bx = np.asarray(bx, float); by = np.asarray(by, float)
-    if not by.size or not np.all(np.isfinite(by)):
-        return float(ref)
-    best = (float(ref), None)
-    for c in (0.0, -1.0, 1.0):
-        d = np.abs(bx - (ref + c))
-        sel = d < radius
-        if not sel.any():
-            continue
-        yy = by[sel]; xx = bx[sel]
-        i = int(np.argmax(yy) if positive else np.argmin(yy))
-        cand = float(xx[i] - c)
-        dist = abs(cand - ref)
-        if best[1] is None or dist < best[1]:
-            best = (cand, dist)
-    return best[0]
-
-
-def _roundflat_model(ph_unit, model_ppm, knee_frac=0.90):
+def _roundflat_model(ph_unit: np.ndarray, model_ppm: np.ndarray,
+                     knee_frac: float = 0.90) -> tuple[np.ndarray, np.ndarray, float]:
     """The plotted model.  If the model already has a flat bottom (the TEC
     trapezoid: a substantial share of its in-transit points sit at the full
     depth) it is plotted AS-IS -- that *is* the model TEC runs.  Otherwise
@@ -1276,12 +1460,13 @@ def _roundflat_model(ph_unit, model_ppm, knee_frac=0.90):
     return ph, (-normdepth * depth).astype(float), c
 
 
-def _model_dip_center(x, y):
+def _model_dip_center(x: np.ndarray, y: np.ndarray) -> float:
     """Phase of a model transit dip's CENTRE.  The transit is a flat-bottom
     trapezoid, so argmin would land on one EDGE of the floor -- using the mean
     of the whole floor (the deepest 5% of the model) gives the true centre
     that a single-point argmin would miss."""
-    x = np.asarray(x, float); y = np.asarray(y, float)
+    x = np.asarray(x, float)
+    y = np.asarray(y, float)
     if not y.size or not np.all(np.isfinite(y)):
         return 0.0
     lo, hi = float(np.nanmin(y)), float(np.nanmax(y))
@@ -1296,7 +1481,7 @@ def _model_dip_center(x, y):
     return float(np.mean(bx - np.round(bx - c)))
 
 
-def _detail_yaxis(ax):
+def _detail_yaxis(ax: plt.Axes) -> None:
     """Give the y-axis more (ppm) detail: finer major steps + minor ticks so
     the depth scale is actually readable rather than just 0 and -2000."""
     import matplotlib.ticker as ticker
@@ -1310,32 +1495,31 @@ def _detail_yaxis(ax):
     ax.tick_params(axis="x", labelsize=8)
 
 
-def _feature_depth(bx, by, ph, positive, radius, base):
-    """Magnitude of the dip/peak in the binned curve nearest `ph` (relative to
-    baseline `base`).  0 when there is no signal there."""
-    bx = np.asarray(bx, float); by = np.asarray(by, float)
-    if by.size == 0:
-        return 0.0
-    win = np.abs(bx - ph) < radius
-    if not win.any():
-        return 0.0
-    yy = by[win]
-    val = float(np.max(yy) if positive else np.min(yy))
-    mag = (val - base) if positive else (base - val)
-    return max(mag, 0.0)
-
-
-def _zoom(ax, title, center, bins, model_phase, model_ppm, bins_dx, model_dx,
-          scale, depth, durophase, halves=None):
-    """Zoom panel centred on the measured feature phase `center`.
+def _zoom(ax: plt.Axes, title: str, center: float,
+          bins: tuple[np.ndarray, np.ndarray, np.ndarray],
+          model_phase: np.ndarray, model_ppm: np.ndarray,
+          bins_dx: Sequence[float], model_dx: float,
+          scale: float, durophase: float,
+          halves: tuple[float, float] | None = None,
+          window: tuple[float, float] | None = None) -> None:
+    """Zoom panel centred on the engine-detected feature phase `center`
+    (feature time / period, exactly as TEC builds `lowtime/period` -- the
+    model is NOT snapped to any local data extremum).
 
     The binned data (error bars, folded curve via `bins_dx` offsets) and the
-    transit model (shifted by `model_dx`, scaled by `scale`) are drawn so that
-    the dip / positive peak lands at the horizontal centre of the panel.  The
-    y-axis autoscales to the window content (baseline kept in view) and has fine
-    ppm ticks so more depth values show."""
-    half = 1.5 * durophase
-    xlo, xhi = center - half, center + half
+    transit model (shifted by `model_dx` so its dip sits at `center`, scaled
+    by `scale` = the chi2 depth-factor) are drawn as in TEC.
+    The panel window defaults to `center +- 1.5*durophase`; if `window`
+    = (lo, hi) offsets are given (C++ L1075: xrange = feat + 3*tstart/period
+    .. feat + 3*tend/period, where tstart/tend need not be symmetric) those
+    are used instead.
+    The y-axis autoscales to the WINDOW content (baseline kept in view),
+    matching TEC's `set autoscale y`, with fine ppm ticks."""
+    if window is not None:
+        xlo, xhi = center + window[0], center + window[1]
+    else:
+        half = 1.5 * durophase
+        xlo, xhi = center - half, center + half
     yvals = [np.array([0.0])]                       # always keep the baseline in view
     if bins[0].size:
         bx, by, be = np.asarray(bins[0]), np.asarray(bins[1]), np.asarray(bins[2])
@@ -1374,18 +1558,35 @@ def _zoom(ax, title, center, bins, model_phase, model_ppm, bins_dx, model_dx,
                 ax.plot(mx[wr], yv, "-", color="g", lw=1.6)
                 yvals.append(yv)
     ax.set_xlim(xlo, xhi)
-    # exactly three x ticks: centre and centre +- T14/P
-    # (modshift.cpp L1076: xtics spacing = (3*tend - 3*tstart)/3 / period,
-    # with tstart/-tend = the model half-width -> spacing = T14/P);
-    # angled + small so the tight labels do not overlap
-    t3 = [center - durophase, center, center + durophase]
+    # X ticks -- gnuplot-faithful placement, exactly as TEC renders it.
+    # modshift.cpp emits `set xtics <spacing>` with spacing = (tend-tstart)/period
+    # (C++ L1076/1097/1117/1137/1160/1183, one per zoom panel); gnuplot places
+    # those ticks at INTEGER MULTIPLES of the spacing anchored at phase 0,
+    # clipped to the panel window -- NOT centered on the feature.  Hence a
+    # Secondary panel centred
+    # at 0.5041 shows ticks 0.458/0.515/0.572 (8w,9w,10w of w=0.0572), not
+    # 0.447/0.504/0.561 (c-w, c, c+w).  Verified against the 10-16 anchor
+    # reference page (all four zoom panels reproduce to the printed decimals:
+    # pri -0.057/0.000/0.057 = -1w,0,+1w; sec 8w,9w,10w; ter -5w,-4w,-3w;
+    # pos 2w,3w,4w).  Labels are 3-decimal like TEC's '%5.3f'.
+    w = float(durophase)
+    if not (w > 0):
+        t3 = [center - max(xhi - xlo, 1e-9) / 3, center, center + max(xhi - xlo, 1e-9) / 3]
+    else:
+        eps = 1e-9
+        kmin = int(np.ceil((xlo - eps) / w))
+        kmax = int(np.floor((xhi + eps) / w))
+        t3 = [k * w for k in range(kmin, kmax + 1)]
+        if not t3:
+            t3 = [center - w, center, center + w]
     ax.set_xticks(t3)
     ax.set_xticklabels(["%.3f" % v for v in t3], fontsize=6.8, rotation=25,
                        ha="right")
     ymin = min(float(np.nanmin(v)) for v in yvals if v.size and np.any(np.isfinite(v)))
     ymax = max(float(np.nanmax(v)) for v in yvals if v.size and np.any(np.isfinite(v)))
-    ymin = min(ymin, 0.0); ymax = max(ymax, 0.0)     # keep 0 in frame
-    span = max(abs(ymin), abs(ymax), abs(depth), 1e-6)
+    ymin = min(ymin, 0.0)
+    ymax = max(ymax, 0.0)     # keep 0 in frame
+    span = max(abs(ymin), abs(ymax), 1e-6)
     pad = 0.14 * span
     ax.set_ylim(ymin - pad, ymax + pad)
     ax.set_xlabel("Phase")
@@ -1394,7 +1595,9 @@ def _zoom(ax, title, center, bins, model_phase, model_ppm, bins_dx, model_dx,
     _detail_yaxis(ax)
 
 
-def _demo_inputs(noise_ppm=25.0, sec_amp_ppm=None, seed=1):
+def _demo_inputs(noise_ppm: float = 25.0,
+                 sec_amp_ppm: float | None = None,
+                 seed: int = 1) -> tuple[np.ndarray, np.ndarray, float, float, float, float]:
     """~12 transits over 60 days; optional secondary signal for the table."""
     rng = np.random.default_rng(seed)
     cadence = 120.0 / 86400.0
@@ -1415,7 +1618,8 @@ def _demo_inputs(noise_ppm=25.0, sec_amp_ppm=None, seed=1):
     return t, flux, period, epoch, duration, depth_rel * 1e6
 
 
-def main(argv=None):
+def main(argv: list[str] | None = None) -> int:
+    """Command-line entry point: parse the arguments and build the page."""
     ap = argparse.ArgumentParser(description="Generate the TEC model-shift page (standalone).")
     ap.add_argument("--time")
     ap.add_argument("--flux")
@@ -1434,8 +1638,10 @@ def main(argv=None):
     args = ap.parse_args(argv)
 
     if args.demo:
-        if args.period is None: args.period = 5.0
-        if args.epoch is None: args.epoch = 2.5
+        if args.period is None:
+            args.period = 5.0
+        if args.epoch is None:
+            args.epoch = 2.5
         t, flux, period, epoch, dur, dep = _demo_inputs(sec_amp_ppm=args.demo_secondary)
         full = make_modshift_page(t, flux, model=None, period=period, epoch=epoch,
                                   depth_ppm=dep, duration_days=dur, shape=args.shape,
@@ -1448,12 +1654,15 @@ def main(argv=None):
             t, flux = arr[:, 0], arr[:, 1]
             model = arr[:, 2] if arr.shape[1] > 2 else None
         elif args.time and args.flux:
-            t = np.loadtxt(args.time); flux = np.loadtxt(args.flux)
+            t = np.loadtxt(args.time)
+            flux = np.loadtxt(args.flux)
             model = np.loadtxt(args.model) if args.model else None
         else:
             ap.error("provide --data, or --time/--flux [and --model], or --demo")
-        if args.period is None or args.epoch is None or (model is None and (args.depth_ppm is None or args.duration is None)):
-            ap.error("non-demo run needs --period, --epoch, and (model file or --depth-ppm/--duration)")
+        need_depth_args = model is None and (args.depth_ppm is None or args.duration is None)
+        if args.period is None or args.epoch is None or need_depth_args:
+            ap.error("non-demo run needs --period, --epoch, and "
+                     "(model file or --depth-ppm/--duration)")
         full = make_modshift_page(t, flux, model=model, period=args.period, epoch=args.epoch,
                                   depth_ppm=args.depth_ppm, duration_days=args.duration,
                                   shape=args.shape, label=args.label, out_pdf=args.out)

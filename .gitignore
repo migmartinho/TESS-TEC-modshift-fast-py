@@ -105,3 +105,6 @@ venv.bak/
 
 /data
 /runs
+
+# C++ asrun working buffers (written to CWD when `modshift ... asrun ...` runs)
+asrun-outfile*.dat

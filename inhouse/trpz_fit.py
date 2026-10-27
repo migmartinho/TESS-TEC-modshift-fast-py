@@ -32,13 +32,16 @@ Line references of the source of each copied object (verbatim unless noted):
   pgmcmc_physvals     code/modshift_test.py L220-249
   pgmcmc_prior        code/modshift_test.py L251-284
 """
+from __future__ import annotations
+
 import numpy as np
 import scipy.optimize as opt
 
 
 class pgmcmc_parameters:
     """Storage class for the parameters of pgmcmc routines (verbatim)."""
-    def __init__(self):
+    def __init__(self) -> None:
+        """Initialize the run parameters to the chain's defaults."""
         self.dopartemp = False
         self.likehoodmoddisplay = 200
         self.debugLevel = 3
@@ -58,7 +61,8 @@ class pgmcmc_parameters:
         self.savedTempIdx = 0
         self.outPrefix = 'ioblk'
 
-    def __str__(self):
+    def __str__(self) -> str:
+        """Print all stored attributes and return an empty string."""
         for k in self.__dict__:
             print(k, self.__dict__[k])
         return ''
@@ -66,7 +70,8 @@ class pgmcmc_parameters:
 
 class pgmcmc_mcmc:
     """Storage class for the runtime mcmc variables (verbatim)."""
-    def __init__(self):
+    def __init__(self) -> None:
+        """Initialize the runtime MCMC state variables to safe defaults."""
         self.pos = 0
         self.pars = np.array([0.0])
         self.paridx = np.array([])
@@ -78,7 +83,8 @@ class pgmcmc_mcmc:
         self.curpar = 0
         self.nfreepar = 1
 
-    def __str__(self):
+    def __str__(self) -> str:
+        """Print all stored attributes and return an empty string."""
         for k in self.__dict__:
             print(k, self.__dict__[k])
         return ''
@@ -90,7 +96,8 @@ class pgmcmc_pt:
     Present for structural parity with the chain's ``pgmcmc_ioblk`` (which
     stores a ``pgmcmc_pt``); the minimiser path never reads it.
     """
-    def __init__(self):
+    def __init__(self) -> None:
+        """Initialize the parallel-tempering state to a single temperature."""
         self.temps = np.array([1.0])
         self.ntemp = 1
         self.curtempidx = 0
@@ -109,7 +116,8 @@ class pgmcmc_pt:
         self.allattempts = np.array([0])
         self.allaccepts = np.array([0])
 
-    def __str__(self):
+    def __str__(self) -> str:
+        """Print all stored attributes and return an empty string."""
         for k in self.__dict__:
             print(k, self.__dict__[k])
         return ''
@@ -117,7 +125,10 @@ class pgmcmc_pt:
 
 class pgmcmc_ioblk:
     """Storage class holding all data for a parameter estimate (verbatim)."""
-    def __init__(self):
+    def __init__(self) -> None:
+        """Initialize all fit state, bounds, and function hooks to empty
+        defaults (attributes like ``yData``, ``fitdata``, and ``func_*``
+        are populated by the driver before running)."""
         self.parm = pgmcmc_parameters()
         self.mcmc = pgmcmc_mcmc()
         self.pt = pgmcmc_pt()
@@ -154,7 +165,7 @@ class pgmcmc_ioblk:
         self.axhandle = []
 
 
-def pgmcmc_setup(ioblk):
+def pgmcmc_setup(ioblk: pgmcmc_ioblk) -> pgmcmc_ioblk:
     """Populate the state the minimiser reads (L472-515 of pgmcmc.py).
 
     This is the chain's ``pgmcmc_setup`` minus the parallel-tempering block,
@@ -202,12 +213,12 @@ def pgmcmc_setup(ioblk):
     return ioblk
 
 
-def boundedvals(ioblk):
+def boundedvals(ioblk: pgmcmc_ioblk) -> tuple[pgmcmc_ioblk, int]:
     """physvals/calcvals -> bounded (logistic) space (L775-793, verbatim)."""
-    err = 0 # Error flag
+    err = 0  # Error flag
     maxmindelta = ioblk.calcval_maxs - ioblk.calcval_mins
     datamindelta = np.copy(ioblk.calcvals) - ioblk.calcval_mins
-    ioblk.boundedvals = -np.log( maxmindelta / datamindelta - 1.0)
+    ioblk.boundedvals = -np.log(maxmindelta / datamindelta - 1.0)
     if ~np.isfinite(ioblk.boundedvals).all():
         print("Bounded Vals Bad")
         print(ioblk.boundedvals)
@@ -217,12 +228,12 @@ def boundedvals(ioblk):
     return ioblk, err
 
 
-def unboundedvals(ioblk):
+def unboundedvals(ioblk: pgmcmc_ioblk) -> tuple[pgmcmc_ioblk, int]:
     """bounded (logistic) space -> calcvals (L795-814, verbatim)."""
-    err = 0 # Error flag
+    err = 0  # Error flag
     maxmindelta = ioblk.calcval_maxs - ioblk.calcval_mins
     ioblk.calcvals = ioblk.calcval_mins + \
-                     (maxmindelta / (1.0 + np.exp( -np.copy(ioblk.boundedvals) )))
+        (maxmindelta / (1.0 + np.exp(-np.copy(ioblk.boundedvals))))
     if ~np.isfinite(ioblk.calcvals).all():
         print("Calculation Vals Bad")
         print(ioblk.calcvals)
@@ -231,7 +242,7 @@ def unboundedvals(ioblk):
     return ioblk, err
 
 
-def phaseData(t, per, to):
+def phaseData(t: np.ndarray, per: float, to: float) -> np.ndarray:
     """Phase data at period ``per`` centred on ``to`` (L48-60, verbatim).
 
     Returns ``phi`` with ``-0.5 < phi <= 0.5``.
@@ -241,7 +252,7 @@ def phaseData(t, per, to):
     return phi
 
 
-def trapezoid(t, depth, bigT, littleT):
+def trapezoid(t: np.ndarray, depth: float, bigT: float, littleT: float) -> np.ndarray:
     """Trapezoid model (L68-89, verbatim)."""
     output = np.full_like(t, 1.0)
     t = np.abs(t)
@@ -252,7 +263,7 @@ def trapezoid(t, depth, bigT, littleT):
     return output
 
 
-def pgmcmc_model(ioblk):
+def pgmcmc_model(ioblk: pgmcmc_ioblk) -> tuple[pgmcmc_ioblk, int]:
     """Subsampled trapezoid model at current physvals (L91-140, verbatim)."""
     err = 0
     per = ioblk.physvals[0]
@@ -298,7 +309,7 @@ def pgmcmc_model(ioblk):
     return ioblk, err
 
 
-def pgmcmc_likehood(ioblk):
+def pgmcmc_likehood(ioblk: pgmcmc_ioblk) -> tuple[pgmcmc_ioblk, int]:
     """chi-square likelihood over fitdata (L142-181, verbatim)."""
     err = 0
     ioblk.likecount += 1
@@ -318,7 +329,7 @@ def pgmcmc_likehood(ioblk):
     return ioblk, err
 
 
-def pgmcmc_calcvals(ioblk):
+def pgmcmc_calcvals(ioblk: pgmcmc_ioblk) -> tuple[pgmcmc_ioblk, int]:
     """physvals -> calcvals (littleT/bigT ratio at index 4; L188-218, verbatim)."""
     err = 0
     per = ioblk.physvals[0]
@@ -341,7 +352,7 @@ def pgmcmc_calcvals(ioblk):
     return ioblk, err
 
 
-def pgmcmc_physvals(ioblk):
+def pgmcmc_physvals(ioblk: pgmcmc_ioblk) -> tuple[pgmcmc_ioblk, int]:
     """calcvals -> physvals (littleT = ratio * bigT at index 4; L220-249)."""
     err = 0
     per = ioblk.calcvals[0]
@@ -363,7 +374,7 @@ def pgmcmc_physvals(ioblk):
     return ioblk, err
 
 
-def pgmcmc_prior(ioblk):
+def pgmcmc_prior(ioblk: pgmcmc_ioblk) -> tuple[pgmcmc_ioblk, int]:
     """Bounds check + flat prior (L251-284, verbatim)."""
     err = 0
     prior = 0.0
@@ -395,7 +406,7 @@ def pgmcmc_prior(ioblk):
     return ioblk, err
 
 
-def minimizer_likehood(sParms, ioblk):
+def minimizer_likehood(sParms: np.ndarray, ioblk: pgmcmc_ioblk) -> float:
     """Nelder-Mead objective: chi2 of the free parameters (L883-890)."""
     ioblk.mcmc.pos += 1
     ioblk.boundedvals[ioblk.mcmc.paridx] = np.copy(sParms)
@@ -405,7 +416,11 @@ def minimizer_likehood(sParms, ioblk):
     return np.log10(ioblk.mcmc.chi2)
 
 
-def pgmcmc_run_minimizer(ioblk, nIter, startLocs=None):
+def pgmcmc_run_minimizer(
+    ioblk: pgmcmc_ioblk,
+    nIter: int,
+    startLocs: np.ndarray | None = None,
+) -> pgmcmc_ioblk:
     """nIter random-start Nelder-Mead, keep best chi2 (L816-881, verbatim)."""
     bestChi2s = np.zeros(nIter)
     bestParameters = np.zeros((ioblk.physvals.size, nIter))

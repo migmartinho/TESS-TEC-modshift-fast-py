@@ -4,7 +4,17 @@ Reference doc for running the TESS-ExoClass (TEC) pipeline — in particular its
 **modshift stage**, which produces the `tess_<tic>_<pn>[-_med]-modshift.pdf`
 pages and the `spoc_modshift[_med]_*.txt` statistic tables. Written for the
 S75 run (TIC 64214215 / TOI-3530); the same steps apply to any sector.
-Companion to `doc/comparison_TIC64214215.md`.
+Companion to `inhouse/docs/comparison_TIC64214215.md`.
+
+> **Running it locally (2026-10-26 onward, official reference path):**
+> `code/tec_chain_wrapper.py` runs the chain **as-is** per job (federated
+> products, production multi-sector params), in the reference condition
+> `--no-skyline`, with per-step wall caps `--req-timeout` / `--opt-timeout`
+> set above the per-TCE `ses_mes` wall time, and a user-approved per-TCE RNG
+> seed in `code/modshift_test.py` (the only TEC-source change). See
+> `inhouse/docs/tec_pipeline_issues.md` §1/§5.8/§6 and
+> `inhouse/docs/decision_inhouse_vs_tec.md`. The manual per-sector steps
+> below document the production sequence itself (`code/tec_commands.dat`).
 
 ## 1. What the pipeline is
 
@@ -54,16 +64,137 @@ Both use the **same fixed period** (the DV-XML/TCE-seed period) and the same
 epoch seed; they land at slightly different `To`, which is why the two pages
 differ slightly.
 
+### 1.1 Pipeline flow — TEC chain (modshift path)
+
+One TCE job through the production chain, as executed by the reference
+wrapper `code/tec_chain_wrapper.py` (steps in `CHAIN` order). Colour key:
+**inputs** blue/teal, **required stages** grey, **C++ engine** red,
+**optional/context steps** dashed purple (best-effort, and — verified — none
+of them feeds the modshift statistics), **intermediate artifacts** amber,
+**final outputs** bold green. `flux_triage` is a veto gate: a FAIL line means
+the TCE is dropped with **no modshift page** (a genuine TEC decision;
+`code/tec_chain_wrapper.py` reports such jobs `ok-vetted-out`).
+`modshift_test 1/2` each run the trapezoid fit in Python and hand the result
+to the C++ `modshift` binary, which computes the statistic rows (chi-square
+Pri/Sec/Ter/Pos, OE, DMM, Shape, siglr, FA1/FA2, FRed) and draws the gnuplot
+PDF.
+
+```mermaid
+flowchart TB
+    classDef inData fill:#dbeafe,stroke:#1d4ed8,color:#1e3a8a;
+    classDef inSeed fill:#ccfbf1,stroke:#0f766e,color:#134e4a;
+    classDef ctxIn fill:#e0e7ff,stroke:#4f46e5,color:#312e81;
+    classDef mod fill:#f1f5f9,stroke:#475569,color:#0f172a;
+    classDef cpp fill:#fee2e2,stroke:#dc2626,color:#7f1d1d;
+    classDef opt fill:#f3e8ff,stroke:#9333ea,color:#581c87,stroke-dasharray:5 5;
+    classDef gate fill:#ffedd5,stroke:#ea580c,color:#7c2d12;
+    classDef data fill:#fef9c3,stroke:#ca8a04,color:#713f12;
+    classDef out fill:#bbf7d0,stroke:#15803d,color:#052e16,stroke-width:2px;
+
+    subgraph IN["INPUTS - SPOC products, one DVT + one DV XML per TCE per run"]
+        DVT2["SPOC 2-min DVT<br/>_dvt.fits (federated)"]:::inData
+        DVX["SPOC DV XML<br/>_dvr.xml - ephemeris seeds"]:::inSeed
+    end
+    subgraph CTX["EXTERNAL CONTEXT (optional)"]
+        TOI["TOI / known-planet caches<br/>knownP and knownTOI"]:::ctxIn
+        SKYI["skyline badTimes<br/>off in reference mode"]:::ctxIn
+    end
+    subgraph REQ["REQUIRED CHAIN - per TCE job"]
+        GA["gather_tce_fromdvxml"]:::mod
+        DV["dvts_bulk_resamp"]:::mod
+        SE["ses_mes_stats<br/>smoothn detrend + MES stats"]:::mod
+        TA{"flux_triage<br/>PASS?"}:::gate
+        M1["modshift_test 1<br/>trapezoid fit + stats<br/>median LC, iteration 1"]:::mod
+        C1["modshift - C++ binary<br/>chi-square stats + gnuplot page"]:::cpp
+        M2["modshift_test 2<br/>trapezoid fit + stats<br/>altDetrend, iteration 2"]:::mod
+        C2["modshift - C++ binary<br/>chi-square stats + gnuplot page"]:::cpp
+    end
+    subgraph OPT["OPTIONAL CONTEXT STEPS (best effort - none feeds modshift stats)"]
+        SK["skyline_spoc"]:::opt
+        FK["federate_knownPWtce"]:::opt
+        SM2["selfMatch_spoc"]:::opt
+        DR["get_dv_report_page"]:::opt
+        FO["federate_toiWtce"]:::opt
+        TP2["tpf_bulk_resamp"]:::opt
+        DI["dump_tce_info"]:::opt
+        SW["sweet_test / grab_flxwcent<br/>modump_check / gen_twexo"]:::opt
+        DOWN["beyond modshift, full production only:<br/>centroid_form_basic, rank_tces, merge4tev<br/>(T-EV catalogs)"]:::opt
+    end
+    subgraph ART["INTERMEDIATE ARTIFACTS (per TCE)"]
+        TCEA[["sector*_tce.h5 / .txt seeds"]]:::data
+        DVA[["tess_dvts_*.h5d"]]:::data
+        SEA[["tess_sesmes_*.h5d<br/>altDetrend"]]:::data
+        FTA[["spoc_fluxtriage_*.txt"]]:::data
+        FITA[["trapezoid fit records<br/>tess_trpzdfit_*"]]:::data
+    end
+    subgraph OUT["OUTPUT (per TCE)"]
+        PM["MED modshift page - PDF<br/>+ spoc_modshift_med_*.txt row"]:::out
+        PA["plain modshift page - PDF<br/>+ spoc_modshift_*.txt row"]:::out
+        VETO["TCE vetoed<br/>no modshift page"]:::gate
+    end
+
+    DVX --> GA
+    DVX --> DI
+    GA --> TCEA
+    DVT2 --> DV
+    TCEA --> DV
+    TCEA --> SE
+    DVA --> SE
+    SKYI -.-> SE
+    SE --> TA
+    TA --> FTA
+    TA -->|PASS| M1
+    TA -->|PASS| M2
+    TA -.->|FAIL| VETO
+    TCEA --> M1
+    DVA --> M1
+    FTA --> M1
+    M1 --> FITA
+    FITA --> C1
+    C1 --> PM
+    TCEA --> M2
+    SEA --> M2
+    FTA --> M2
+    M2 --> FITA
+    FITA --> C2
+    C2 --> PA
+    M1 -.-> SW
+    SW -.-> M2
+    GA -.-> DI
+    TOI -.-> SK
+    TOI -.-> FK
+    TOI -.-> SM2
+    TOI -.-> FO
+    DVA -.-> TP2
+    TCEA -.-> DR
+    C2 -.-> DOWN
+```
+
+Notes on the flow:
+
+- The **required backbone** is `gather → dvts → ses_mes → flux_triage →
+  modshift_test 1 → modshift_test 2`; every other step in the `CHAIN` list
+  above is optional, and a skipped/failed optional step does not block the
+  pages.
+- `flux_triage` reads the MES/SES statistics (from `ses_mes_stats`) plus the
+  seeds and writes a per-planet PASS/FAIL verdict — that line is the only
+  chain decision that removes a TCE from the modshift output.
+- `modshift_test 1` consumes `tess_dvts` (the `1 + LC_DETREND` conditioning),
+  `modshift_test 2` consumes `tess_sesmes` (`altDetrend`); both also read the
+  seeds (`sector*_tce.h5`) and the flux-triage line.
+- See `inhouse/docs/modshift_page.md` §0 for the **in-house** engine's flow,
+  which mirrors this backbone one-to-one (minus the C++ binary).
+
 ## 2. Inputs needed
 
 ### Per sector (all stages)
 
 | input | source |
 |---|---|
-| SPOC photometry: `tess…sNNNN-sNNNN-<TIC>_<NNNN>vt.fits` | MAST / `/pdo/spoc-data/sector-NNN` (path + work chunk in `tec_datafile_paths.dat`) |
-| SPOC DV time series: `…<TIC>_<NNNN>dvt.fits` (federation of sectors for a TCE) | MAST SPOC release |
-| SPOC DV XML: `…<TIC>_<NNNN>dvr.xml` (ephemeris seeds: P, E, duration, depth, b, rp, …) | MAST SPOC release |
-| TOI/TCE catalogs | the SPOC releases above (gathered by `gather_tce_fromdvxml.py`) |
+| SPOC 2-min DV time series (flux) — **one file per TCE per run**, the run's sector range (e.g. `sNNNN-sNNNN`) folded into a single "federated" product: `tess…sNNNN-sNNNN-<TIC>_<NNNN>_dvt.fits` (e.g. `tess2019199201929-s0014-s0086-0000000277507814-00971_dvt.fits`) | MAST SPOC release; in production under `/pdo/spoc-data/sector-NNN` (sector→path + work-chunk map in `code/tec_datafile_paths.dat`). Note: the range *is* the federation — single‑sector `-sNNNN-` DVTs are **different files with different content**, not chunks of this one |
+| SPOC DV XML: `…sNNNN-sNNNN-<TIC>_<NNNN>_dvr.xml` (ephemeris seeds: P, E, duration, depth, b, rp, …) — the paired product above, also one per TCE per run | MAST SPOC release |
+| Per-run TCE seed catalog: `<tecfile>_tce.{h5,txt}` — written by `gather_tce_fromdvxml.py` **from the DV XML above**; the *only* TCE parameter source the modshift stage consumes (period — fixed — epoch, duration, depth, b, rp) | derived (the DV XML of this run) |
+| TOI/known‑planet match context: `knownP_cache.pkl`, `knownTOI_cache.pkl` (period+phase matchers, `toidb_federate.py`; `federate_knownPWtce.py` / `federate_toiWtce.py` / `selfMatch_spoc.py`) — used by the vet/federation/ranking stages (skyline, rank, T‑EV merge), **not** by the modshift statistics | a distinct known‑planet source (TOI DB/caches), *not* this TCE's SPOC release |
 
 ### Per TCE, for the modshift stage specifically
 
@@ -195,9 +326,9 @@ TIC 64214215 run, per TCE:
 
 ## 6. The standalone alternative (for reference)
 
-`code/modshift_tess.py` + `code/modshift_page.py` reproduce the two TEC pages
+`inhouse/modshift_tess.py` + `inhouse/modshift_page.py` reproduce the two TEC pages
 (and their numbers, to well inside the fit's own parameter uncertainties —
-see `doc/comparison_TIC64214215.md`) from public SPOC products with
+see `inhouse/docs/comparison_TIC64214215.md`) from public SPOC products with
 **no** C++ build, **no** gnuplot, **no** `/pdo`, and **no** other pipeline
 stages:
 

@@ -1,0 +1,158 @@
+# Decision: in-house pipeline is production; the TEC chain is the oracle
+
+**Date:** 2026-10-26 · **Status:** decided (user-approved 2026-10-26) ·
+**Branch:** `fix-dmm-parity` · **Record:** see CHANGELOG 2026-10-26 entries
+
+## Decision
+
+For the TESS-ExoClass modshift product, **the in-house pipeline
+(`inhouse/`) is the production path — stats and page**. The TEC production
+chain (`code/`, run as-is via `code/tec_chain_wrapper.py`) is retained
+**exclusively as the reproducibility oracle and regression gate** for TEC
+statistics. We do **not** optimize the TEC chain into a production
+runtime, and we do **not** depend on the TEC C++ engine
+(`code/modshift.cpp`) for either stats or page drawing.
+
+Rationale for the three options considered:
+
+| Option | Verdict | Why |
+|--------|---------|-----|
+| 1. In-house code | **adopted** | Deterministic fast single pass; owns its numerics; page already drawing-faithful; stats parity demonstrated (§Evidence) |
+| 2. TEC code, optimized | rejected | A reference is an oracle only while it is *fixed*; optimizing TEC's sampling/numerics makes the reference move, and we inherit 15 stateful stages + C++ handshakes as maintenance surface at ~10 min/TCE |
+| 3. Mix (our code + TEC C++) | rejected as a dependency; **C++ kept as an audit oracle** | Both C++ jobs (stats math, gnuplot page) are already matched in-house; the remaining gaps are *formula* gaps, closed by porting math, not by calling the C++ |
+
+## Evidence (as of 2026-10-26)
+
+- **Parity:** seeded TEC chain (official reference path, `--no-skyline`,
+  seeded per-TCE fit) vs in-house batch, 8 paged TCE×2 iterations
+  (`/tmp/opencode/chain_15tce_seeded/` vs
+  `runs/inhouse_15tce_2026-10-25_ticksfix/`):
+
+  | TCE (S14‑86) | vs 10‑16 TEC ref (max headline Δ) | vs in‑house (max headline Δ) |
+  |---|---|---|
+  | 347538174 | 0.00–0.005 | **Med Pri +1.84** (IH 207.9), else ≤ 0.61 |
+  | 64214215 (anchor) | 0.00 | ≤ 0.07 (left‑right 0.12–0.13) |
+  | 311703724 | 0.00 | ≤ 0.47 |
+  | 207425203 | ≤ 0.06 | ≤ 0.14 |
+  | 416368336 | ≤ 0.005 | ≤ 0.31 (left‑right, both iterations) |
+
+  (7 further TCEs pending: the first seeded batch cut all 7 of them at
+  `ses_mes` on a 600 s wall cap — a budget issue, not a TEC verdict;
+  re‑run in progress with `--req-timeout 3600`.)
+- **Accepted residuals** (documented, not gaps): 22 s / 0.33 % in‑transit
+  width (3rd‑decimal sec/ter/pos tick labels only); left‑right
+  sigmas ~0.1–0.3 off.
+- **Open residual:** 347538174 MED Pri (IH low ~1.8) — formula to be
+  ported from the TEC side; 156002449 med pri/TAT class (one of the 7
+  pending; re-judge with the seeded reference).
+- **TEC chain quality** (why it is not a production candidate): non‑
+  deterministic stochastic fit (unseeded 6×Nelder‑Mead; the single TEC-
+  source change we make is the user-approved per-TCE seed), `xtol/ftol`
+  silently ignored by Nelder‑Mead, SES >10 min/TCE with silent-drop
+  under any shorter wall cap, numpy≥2 0-d crashes, hardcoded `/pdo`
+  contracts, `S{sector}` and `cadPerHr=6` implicit handoffs, self-
+  deleting plot scratch. Full catalogue: `inhouse/docs/tec_pipeline_issues.md`.
+- **Goal fit:** the project exists to *port* the TEC modshift page into
+  the in-house TESS-ExoClass engine; the TEC chain is the ground-truth
+  yardstick for that port (AGENTS.md: TEC statistics are the ground
+  truth).
+
+## Engine-parity adjudication: residual decomposition (2026-10-26)
+
+The remaining stat residuals on the 15‑TCE anchored batch were fully
+decomposed (per page: `tdepth`, `rmsmin`, `nintrans`, `tstart/tend` gate,
+mid point, model scale — from both engines at the same (P, To)). No
+unexplained engineering divergence remains:
+
+1. **TEC tstart/tend scan defect (TEC side — reported, NOT ported).**
+   The in‑transit window scan in `code/modshift.cpp` (L196–L215, L219–L222)
+   walks the phase‑sorted array with an accidental double `i++` (even array
+   indices only), stops at the first base sample *it happens to visit*, and
+   mirrors when the blob is found on one side. Consequences: (a) 347538174
+   alt — a 4 ppm deviant edge point (sorted index 1745, odd) is invisible to
+   the scan (nintrans 120 vs a model‑faithful 121; pri +0.86); dropping one
+   unrelated OOT base point (transit untouched) flips the parity and moves
+   the as‑run pri 210.3453896920 → 211.2359356895 — the statistics depend on
+   data composition, not the transit; (b) 38680052 (both pages) — on the
+   holey convolved trapezoid the first‑base stop + mirror produce a
+   symmetric gate that contradicts the pipeline's own model column
+   (med: gate to +0.025524 with no model signal beyond +0.018258; alt: gate
+   +0.020127 vs model signal to +0.023947), nintrans 4195/3307 vs
+   3606/3625, all other internals identical to <0.1%. Batch inventory: at
+   each page's own epoch the parity gate differs from the model‑faithful
+   gate on 22/30 pages (19 off by exactly one in‑transit point,
+   0.02–0.23 % in pri; 3 with a different gate but equal raw count).
+   **Per the 2026‑10‑26 user ruling — replicate TEC results but do not port
+   TEC bugs — the in‑house engine keeps the model‑faithful window
+   (min/max of the deviant extent of the blob crossing phase 0); the
+   finding is reported upstream:** `inhouse/docs/tec_modshift_gate_bug.md`.
+   `inhouse/` code was **not** changed for this.
+2. **Fit‑basin / epoch surface (expected, both sides).** The two fits
+   (in‑house vs seeded TEC chain) land on slightly different (P, To); the
+   mid‑point sampling of `tdepth` and the `∂pri/∂To` quantization then
+   differ by up to ~1–2.5 units on the steep pages (277507814, 38680052,
+   156002449, 12938488, lr pages). Both engines' pri surfaces respond to
+   the last tens of seconds of epoch; this class is an intrinsic
+   property of statistic quantization on the cadence grid, not an engine
+   mismatch — the in‑house engine and C++ agree to within the quantized
+   pool on every non‑outlier page once the (known, TEC‑side) ±1 in‑transit
+   point and the (P, To) offset are accounted for.
+3. **In‑house fit stage (small, in‑house side).** At matched (P, To) on
+   the shared chain file, in‑house's own pipeline (own detrended LC +
+   trapezoid) adds ≤0.07 (38680052) / +0.25…+0.30 (277507814) to pri
+   relative to running its own engine on the TEC file — the in‑house
+   trapezoid/LC fit converges marginally differently (depth/noise), which
+   is legitimate in‑house behavior, not an engine defect.
+
+Net: **engine parity = exact up to the quantified TEC gate defect +
+fit‑basin terms; zero residual engine divergence unexplained** (verifiable:
+`tests/agent/c_gate_sim.py` reproduces the C++ gates 1:1;
+`tests/agent/d_gate_inventory.py` per‑page gate table;
+`tests/agent/b_decomp_38680052.py`, `b_decomp_rest.py`,
+`ih_on_chainfile_IHepoch.py` decompositions).
+
+## Consequences / guardrails
+
+1. **Parity is a regression gate.** `tests/agent/tec_ref_compare_15tce.py`
+   (seeded TEC batch vs 10‑16 TEC ref vs in-house) must be re-run after
+   any in-house change to flux conditioning, the trapezoid fit, or any
+   statistic; a delta beyond the accepted residuals blocks the change or
+   gets a documented exception.
+2. **TEC chain stays as-is.** The only TEC-source modification in the
+   repo is the per-TCE RNG seed (`code/modshift_test.py`, commit
+   `0cec43e`, user-approved, algorithm-neutral). No sampling,
+   tolerance, or performance "optimizations" to TEC code — that would
+   move the reference.
+3. **Close gaps by porting math, not machinery.** Remaining formula-level
+   stat differences are resolved by reading the TEC formulas (Python +
+   `modshift.cpp`) and implementing them in `inhouse/` (fit/stats modules).
+   `modshift.cpp` may be used as a **second-opinion oracle** for specific
+   formulas while debugging — never as a runtime dependency.
+   **Exception (2026-10-26 ruling):** where a delta is attributable to a
+   defect in the TEC implementation itself (e.g. the tstart/tend
+   parity-stride scan, §Engine-parity adjudication), we do **not** port
+   the defect into `inhouse/`; it is reported to the TEC team
+   (`inhouse/docs/tec_modshift_gate_bug.md`) and the in-house
+   model-faithful behavior is retained and documented.
+4. **Accepted residuals** stay accepted unless re-opened with evidence;
+   they live in the in-house docs and the CHANGELOG.
+5. **Re-validate when TEC changes.** If the TEC pipeline code or
+   versions (DV rev, `ses_mes_stats`, `pgmcmc`) are updated upstream,
+   re-run the oracle batch before claiming parity.
+
+## Related records
+
+- **TEC tstart/tend scan defect report (for forwarding upstream):**
+  `inhouse/docs/tec_modshift_gate_bug.md` (2026-10-26), with repro
+  scripts `tests/agent/c_gate_sim.py`, `tests/agent/d_gate_inventory.py`.
+- Per-TCE speed advantage of the in-house run (measured, with the SES
+  wall-time evidence): `inhouse/docs/speed_inhouse_vs_tec.md`.
+- Non-determinism finding + draw table: `inhouse/docs/tec_pipeline_issues.md` §1,
+  CHANGELOG 2026-10-26.
+- SES wall-time / silent-drop: `inhouse/docs/tec_pipeline_issues.md` §5.8
+  (2026-10-26 batch evidence).
+- Seed change + validation: commit `0cec43e`,
+  `tests/agent/tec_ref_verify_anchor.py`.
+- 15-TCE parity harness: `tests/agent/tec_ref_compare_15tce.py`
+  (commit `4fd41a4`), summary JSON
+  `/tmp/opencode/parity_15tce_seeded.json`.

@@ -1,7 +1,7 @@
 # TEC modshift page — what the code produces
 
 This document describes, panel by panel, the page(s) produced by
-`code/modshift_tess.py` (driver) + `code/modshift_page.py` (page engine).
+`inhouse/modshift_tess.py` (driver) + `inhouse/modshift_page.py` (page engine).
 The pages are a **standalone reproduction of the TEC modshift pages** for a
 SPOC Threshold Crossing Event (TCE) using public SPOC products — no TEC
 binary or TEC flux product is needed.
@@ -24,6 +24,102 @@ conditioning of the same photometry — iteration 1 on the DV-median (
 different fits (`To`, depth, duration) and statistics; whichever conditioning
 best removes stellar/systematic signal will give the more secure statistics.
 
+## 0. Pipeline flow (module map)
+
+The in‑house engine is a one‑to‑one mirror of the TEC chain's modshift
+backbone (the required path of
+[`running_tec_pipeline.md` §1.1](running_tec_pipeline.md)), with no upstream
+chain and no C++ binary: the same public SPOC products in (`_dvt.fits` +
+`_dvr.xml`, or a plain light curve), the same two flux conditionings, the
+same trapezoid fit — done deterministically — and the same two pages and
+statistics out. Colour key (also in the legend box): **inputs** blue,
+**in‑house modules** green (dark = the per‑job driver), **per‑iteration data
+artifacts** amber, **outputs** teal.
+
+```mermaid
+flowchart TB
+    classDef in fill:#dbeafe,stroke:#1d4ed8,color:#1e3a8a;
+    classDef mod fill:#dcfce7,stroke:#16a34a,color:#14532d;
+    classDef drv fill:#a7f3d0,stroke:#047857,color:#064e3b,stroke-width:2px;
+    classDef data fill:#fef9c3,stroke:#a16207,color:#713f12;
+    classDef out fill:#ccfbf1,stroke:#0e7490,color:#155e75,stroke-width:2px;
+
+    subgraph IN["Inputs - public SPOC products"]
+        CSV["TCE list CSV<br/>uid, planet, run, mode"]:::in
+        FITS["SPOC 2-min DVT<br/>..._dvt.fits - federated"]:::in
+        DVX["SPOC DV XML ..._dvr.xml<br/>ephemeris seeds - or CLI"]:::in
+    end
+
+    subgraph BATCH["Batch layer"]
+        WR["tec_page_wrapper.py<br/>CSV to per-TCE jobs - N workers - per-job summary.json"]:::drv
+    end
+
+    subgraph JOB["Per-TCE job - driver: modshift_tess.py"]
+        RES["tec_products.py<br/>resolve DVT + DV XML<br/>user dir, cache, MAST"]:::mod
+        SEED["parse_dvxml - or CLI seeds<br/>period, epoch, duration, depth, b, rp, limb law"]:::mod
+        subgraph FLUX["Flux conditioning - dvt_fluxes.py"]
+            RS["resample to 10-min point grid<br/>per-sector blocks + valid mask"]:::mod
+            FT["tec_detrend.py<br/>robust smoothn edge-detrend - port of ses_mes"]:::mod
+            F1["iteration 1 flux<br/>1 + LC_DETREND - DV median"]:::data
+            F2["iteration 2 flux<br/>altDetrend - smoothn on PDCSAP"]:::data
+        end
+        FIT["trpz_fit.py - runs once per flux variant<br/>deterministic 6-start Nelder-Mead trapezoid fit<br/>port of pgmcmc_run_minimizer, seeded"]:::mod
+        subgraph PG["Statistics + page - modshift_page.py - runs once per flux variant"]
+            BAT["stat battery - Pri Sec Ter Pos, FA1 FA2 FRed,<br/>OE, DMM, Shape, TAT (left-right) + Pri-Ter / Pri-Pos<br/>(full 11-col TEC row, see modshift_page.py)"]:::mod
+            REN["render 5-row page<br/>gnuplot-faithful ticks - black conv line - steelblue FA1"]:::mod
+        end
+    end
+
+    subgraph OUT["Outputs - mirror of the TEC pages"]
+        PA["plain page - iteration 2 - alt flux<br/>...pdf + .stats.json"]:::out
+        PM["_med page - iteration 1 - median flux<br/>..._med.pdf + .stats.json"]:::out
+        SM["per-job summary.json + stage timing"]:::out
+    end
+
+    subgraph LEGEND["Legend"]
+        K1["input product"]:::in
+        K2["in-house module"]:::mod
+        K3["data artifact - per iteration"]:::data
+        K4["output - page + stats"]:::out
+    end
+
+    CSV --> WR
+    FITS --> RES
+    DVX --> RES
+    WR -->|one job per TCE row| RES
+    RES --> SEED
+    RES --> RS
+    SEED --> RS
+    RS --> F1
+    RS --> F2
+    FT -.->|altDetrend detrend core| F2
+    F1 --> FIT
+    F2 --> FIT
+    SEED --> FIT
+    FIT --> BAT
+    BAT --> REN
+    REN --> PA
+    REN --> PM
+    WR --> SM
+```
+
+Mapping to the TEC chain it mirrors:
+
+| in-house module | TEC chain stage mirrored |
+|---|---|
+| `tec_page_wrapper.py` | batch/staging layer (`parallel -n 20`) + `code/tec_chain_wrapper.py` for the reference run |
+| `tec_products.py` | product staging: DV XML + federated DVT (one per TCE per run) |
+| `dvt_fluxes.py` (resample, masks) | `dvts_bulk_resamp.py` |
+| `dvt_fluxes.py` `1 + LC_DETREND` conditioning | iteration 1 flux of `modshift_test.py 1` |
+| `tec_detrend.py` + `dvt_fluxes.py` `altDetrend` | `ses_mes_stats.py` (smoothn edge‑detrend of PDCSAP) |
+| `trpz_fit.py` | `pgmcmc_run_minimizer` (6‑start Nelder‑Mead) inside `modshift_test.py` — ported to be **deterministic/seeding‑capable**, unlike the unseeded TEC original (see `tec_pipeline_issues.md` §1) |
+| `modshift_page.py` (stats + render) | the C++ `modshift` binary (chi‑square battery + gnuplot page) |
+
+What the engine deliberately does **not** do: run the upstream vetting
+context steps (skyline, federation, TPF, Sweet, ranking) — none of them feed
+the modshift statistics (see
+[`running_tec_pipeline.md` §1.1](running_tec_pipeline.md)).
+
 ---
 
 ## 1. Required inputs for a SPOC TCE
@@ -32,7 +128,7 @@ best removes stellar/systematic signal will give the more secure statistics.
 |---|---|---|
 | SPOC **DV time‑series** `tess...-sNNNN-<TIC>_NNNNdvt.fits` (one or more **sectors**; the pipeline code calls a single sector's observation of the target a “visit”) | MAST, the SPOC `_dvt.fits` release | **all** photometry. Both flux variants are reproduced from this product: `TCE_1/LC_DETREND` (+ `LC_INIT`, `CADENCENO`) feed iteration 1; `Statistics/PDCSAP_FLUX` feeds iteration 2. Must contain the `TCE_1` and `Statistics` extensions. **No ephemeris lives in this file** — it carries the photometry (plus a `PHASE` column already folded at the TCE period); the ephemeris comes from the DV XML (or the CLI). |
 | SPOC **DV XML** (`...dvr.xml`) | MAST | **the ephemeris / seeds only**: period, transit epoch `E`, transit duration (→ T14 seed), depth, plus shape parameters `b`, `rp`, limb‑darkening coefficients. Note the CLI wins: `--period/--epoch/--duration/--depth`, when given, override the XML values (the epoch is then taken in the light‑curve's time reference). |
-| nothing else | — | Python ≥3 with `numpy`, `scipy`, `matplotlib`, `astropy`. The pipeline stages are ported in `code/dvt_fluxes.py` (dvts bulk resample + ses_mes smoothn detrend; see `code/dvts_bulk_resamp.py`, `code/ses_mes_stats.py` L404‑559), `code/tec_detrend.py` (smoothn detrend, `robust_mad = 1.4826·MAD`). |
+| nothing else | — | Python ≥3 with `numpy`, `scipy`, `matplotlib`, `astropy`. The pipeline stages are ported in `inhouse/dvt_fluxes.py` (dvts bulk resample + ses_mes smoothn detrend; see `code/dvts_bulk_resamp.py`, `code/ses_mes_stats.py` L404‑559), `inhouse/tec_detrend.py` (smoothn detrend, `robust_mad = 1.4826·MAD`). |
 
 Example (TOI‑3530 / TIC 64214215, s55+s75+s82 federation).  Page file naming
 convention (see §10): `modshift_<tic_id>_<planet>_<sector_run>_<detrend>.pdf`.
@@ -118,7 +214,7 @@ runs (`modshift_test.py` L421‑488), fit to the detrended flux with:
 - **fit: a 6 random‑start Nelder–Mead** over the free parameters `(To,
   depth, BigT, littleT/BigT)` in the pipeline's bounded (logistic) space,
   period fixed — a **verbatim in‑house port of the TEC chain's own trapezoid
-  minimiser** (`code/trpz_fit.py`, the minimiser path of `modshift_test.py`
+  minimiser** (`inhouse/trpz_fit.py`, the minimiser path of `modshift_test.py`
   L48–284 + `pgmcmc.py` L816–890). The chain's MCMC / parallel‑tempering /
   state‑save side‑effects of `pgmcmc_setup` are **not** exercised.
 
@@ -357,7 +453,7 @@ while a **significant secondary** at phase ≈ 0.50 is flagged on both pages
 (`Sec 5.25 / 8.26`, `Ter 2.82 / 2.62`, `Pos 1.57 / 2.23`, `FA1 4.70`, `FA2 1.94–1.95`,
 `FRed 1.06 / 1.12`, `Odd‑Evn 2.74 / 1.19`, `DMM 0.985 / 0.97`, `Shape 0.068 / 0.055`,
 `TAT 0.395 / 1.25` — TAT is the To-sensitive one, see §12 and
-doc/comparison_TIC64214215.md §7.1). Flags: `Sec`, `Sec–Ter`, `Sec–Pos`.
+inhouse/docs/comparison_TIC64214215.md §7.1). Flags: `Sec`, `Sec–Ter`, `Sec–Pos`.
 
 ---
 
@@ -395,7 +491,7 @@ doc/comparison_TIC64214215.md §7.1). Flags: `Sec`, `Sec–Ter`, `Sec–Pos`.
   statistic on the page — its numerator is the difference of two correlated
   ~full-depth half-transit measurements, so a sub-second epoch spread between
   independently fitted epochs can change it from 0.03 to ~1 while every other
-  statistic moves < 1 % (see doc/comparison_TIC64214215.md §7.1).
+  statistic moves < 1 % (see inhouse/docs/comparison_TIC64214215.md §7.1).
 
 ---
 
@@ -434,7 +530,7 @@ phase ≈ 0.50, i.e. the pipeline's albedo/dayside candidate, `calbedo` ≈
 183–420 ppm) is seed-robust.
 
 **Agreement with the real TEC output for this TCE** (full tables, timing and
-verdict in `doc/comparison_TIC64214215.md`):
+verdict in `inhouse/docs/comparison_TIC64214215.md`):
 
 | | mine (this page) | TEC pipeline | engine vs C++ *with TEC's own model/To* |
 |---|---|---|---|
@@ -492,25 +588,26 @@ pipeline modshift stage: **4.32 s (it1) + 4.65 s (it2) = 8.97 s** for fit +
 C++ + gnuplot per iteration, *excluding* the flux-conditioning stage that the
 engine includes. So the standalone path is ≈1.6× faster than the pipeline's
 modshift stage alone for one TCE — a modest gain, not an order of magnitude
-(see `doc/comparison_TIC64214215.md` §8–9 for the measured breakdown and the
+(see `inhouse/docs/comparison_TIC64214215.md` §8–9 for the measured breakdown and the
 run-TEC-vs-use-page verdict at scale).
 
 The wrapper can now break that wall time down natively: `modshift_tess.py
 --timing-out` times conditioning / trapezoid fit / page render per detrend
 into a per-job `timing.json`, and `tec_page_wrapper.py --timing` prints a
-cost‑centre table across the batch (`doc/tec_page_wrapper.md` §3–4). On the
+cost‑centre table across the batch (`inhouse/docs/tec_page_wrapper.md` §3–4). On the
 15‑TCE 2min batch (production ~10‑min grid, 3 workers) the per‑job
 end‑to‑end wall is **3.0–19.6 s** (median 5.5 s) — flux conditioning is the
 largest single stage (≈1.8 s/job), the two trapezoid fits together are
 ≈2.9 s/job, and the two page renders + statistics ≈2.3 s/job
-(`runs/inhouse_15tce_2026-10-16/TIMING_REPORT.md`).
+(`runs/inhouse_15tce_2026-10-16/TIMING_REPORT.md`; current page-parity
+batch: `runs/inhouse_15tce_2026-10-25_ticksfix/`).
 
 **Model-builder = the chain's own minimiser (a self-contained port).**
 `trpz_fit` (`modshift_page.py` L710) was originally an independent
 least‑squares objective; it is now a **verbatim port of the TEC chain's
 trapezoid minimiser** — the 6 random‑start Nelder–Mead in the bounded
 (logistic) space over `(To, depth, BigT, littleT/BigT)` (period fixed) in
-`code/trpz_fit.py`, with the chain's subsampled trapezoid model and its
+`inhouse/trpz_fit.py`, with the chain's subsampled trapezoid model and its
 `1.4826·MAD`-weighted χ² likelihood, copied from `modshift_test.py` L48–284
 + `pgmcmc.py` L816–890. Seeds and bounds mirror the chain's ioblk exactly,
 and because this is the *same* algorithm the pipeline uses, the fitted
@@ -545,11 +642,12 @@ not a regression).
 - **Reference parity.** With TEC's own fitted model + To, the engine
   reproduces the C++ `modshift` outputs to 0.01–1 % on the core statistics,
   10⁻⁵ % on the FA thresholds and <0.0015 % on the odd/even class depths
-  (`doc/comparison_TIC64214215.md` §5). End‑to‑end (own fit, same seeds) the
+  (`inhouse/docs/comparison_TIC64214215.md` §5). End‑to‑end (own fit, same seeds) the
   self‑contained model‑builder now closes the independent‑fit delta — the page
   matches the chain to ≤ 0.01 on the core stats on the production grid (§11).
 - **Batch repro & timing.** `tec_page_wrapper.py` folds the driver's
   per‑stage timing into each job's `summary.json` (and prints a cost‑centre
-  table with `--timing`; `doc/tec_page_wrapper.md` §3–4). A complete 15‑TCE
-  2min batch run with per‑stage timings lives under
-  `runs/inhouse_15tce_2026-10-16/` (`summary.json` + `TIMING_REPORT.md`).
+  table with `--timing`; `inhouse/docs/tec_page_wrapper.md` §3–4). A complete 15‑TCE
+  2min batch run with per‐stage timings lives under
+  `runs/inhouse_15tce_2026-10-16/` (`summary.json` + `TIMING_REPORT.md`; the
+  latest parity batch is `runs/inhouse_15tce_2026-10-25_ticksfix/`).

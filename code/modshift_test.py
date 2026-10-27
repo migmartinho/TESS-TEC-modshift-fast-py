@@ -418,6 +418,15 @@ if __name__ == '__main__':
             f.close()
             
             
+        # FIXED SEED (added 2026-10-26, user-approved): the trapezoid fit below
+        # is a stochastic best-of-6 Nelder-Mead (pgmcmc_run_minimizer) with
+        # random starts and no seed, so an unseeded run can settle in a sub-
+        # optimal local minimum (observed on the anchor: ALT Pri 33.4/40.9 on
+        # some draws vs the ~42.3 mode).  Seeding per TCE makes each reference
+        # reproducible and independent of run order / TCE count, without
+        # altering the algorithm (identical draws on every run).
+        np.random.seed(20261026)
+
         # Prepare for trapezoid minimization fitting
         # Instantiate pgmcmc_ioblk class and fill in values
         ioblk = pgmcmc_ioblk()

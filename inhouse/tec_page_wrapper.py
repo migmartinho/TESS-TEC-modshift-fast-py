@@ -118,13 +118,14 @@ import csv
 import json
 import os
 import re
+import statistics
 import subprocess
 import sys
 import time
 import xml.etree.ElementTree as ET
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
-from typing import Dict, List, Optional, Sequence, Set, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 # The page engine driver lives next to this file.
 CODE_DIR = str(Path(__file__).resolve().parent)
@@ -550,6 +551,7 @@ def _latest_pick(paths: List[str], kind: str) -> str:
         The most recent candidate path.
     """
     def _key(h: str) -> tuple:
+        """Sort key: newest SPOC reprocessing marker, then mtime, then name."""
         if kind == "xml":
             rid = _xml_run_id(h)
             score = (rid is not None, rid if rid is not None else -1)
@@ -756,7 +758,7 @@ def discover_sectors(tic: str, cache_dir: Optional[str] = None) -> List[int]:
     return sorted(found)
 
 
-def _product_uri(obs, tag: str, wanted: str,
+def _product_uri(obs: Any, tag: str, wanted: str,
                  family: Optional[str] = None) -> Optional[Tuple[str, str]]:
     """Find ``(dataURI, filename)`` for a sector tag + file type in a MAST table.
 
@@ -1024,7 +1026,7 @@ def lc_fallback_product(tic16: str, sectors: Sequence[int],
             # download.
             try:
                 fn = tec_products.mast_find_product(tic16, "s_lc.fits",
-                                                     sector=s, require_run=False)
+                                                    sector=s, require_run=False)
                 if fn:
                     p = tec_products.download_mast(fn, cache_dir)
             except Exception:      # noqa: BLE001 - MAST down: stay with local
@@ -1166,7 +1168,9 @@ def run_one_page(task: Dict) -> Dict:
                              "path": run_dvt, "source": "run-dvt (federated)"}
 
         def _fits_for(s: int) -> str:
+            """Resolve one sector's DV-TCE FITS (local dirs, cache, then MAST)."""
             def _try(family: Optional[str]) -> Optional[str]:
+                """Try one SPOC family for the sector's FITS; None if absent."""
                 h = find_file_in_dirs(fits_dirs, tic16, s, (".fits",),
                                       prefer="dvt.fits", family=family)
                 if h is None:
@@ -1191,14 +1195,14 @@ def run_one_page(task: Dict) -> Dict:
                     tag = "s%04d" % s
                     bare = "%d" % int(tic16)
                     obs = Observations.query_criteria(target_name=bare,
-                                                       obs_collection="TESS")
+                                                      obs_collection="TESS")
                     for wanted in ("dvt.fits", "vt.fits"):
                         u = _product_uri(obs, tag, wanted, family)
                         if u:
                             dest = os.path.join(prod_cache, u[1])
                             if not os.path.exists(dest):
                                 Observations.download_file(u[0], local_path=dest,
-                                                            cache=True, verbose=False)
+                                                           cache=True, verbose=False)
                             if os.path.exists(dest):
                                 return dest
                 return h
@@ -1252,7 +1256,7 @@ def run_one_page(task: Dict) -> Dict:
                 "lc-fallback: DV-TCE FITS missing for sector(s) %s -> pages "
                 "from 2-min LC input (LC available for sector(s) %s, omitted: %s)"
                 % (",".join(str(s) for s, f in zip(data_sectors, fits_resolved)
-                           if f is None),
+                            if f is None),
                    ",".join(sorted(k for k in lc_detail if k not in ("_npy", "_missing_sectors"))),
                    ",".join(str(s) for s in lc_detail.get("_missing_sectors", [])) or "none"))
             fits_use: List[str] = []
@@ -1491,8 +1495,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                      t["sectors"] or "DV-XML sectorsObserved (run %d-%d)"
                      % (t["run_start"], t["run_end"])))
             print("      -> %s" % os.path.join(args.workdir,
-                                              "%s_S%s_%s" % (t["tic"].zfill(16),
-                                                            t["run_label"], t["mode"])))
+                                               "%s_S%s_%s" % (t["tic"].zfill(16),
+                                                              t["run_label"], t["mode"])))
         return 0
 
     os.makedirs(args.workdir, exist_ok=True)
@@ -1552,7 +1556,6 @@ def _timing_report(workdir: str, results: Sequence[Dict]) -> str:
     str
         A multi-line report string.
     """
-    import statistics
     lines = ["Per-stage timing (driver wall time; s)"]
     lines.append("=" * 78)
 
@@ -1575,7 +1578,8 @@ def _timing_report(workdir: str, results: Sequence[Dict]) -> str:
         if "total_s" in j["timing"]:
             totals.append(float(j["timing"]["total_s"]))
 
-    def _row(name, vals):
+    def _row(name: str, vals: Sequence[float]) -> Optional[Dict[str, float]]:
+        """Min/median/mean/max/sum summary row for a timing stage; None if empty."""
         if not vals:
             return None
         return {
