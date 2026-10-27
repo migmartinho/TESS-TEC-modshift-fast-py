@@ -53,10 +53,14 @@ import time
 import numpy as np
 
 REPO = "/nobackupp19/msaragoc/work_dir/TESS-ExoClass"
-CHAIN = "/tmp/opencode/chain_15tce_seeded"
-ARTS = os.path.join(REPO, "runs", "tec_chain_15tce_seeded_2026-10-26")
-CSVF = os.path.join(REPO, "data", "tec_run_inputs_10-15-2026_1056.csv")
-OUT = "/tmp/opencode/engine_check_15tce_v2.json"
+# Batch parameters (env-overridable so the same harness serves any batch:
+# the S14-86 extended sample uses EC_CHAIN / EC_ARTS / EC_CSV / EC_OUT).
+CHAIN = os.environ.get("EC_CHAIN", "/tmp/opencode/chain_15tce_seeded")
+ARTS = os.environ.get(
+    "EC_ARTS", os.path.join(REPO, "runs", "tec_chain_15tce_seeded_2026-10-26"))
+CSVF = os.environ.get(
+    "EC_CSV", os.path.join(REPO, "data", "tec_run_inputs_10-15-2026_1056.csv"))
+OUT = os.environ.get("EC_OUT", "/tmp/opencode/engine_check_15tce_v2.json")
 WORKDIR = "/tmp/opencode"  # C++ writes asrun-outfile*.dat into the CWD
 LOCK_TOL = 0.25   # |C++pri - oracle_pri| gate before a To lock-in scan
 LOCK1_HALF = 0.002  # first lock-in window, days (+/- ~1.7 min)
