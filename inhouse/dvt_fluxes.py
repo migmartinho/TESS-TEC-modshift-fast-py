@@ -39,12 +39,23 @@ convert to full BJD only at the return (time_bjd = time + 2457000), which is
 the reference the TEC pages display epochs in (their E ~ 2796.457956 for
 TOI-3530 is BJD-TDB - 2457000).
 """
+from __future__ import annotations
+
 import os
+import re
+import xml.etree.ElementTree as ET
+from typing import Any
 
 import numpy as np
 
+#: (sector, startCadence, endCadence) blocks parsed from a run DV XML.
+SectorBlocks = tuple[tuple[int, int, int], ...]
 
-def _resamp_dvts(time, cadNo, lc_init, lc_med_detrend, pdc_flux, resamp):
+
+def _resamp_dvts(time: np.ndarray, cadNo: np.ndarray,
+                 lc_init: np.ndarray, lc_med_detrend: np.ndarray,
+                 pdc_flux: np.ndarray,
+                 resamp: int) -> tuple[np.ndarray, ...]:
     """code/dvts_bulk_resamp.py::dvts_resamp resampling, verbatim:
     trim to an integral number of `resamp`-groups, group-mean the flux columns
     (the original SUMs pdc_flux; the detrend below is a ratio of the same data
@@ -57,14 +68,19 @@ def _resamp_dvts(time, cadNo, lc_init, lc_med_detrend, pdc_flux, resamp):
     if oldNImage == 0:
         raise ValueError("dvt file has no integrally resampable data")
     idx = np.arange(0, oldNImage)
-    time = time[idx]; lc_init = lc_init[idx]; lc_med_detrend = lc_med_detrend[idx]
+    time = time[idx]
+    lc_init = lc_init[idx]
+    lc_med_detrend = lc_med_detrend[idx]
     pdc_flux = pdc_flux[idx]
 
-    def gr(a, how="mean"):
+    def gr(a: np.ndarray, how: str = "mean") -> np.ndarray:
+        """Reduce `a` to `newNImage` groups of `resamp` (mean, else sum)."""
         g = np.reshape(a, (newNImage, resamp))
         return (np.mean(g, axis=1) if how == "mean" else np.sum(g, axis=1))
 
-    time = gr(time); lc_init = gr(lc_init); lc_med_detrend = gr(lc_med_detrend)
+    time = gr(time)
+    lc_init = gr(lc_init)
+    lc_med_detrend = gr(lc_med_detrend)
     pdc_flux = gr(pdc_flux)
 
     valid = np.isfinite(time) & np.isfinite(lc_init) & np.isfinite(pdc_flux)
@@ -74,19 +90,22 @@ def _resamp_dvts(time, cadNo, lc_init, lc_med_detrend, pdc_flux, resamp):
         if len(idxg) == 0:
             raise ValueError("no valid data in dvt file")
         k = idxg[0]
-        time = time[k:]; lc_init = lc_init[k:]; lc_med_detrend = lc_med_detrend[k:]
-        pdc_flux = pdc_flux[k:]; valid = valid[k:]
+        time = time[k:]
+        lc_init = lc_init[k:]
+        lc_med_detrend = lc_med_detrend[k:]
+        pdc_flux = pdc_flux[k:]
+        valid = valid[k:]
     return time, lc_med_detrend, pdc_flux, valid.astype(bool)
 
 
-def phase_data(t, per, to):
+def phase_data(t: np.ndarray, per: float, to: float) -> np.ndarray:
     """code/modshift_test.py::phaseData, verbatim -- phase in (-0.5, 0.5]."""
     phi = np.mod(t - to, per) / per
     phi = np.where(phi > 0.5, phi - 1.0, phi)
     return phi
 
 
-def _robust_mad(a):
+def _robust_mad(a: np.ndarray) -> float:
     """statsmodels.robust.mad at its default (C=1.4826):
     1.4826 * median(|a - median(a)|)."""
     a = np.asarray(a, float)
@@ -96,7 +115,7 @@ def _robust_mad(a):
     return 1.4826 * float(np.median(np.abs(a - np.median(a))))
 
 
-def _xml_candidate_ephemerides(dvxml_path):
+def _xml_candidate_ephemerides(dvxml_path: str) -> list[tuple[float, float, float]]:
     """REFERENCE ONLY (not applied by ``make_fluxes``): per-TCE
     (period_days, epoch_reduced, duration_hours) exactly as the chain's
     skyline step sees them.
@@ -108,7 +127,6 @@ def _xml_candidate_ephemerides(dvxml_path):
     else the discovery values; duration capped at 5 h.  Epochs are
     converted to the dvt TIME reference (BJD-2457000).
     """
-    import xml.etree.ElementTree as ET
     try:
         root = ET.parse(dvxml_path).getroot()
     except (ET.ParseError, OSError):
@@ -122,7 +140,8 @@ def _xml_candidate_ephemerides(dvxml_path):
     # (gather_tce_fromdvxml + modshift_test) compares them directly against
     # the dvt TIME column, so no offset is applied here.
 
-    def model_param(node, name):
+    def model_param(node: "xml.etree.ElementTree.Element", name: str) -> float | None:
+        """Read one numeric modelParameter value from a fit node (None absent)."""
         param = node.find(
             "ns:modelParameters/ns:modelParameter[@name='%s']" % name, ns)
         return float(param.get("value")) if param is not None else None
@@ -156,7 +175,9 @@ def _xml_candidate_ephemerides(dvxml_path):
     return cands
 
 
-def skyline_badtimes(times, cands, badsigma):
+def skyline_badtimes(times: np.ndarray,
+                     cands: list[tuple[float, float, float]],
+                     badsigma: float) -> np.ndarray:
     """REFERENCE ONLY (not applied by ``make_fluxes``): the chain's
     ``skyline_spoc`` loud-cadence list (code/skyline_spoc.py L99-126 +
     toidb_federate.makeEphemVector L72-89), on the resampled dvt grid:
@@ -185,16 +206,15 @@ def skyline_badtimes(times, cands, badsigma):
     return times[idx]
 
 
-def _run_is_single_sector(dvxml_path):
+def _run_is_single_sector(dvxml_path: str) -> bool:
     """REFERENCE ONLY (not applied by ``make_fluxes``): the chain's
     ``tp.singlesector`` flag (BADSIGMA 2.75 vs 3.5), from the DV XML run
     naming: s00NN-s00NN (identical) = single-sector run."""
-    import re
     m = re.search(r"s(\d+)-s(\d+)", os.path.basename(str(dvxml_path)))
     return bool(m) and int(m.group(1)) == int(m.group(2))
 
 
-def sector_cadranges_from_xml(dvxml_path):
+def sector_cadranges_from_xml(dvxml_path: str) -> list[tuple[int, int, int]]:
     """Per-sector (sector, startCadence, endCadence) blocks of a DV XML.
 
     The same source the production chain reads --
@@ -206,7 +226,6 @@ def sector_cadranges_from_xml(dvxml_path):
     (placeholder blocks) are skipped, exactly as the chain skips
     ``all_sectors < 0`` rows.
     """
-    import xml.etree.ElementTree as ET
     out = []
     try:
         root = ET.parse(dvxml_path).getroot()
@@ -224,7 +243,9 @@ def sector_cadranges_from_xml(dvxml_path):
     return out
 
 
-def _secnum_for(cad, time, lc_init, pdc, resamp, blocks):
+def _secnum_for(cad: np.ndarray, time: np.ndarray, lc_init: np.ndarray,
+                pdc: np.ndarray, resamp: int,
+                blocks: tuple[tuple[int, int, int], ...]) -> np.ndarray:
     """Per-row level-group ID on the RESAMPLED cadence grid.
 
     One block = one resample group of `resamp` original cadences
@@ -259,8 +280,9 @@ def _secnum_for(cad, time, lc_init, pdc, resamp, blocks):
     return secnum
 
 
-def _per_visit(file, period, epoch_reduced, duration_hours, resamp, cadPerHr,
-               sector_cadranges=()):
+def _per_visit(file: str, period: float, epoch_reduced: float,
+               duration_hours: float, resamp: int | None, cadPerHr: int,
+               sector_cadranges: SectorBlocks = ()) -> dict[str, Any]:
     """One visit exactly as the pipeline does (dvts_bulk_resamp + ses_mes_stats).
 
     sector_cadranges : (sector, startCadence, endCadence) blocks from the run
@@ -340,7 +362,7 @@ def _per_visit(file, period, epoch_reduced, duration_hours, resamp, cadPerHr,
     }
 
 
-def _auto_resamp(time, target_min=10.0):
+def _auto_resamp(time: np.ndarray, target_min: float = 10.0) -> int:
     """dvts_bulk_resamp resample factor giving a ~`target_min`-minute point
     grid, from the dvt input cadence.
 
@@ -372,8 +394,9 @@ def _auto_resamp(time, target_min=10.0):
     return max(1, k)
 
 
-def make_fluxes(dvt_files, period, epoch_reduced, duration_hours,
-                resamp=None, cadPerHr=6, dvxml=None):
+def make_fluxes(dvt_files: str | list[str], period: float, epoch_reduced: float,
+                duration_hours: float, resamp: int | None = None, cadPerHr: int = 6,
+                dvxml: str | None = None) -> dict[str, Any]:
     """Build the two TEC modshift flux variants from one or more SPOC
     _dvt.fits visits (multi-visit = the pipeline's federation mode, where
     each visit is conditioned separately and the timelines are concatenated).
@@ -422,7 +445,8 @@ def make_fluxes(dvt_files, period, epoch_reduced, duration_hours,
              for f in dvt_files]
     order = sorted(range(len(parts)), key=lambda i: float(parts[i]["time"][0]))
 
-    def cat(key):
+    def cat(key: str) -> np.ndarray:
+        """Concatenate one part-array across all visits, in chronological order."""
         return np.concatenate([parts[i][key] for i in order])
 
     time, vd = cat("time"), cat("vd")

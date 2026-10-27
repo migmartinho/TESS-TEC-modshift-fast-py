@@ -12,6 +12,70 @@ disallowed (AGENTS.md).
 
 ## 2026‑10‑26
 
+### Residuals fully adjudicated; TEC tstart/tend scan defect reported (not ported)
+Follow‑up to the frame‑fix batch (`runs/inhouse_15tce_2026‑10‑26_framefix/`):
+every remaining stat residual on the 15‑TCE anchored batch was decomposed
+into (i) a **TEC‑side defect** in the `tstart/tend` window scan, (ii)
+fit‑basin/epoch terms (the two fits land on slightly different (P, To) and
+the stat is quantized on the cadence grid), and (iii) the small in‑house
+fit‑stage difference (own LC/trapezoid; ≤0.30 pri units). **Zero unexplained
+engine divergence remains.**
+
+The scan defect (`code/modshift.cpp` L196‑L222): the window walk has an
+accidental double `i++` (only even sorted‑array indices are examined), stops
+at the first base sample it happens to visit, and mirrors when the blob is
+found on one side. Evidence:
+- `tests/agent/c_gate_sim.py` reproduces the as‑run binary's gates exactly
+  (1:1 to 1e‑9) on 347538174‑alt, 38680052‑alt/med.
+- **Invariance demo (347538174‑alt):** a 4 ppm deviant edge point sits at
+  sorted index 1745 (odd) → invisible to the scan (nintrans 120 vs
+  121 model‑faithful). Dropping one unrelated OOT base point (transit
+  region byte‑identical, same P/To) flips the parity and moves the as‑run
+  pri **210.3453896920 → 211.2359356895** (sec/ter/pos move too) — the
+  statistic depends on dataset composition, not the transit.
+- **38680052 (both pages, at the chain's epoch):** first‑base stop + mirror
+  give a symmetric gate contradicting the pipeline's own model column
+  (med gate to +0.025524 with no signal beyond +0.018258; alt gate
+  +0.020127 vs signal to +0.023947); nintrans 4195/3307 vs 3606/3625;
+  all other internals (tdepth, rmsmin, keep‑set, mid, scale) agree
+  <0.1 %, so the entire pri gap (≈ ±11…−18 units) is the window.
+- `tests/agent/d_gate_inventory.py`: at each page's own epoch the parity
+  gate differs from the model‑faithful gate on **22/30 pages** (19 off by
+  exactly one in‑transit point, 0.02–0.23 % pri; 3 different gate, equal
+  raw count).
+
+**User ruling (2026‑10‑26):** replicate TEC results, but where differences
+stem from TEC bugs, **report them — do not port them into in‑house code.**
+Accordingly `inhouse/` was **not** modified (model‑faithful in‑transit
+window retained); the finding is written up for the TEC team in
+**`inhouse/docs/tec_modshift_gate_bug.md`** (forwardable, with repro
+scripts), and the adjudication + a guardrail exception are recorded in
+`inhouse/docs/decision_inhouse_vs_tec.md` (§Engine‑parity adjudication,
+guardrail 3).
+
+Decomposition evidence (kept under `tests/agent/`): `b_decomp_38680052.py`,
+`b_decomp_rest.py`, `ih_on_chainfile_IHepoch.py`, `modshift_dbg.cpp`
+(instrumented C++ copy; `code/` untouched).
+
+### 15×2 parity run 2 complete: full table matches the adjudication
+`tests/agent/engine_check_all_15tce.py` (run 2, EXIT=0, 30/30 pages; JSON
+`/tmp/opencode/engine_check_15tce_v2.json`): at the chain's (P, To) both
+engines on the shared chain file —
+
+- 26/30 pages: engine gap ≤ 0.38 (e.g. 156002449 med/alt 0.253/0.258 ≈ the
+  predicted √(223/222) one‑point parity effect; 207425203, 219854519,
+  299897516, 126733133, 70785910, 251878904, 64214215, 416368336,
+  277507814 all ≤ 0.38);
+- 347538174 med/alt: 0.91 / 1.18 at the locked epoch (parity/mirror
+  manifestation there; the +0.86‑class engine gap at the in‑house epoch is
+  the nintrans 121‑vs‑120 parity case from Evidence A);
+- 38680052 med/alt: **17.7 / 18.5** at the chain's epoch (mirrored gate,
+  nintrans 3606/3625 vs 4195/3307 — Evidence B).
+
+Every residual unit on the batch is accounted for by (i) the reported TEC
+scan defect, (ii) fit‑basin/epoch terms, (iii) the ≤0.30 in‑house fit‑stage
+difference. No unexplained divergence.
+
 ### In‑house DO_SHIFT engine closed: two porting bugs found & fixed (`inhouse/`)
 **347538174 MED Pri: in‑house 207.96 → 209.7954 vs TEC oracle 209.7608
 (Δ +0.035, 0.016 %)**; 12938488 MED/ALT Sec: −19.3/−16.7 → **−4.1715/−3.2790**

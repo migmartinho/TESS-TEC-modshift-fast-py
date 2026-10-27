@@ -44,7 +44,7 @@ import os
 import re
 import time
 import xml.etree.ElementTree as ET
-from typing import List, Optional, Sequence, Tuple
+from typing import Any, Sequence
 
 MAST_DOWNLOAD = "https://mast.stsci.edu/api/v0.1/Download/file/?uri=mast:TESS/product/{name}"
 RETRIES_DEFAULT = 2
@@ -93,7 +93,7 @@ def name_matches_target(name: str, tic16: str) -> bool:
                 or re.search(r"(?<!\d)%s(?!\d)" % re.escape(unpadded), low))
 
 
-def name_sectors(name: str) -> set:
+def name_sectors(name: str) -> set[int]:
     """Extract the sector numbers embedded in a filename (1-600, TESS range).
 
     Sector tokens are 1-4 digit runs (optionally ``s``-prefixed) that are not
@@ -116,7 +116,7 @@ def name_sectors(name: str) -> set:
     return out
 
 
-def family_of(name: str) -> Optional[str]:
+def family_of(name: str) -> str | None:
     """SPOC product family from the filename convention (``ffi``/``2min``/None).
 
     Parameters
@@ -138,7 +138,7 @@ def family_of(name: str) -> Optional[str]:
     return None
 
 
-def xml_run_id(path: str) -> Optional[int]:
+def xml_run_id(path: str) -> int | None:
     """Return the DV XML root's ``pipelineTaskId`` (newer = later SPOC run).
 
     Parameters
@@ -157,7 +157,7 @@ def xml_run_id(path: str) -> Optional[int]:
         return None
 
 
-def fits_dversion(path: str) -> Optional[Tuple[Tuple[int, ...], int]]:
+def fits_dversion(path: str) -> tuple[tuple[int, ...], int] | None:
     """Return the FITS ``DVVERSN`` as (version tuple, build-date) for ordering.
 
     Parameters
@@ -182,7 +182,7 @@ def fits_dversion(path: str) -> Optional[Tuple[Tuple[int, ...], int]]:
     return (tuple(int(x) for x in m.group(1).split(".")), int(m.group(2) or 0))
 
 
-def latest_pick(paths: List[str], kind: str) -> str:
+def latest_pick(paths: list[str], kind: str) -> str:
     """Pick the newest product among candidates (deterministic ties).
 
     Ordering: reprocessing marker (``pipelineTaskId`` DV XML / ``DVVERSN``
@@ -201,6 +201,7 @@ def latest_pick(paths: List[str], kind: str) -> str:
         The most recent candidate path.
     """
     def _key(h: str) -> tuple:
+        """Sort key: newest SPOC reprocessing marker, then mtime, then name."""
         rid = xml_run_id(h) if kind == "xml" else None
         dv = fits_dversion(h) if kind == "fits" else None
         mark = (rid is not None, rid if rid is not None else -1) \
@@ -227,10 +228,10 @@ _KIND_PATTERNS = {
 
 
 def find_product_in_dirs(dirs: Sequence[str], tic16: str, sector: int, kind: str,
-                         family: Optional[str] = None,
-                         prefer: Optional[str] = None,
+                         family: str | None = None,
+                         prefer: str | None = None,
                          recursive: bool = True,
-                         strict_family: bool = False) -> Optional[str]:
+                         strict_family: bool = False) -> str | None:
     """Find the newest product of ``kind`` for (TIC, sector) in ``dirs``.
 
     The first directory (root) that contains at least one match wins; within
@@ -272,7 +273,7 @@ def find_product_in_dirs(dirs: Sequence[str], tic16: str, sector: int, kind: str
     for d in dirs:
         if not d or not os.path.isdir(d):
             continue
-        hits: List[str] = []
+        hits: list[str] = []
         seen = set()
         if recursive:
             # stat-free walk: filter on NAME only (os.path.isfile per file
@@ -328,7 +329,7 @@ def find_product_in_dirs(dirs: Sequence[str], tic16: str, sector: int, kind: str
     return None
 
 
-def run_ts_of_xml(name) -> Optional[str]:
+def run_ts_of_xml(name: str) -> str | None:
     """Extract the SPOC run timestamp (``tess<11 digits>``) from a DV XML name.
 
     Parameters
@@ -346,8 +347,8 @@ def run_ts_of_xml(name) -> Optional[str]:
 
 
 def mast_name_candidates(tic16: str, sector: int, kind: str, family: str = "2min",
-                         run_ts: Optional[str] = None,
-                         num: Optional[str] = None) -> List[str]:
+                         run_ts: str | None = None,
+                         num: str | None = None) -> list[str]:
     """Derive plausible MAST filenames for a product (all must be probed).
 
     The portal download endpoint is exact-name; naming families are known
@@ -379,7 +380,7 @@ def mast_name_candidates(tic16: str, sector: int, kind: str, family: str = "2min
         Candidate MAST filenames (empty when nothing can be derived).
     """
     ss = "%04d" % sector
-    out: List[str] = []
+    out: list[str] = []
     if family == "ffi":
         if kind == "xml":
             out.append("hlsp_tess-spoc_tess_phot_%s-s%s_%sdvr.xml" % (tic16, ss, ss))
@@ -411,7 +412,7 @@ def mast_name_candidates(tic16: str, sector: int, kind: str, family: str = "2min
     return out
 
 
-def run_dvt_name(xml_name: str) -> Optional[str]:
+def run_dvt_name(xml_name: str) -> str | None:
     """The DV-TCE FITS name paired with a DV-XML name.
 
     Production spelling::
@@ -445,7 +446,7 @@ def run_dvt_name(xml_name: str) -> Optional[str]:
     return (m.group(1) + "_dvt.fits") if m else None
 
 
-def find_basename_in_dirs(dirs: Sequence[str], basename: str) -> Optional[str]:
+def find_basename_in_dirs(dirs: Sequence[str], basename: str) -> str | None:
     """Walk ``dirs`` (nested OK) for one file by EXACT basename (stat-free).
 
     Parameters
@@ -472,7 +473,7 @@ def find_basename_in_dirs(dirs: Sequence[str], basename: str) -> Optional[str]:
 
 
 def resolve_run_dvt(xml_path: str, user_dirs: Sequence[str], cache_dir: str,
-                    local_only: bool = False) -> Optional[str]:
+                    local_only: bool = False) -> str | None:
     """Resolve a RUN's (federated) DV-TCE flux file.
 
     Preference order: user directories (exact basename) -> product cache ->
@@ -513,10 +514,10 @@ def resolve_run_dvt(xml_path: str, user_dirs: Sequence[str], cache_dir: str,
 # ----------------------------------------------------------------------------
 #  MAST portal search (v1 API) + exact-name download of listed products
 # ----------------------------------------------------------------------------
-_TIC_OBS_CACHE: Dict[str, List[Dict[str, object]]] = {}
+_TIC_OBS_CACHE: dict[str, list[dict[str, object]]] = {}
 
 
-def mast_tic_observations(tic16: str) -> List[Dict[str, object]]:
+def mast_tic_observations(tic16: str) -> list[dict[str, object]]:
     """Portal search: all SPOC observations + products for one TIC.
 
     MAST portal v1 API (Oct 2026): filters are snake_case and the TIC id must
@@ -545,9 +546,9 @@ def mast_tic_observations(tic16: str) -> List[Dict[str, object]]:
         return _TIC_OBS_CACHE[bare]
     from astroquery.mast import Observations
     obs = Observations.query_criteria(target_name=bare, obs_collection="TESS")
-    out: List[Dict[str, object]] = []
+    out: list[dict[str, object]] = []
     for r in obs:
-        prods: List[Dict[str, object]] = []
+        prods: list[dict[str, object]] = []
         try:
             pl = Observations.get_product_list(r)
         except Exception:      # noqa: BLE001 - a dead product list is non-fatal
@@ -562,8 +563,8 @@ def mast_tic_observations(tic16: str) -> List[Dict[str, object]]:
 
 
 def mast_find_product(tic16: str, filename_sub: str,
-                      sector: Optional[int] = None,
-                      require_run: Optional[bool] = None) -> Optional[str]:
+                      sector: int | None = None,
+                      require_run: bool | None = None) -> str | None:
     """Find an exact MAST product filename from the TIC's portal product list.
 
     Parameters
@@ -598,7 +599,7 @@ def mast_find_product(tic16: str, filename_sub: str,
     return None
 
 
-def _http_get(name: str, dst: str, timeout: float, retries: int) -> Optional[str]:
+def _http_get(name: str, dst: str, timeout: float, retries: int) -> str | None:
     """GET one exact MAST product by name to ``dst`` (atomic, retried).
 
     Parameters
@@ -644,7 +645,7 @@ def _http_get(name: str, dst: str, timeout: float, retries: int) -> Optional[str
 
 def download_mast(name: str, dest_dir: str,
                   timeout: float = TIMEOUT_DEFAULT,
-                  retries: int = RETRIES_DEFAULT) -> Optional[str]:
+                  retries: int = RETRIES_DEFAULT) -> str | None:
     """Download one EXACTLY-NAMED MAST product into ``dest_dir``.
 
     Goes straight to the portal download endpoint (no search index needed);
@@ -675,7 +676,7 @@ def download_mast(name: str, dest_dir: str,
     return _http_get(name, dst, timeout, retries)
 
 
-def download_mast_candidates(names: Sequence[str], dest_dir: str, **kw) -> Optional[str]:
+def download_mast_candidates(names: Sequence[str], dest_dir: str, **kw: Any) -> str | None:
     """Probe a preference-ordered list of candidate names; first hit wins.
 
     Parameters
@@ -701,13 +702,13 @@ def download_mast_candidates(names: Sequence[str], dest_dir: str, **kw) -> Optio
 
 def resolve_product(tic: str, sector: int, kind: str,
                     user_dirs: Sequence[str] = (),
-                    cache_dir: Optional[str] = None,
+                    cache_dir: str | None = None,
                     local_only: bool = False,
-                    family: Optional[str] = "2min",
-                    prefer: Optional[str] = None,
-                    run_ts: Optional[str] = None,
-                    num: Optional[str] = None,
-                    cache_name: Optional[str] = None) -> Optional[str]:
+                    family: str | None = "2min",
+                    prefer: str | None = None,
+                    run_ts: str | None = None,
+                    num: str | None = None,
+                    cache_name: str | None = None) -> str | None:
     """Resolve one product via user dirs -> cache -> MAST (download if needed).
 
     This is the single acquisition path used by both batch wrappers, so the

@@ -14,8 +14,11 @@ Public API
 ``light_curve(t, t0, per, rp, a, inc, ecc, w, u, law)`` relative flux
 ``solve_a_inc(rp, b, per, t14)``          analytic (a, inc) from (rp, b, T14)
 """
+from __future__ import annotations
+
 import functools
 import math
+from typing import Any
 
 import numpy
 
@@ -37,7 +40,8 @@ NODES_OCCULTATION = 96
 NODES_NORMALISATION = 512
 
 
-def _check_law(u, law):
+def _check_law(u: Any, law: str) -> tuple[float, ...]:
+    """Validate a limb-darkening law and normalise its coefficients to a tuple."""
     if law not in N_COEFFICIENTS:
         raise ValueError(
             "Unknown limb darkening law %r. Supported: %s"
@@ -55,7 +59,7 @@ def _check_law(u, law):
     return tuple(u)
 
 
-def intensity(mu, u, law):
+def intensity(mu: float | numpy.ndarray, u: Any, law: str) -> numpy.ndarray:
     """Normalised specific intensity I(mu)/I(mu=1)."""
     u = _check_law(u, law)
     mu = numpy.asarray(mu, dtype=float)
@@ -88,7 +92,7 @@ def intensity(mu, u, law):
 
 
 @functools.lru_cache(maxsize=8)
-def _cosine_nodes(n):
+def _cosine_nodes(n: int) -> tuple[numpy.ndarray, numpy.ndarray]:
     """Gauss-Legendre nodes mapped to [0,1] with r=(1-cos t)/2 substitution."""
     x, wx = numpy.polynomial.legendre.leggauss(n)
     theta = 0.5 * numpy.pi * (x + 1)
@@ -97,13 +101,14 @@ def _cosine_nodes(n):
     return s, w
 
 
-def _radial_intensity(r, u, law):
+def _radial_intensity(r: numpy.ndarray, u: tuple[float, ...], law: str) -> numpy.ndarray:
+    """Limb-darkened intensity at radii r (in stellar radii, 0 <= r <= 1)."""
     mu = numpy.sqrt(numpy.clip(1 - r * r, 0.0, None))
     return intensity(mu, u, law)
 
 
 @functools.lru_cache(maxsize=64)
-def total_flux(u, law):
+def total_flux(u: Any, law: str) -> float:
     """Disk-integrated flux 2 pi int_0^1 I(r) r dr  (u: tuple)."""
     u = _check_law(u, law)
     s, w = _cosine_nodes(NODES_NORMALISATION)
@@ -111,7 +116,8 @@ def total_flux(u, law):
     return 2 * numpy.pi * numpy.sum(w * _radial_intensity(r, u, law) * r)
 
 
-def occulted_fraction(z, p, u, law, nodes=NODES_OCCULTATION):
+def occulted_fraction(z: float | numpy.ndarray, p: float, u: Any, law: str,
+                      nodes: int = NODES_OCCULTATION) -> numpy.ndarray:
     """Fraction of the stellar flux blocked by a disk of radius p (stellar radii)
     at projected separations z (array). 0 outside of transit."""
     u = _check_law(u, law)
@@ -151,7 +157,8 @@ def occulted_fraction(z, p, u, law, nodes=NODES_OCCULTATION):
     return result
 
 
-def sky_separation(t, t0, per, a, inc, ecc=0.0, w=90.0):
+def sky_separation(t: float | numpy.ndarray, t0: float, per: float, a: float,
+                   inc: float, ecc: float = 0.0, w: float = 90.0) -> numpy.ndarray:
     """Projected star-planet separation (stellar radii); +inf on the eclipsed
     (behind-the-star) side."""
     t = numpy.asarray(t, dtype=float)
@@ -169,8 +176,9 @@ def sky_separation(t, t0, per, a, inc, ecc=0.0, w=90.0):
     return numpy.where(front, z, numpy.inf)
 
 
-def light_curve(t, t0, per, rp, a, inc, ecc=0.0, w=90.0, u=(0.5, 0.35),
-                law="quadratic"):
+def light_curve(t: float | numpy.ndarray, t0: float, per: float, rp: float,
+                a: float, inc: float, ecc: float = 0.0, w: float = 90.0,
+                u: Any = (0.5, 0.35), law: str = "quadratic") -> numpy.ndarray:
     """Relative flux of a transit (1 = out of transit) at times t."""
     _check_law(u, law)
     z = sky_separation(t, t0, per, a, inc, ecc, w)
@@ -180,7 +188,7 @@ def light_curve(t, t0, per, rp, a, inc, ecc=0.0, w=90.0, u=(0.5, 0.35),
 # ---------------------------------------------------------------------------
 # Fit helpers
 # ---------------------------------------------------------------------------
-def solve_a_inc(rp, b, per, t14):
+def solve_a_inc(rp: float, b: float, per: float, t14: float) -> tuple[float, float]:
     """Analytic (a, inc) in stellar radii / degrees from (rp, impact b, T14).
 
     Given the 4th->4th contact time T14 the half contact angle is
@@ -201,8 +209,9 @@ def solve_a_inc(rp, b, per, t14):
     return float(a), float(inc)
 
 
-def model_flux_at_binned(ph, t0, per, rp, a, inc, u=(0.5, 0.35),
-                        law="quadratic"):
+def model_flux_at_binned(ph: float | numpy.ndarray, t0: float, per: float,
+                         rp: float, a: float, inc: float,
+                         u: Any = (0.5, 0.35), law: str = "quadratic") -> numpy.ndarray:
     """Relative flux of the model at binned phases `ph` (in cycles, 0 at the
     requested mid-transit)."""
     t = ph * per

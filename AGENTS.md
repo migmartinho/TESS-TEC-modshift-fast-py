@@ -8,7 +8,7 @@ This project was created with the goal of porting part of the TESS-ExoClass (TEC
 When writing logic or evaluating signals, prioritize the following:
 - Compare the results produced by our pipeline statistical tests to the statistics produced by the TEC pipeline. This is always the ground truth.
 - The statistical tests of interest are: "Pri", "Sec", "Ter", "Pos", "FA1", "FA2", "FRed", "Pri-Ter", "Pri-Pos", "Sec-Ter", "Sec-Pos", "Odd-Evn", "DMM", "Shape", "TAT"
-- TODO: create a table that summarizes what these tests are.
+- Table summarizing what these tests are: `inhouse/docs/stat_tests.md`.
 - If you think you found a bug in the TEC pipeline, report before changing anything. We have to explore deeper these potential bugs.
 
 ## System Architecture & Deployment
@@ -17,9 +17,10 @@ When writing logic or evaluating signals, prioritize the following:
 
 ## Coding Standards
 - Python environment: Handled via `uv/.venv`.
-- Git Workflow: Feature branches must be used. Direct pushes to `main` are disallowed.
+- Git Workflow: Feature branches must be used. Direct pushes to `main` are disallowed. Once you are done with a feature/issue/bug for which the branch was created, merge the branch to `main` but do not delete the branch.
 - Keep a historical record of all changes in a `CHANGELOG.md` file. Detail major changes and milestones and their associated issues/commits.
 - Place your test scripts under directories in `tests/agent`.
+- Follow PEP 8 standards for Python code. Include docstrings (also module-level docstrings) and type hints for function arguments and return values. 
 
 ## Current Project Status & TODOs
 - **Current Goal:** We are getting close, but still both plots and statistics are not matching the TEC pipeline.

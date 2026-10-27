@@ -7,6 +7,8 @@ the TEC logic), using TEC's own code/smoothn.py.  The only change is that
 `statsmodels.robust.mad` calls are replaced by the local `robust_mad`,
 which computes the identical quantity: median(|a - median(a)|).
 """
+from __future__ import annotations
+
 import os
 import sys
 
@@ -17,22 +19,39 @@ _CODE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), os.pardir, "
 if os.path.isdir(_CODE_DIR) and _CODE_DIR not in sys.path:
     sys.path.insert(0, _CODE_DIR)
 
-import numpy as np
-import scipy.stats as st
-import scipy.signal as sig
-import smoothn as smth          # TEC's own smoothn (code/smoothn.py)
+import numpy as np  # noqa: E402
+import scipy.stats as st  # noqa: E402
+import scipy.signal as sig  # noqa: E402
+# TEC's own smoothn (code/smoothn.py)
+import smoothn as smth  # noqa: E402
 
-def robust_mad(a):
+
+def robust_mad(a: np.ndarray) -> float:
     """statsmodels.robust.mad(a) with its default C=1.4826 multiplier:
     1.4826 * median(|a - median(a)|) (a consistent scale estimator)."""
-    a = np.asarray(a, float); a = a[np.isfinite(a)]
+    a = np.asarray(a, float)
+    a = a[np.isfinite(a)]
     if not a.size:
         return 0.0
     return 1.4826 * float(np.median(np.abs(a - np.median(a))))
 
-def detrend_with_smoothn_edgefix(flux, vd, ootvd, durat, fixEdge=True, \
-                                 medfiltScaleFac=10, gapThreshold=5, edgeExamWindow=8, \
-                                 edgeSig=6.0, edgeMinCad=50, debug=False, secNum=None):
+
+def detrend_with_smoothn_edgefix(
+    flux: np.ndarray,
+    vd: np.ndarray,
+    ootvd: np.ndarray,
+    durat: float,
+    fixEdge: bool = True,
+    medfiltScaleFac: int = 10,
+    gapThreshold: int = 5,
+    edgeExamWindow: int = 8,
+    edgeSig: float = 6.0,
+    edgeMinCad: int = 50,
+    debug: bool = False,
+    secNum: np.ndarray | None = None,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Detrend a light curve in pieces using TEC's smoothn routine
+    (byte-for-byte TEC logic, including bad-edge correction)."""
     # Detrend light curve in pieces using the smoothn routine
     # vd is valid data True==valid ; False==bad
     # ootvd is out of transit data==True ; in transit data(protected from detrending) == False
@@ -42,12 +61,12 @@ def detrend_with_smoothn_edgefix(flux, vd, ootvd, durat, fixEdge=True, \
     # medfiltScaleFac - the initial medfilt window is durat*medfiltScaleFac
     #       First fit linear trend across sector
     # edgeExamWindow - [cadences] Cadences at beg and end of data block are examine
-        # for strong positive outliers indicating 'wild' data at edges
+    # for strong positive outliers indicating 'wild' data at edges
     # edgeSig - significance of the outliers in the edge to trigger correction
     # edgeMinCad - how many cadences in data block required to attempt bad edge detection
     # secNum if specified set each sector to have the same mean flux as all data combined before
     #   starting detrending
-    filterCircularShift = 20 
+    filterCircularShift = 20
     bad_edge_flag = np.zeros_like(flux)
     runcad = np.arange(len(flux))
     useflux = np.copy(flux)
@@ -61,9 +80,9 @@ def detrend_with_smoothn_edgefix(flux, vd, ootvd, durat, fixEdge=True, \
     tmpfluxwt = useflux[vd]
     tmpbadedgewt = bad_edge_flag[vd]
     tmpootvd = ootvd[vd]
-    
+
     # pre step to make all sectors have same flux level
-    if not secNum is None:
+    if secNum is not None:
         if debug:
             plt.plot(tmpcadwt, tmpfluxwt, '.')
         fluxmedian = np.median(tmpflux)
@@ -72,7 +91,7 @@ def detrend_with_smoothn_edgefix(flux, vd, ootvd, durat, fixEdge=True, \
         uniqsec = np.unique(tmpsecnum)
         # Make sure all cadences have a sector number assigned in the valid data
         idxany = np.where(tmpsecnum == 0)[0]
-        if len(idxany)>0:
+        if len(idxany) > 0:
             print('Valid data with no sector number!')
             exit()
         for cursec in uniqsec:
@@ -95,16 +114,16 @@ def detrend_with_smoothn_edgefix(flux, vd, ootvd, durat, fixEdge=True, \
         plt.show()
         plt.plot(tmpcadwt, tmp_linflat_wt, '.')
         plt.show()
-    
+
     # Step 2 make a median filtered lightcurve that only keeps very long
     #  time scale variability
     medfilterlen = int(durat * medfiltScaleFac)
     # Make sure medfilterlen is odd
-    if np.mod(medfilterlen,2) == 0:
+    if np.mod(medfilterlen, 2) == 0:
         medfilterlen = medfilterlen+1
-    tmp_medfilt = sig.medfilt2d(tmp_linflat.reshape(1,-1), (1, medfilterlen))[0]
+    tmp_medfilt = sig.medfilt2d(tmp_linflat.reshape(1, -1), (1, medfilterlen))[0]
     # medfilt2d is much faster than medfilt
-    #tmp_medfilt = sig.medfilt(tmp_linflat, medfilterlen)
+    # tmp_medfilt = sig.medfilt(tmp_linflat, medfilterlen)
     # We only need this median filter to get the alpha parameter from smoothn
     # Trim away the begining and end to remove edge effects
     # Protect agains tmp_medfilt being shorter than twice medfilterlen
@@ -119,9 +138,10 @@ def detrend_with_smoothn_edgefix(flux, vd, ootvd, durat, fixEdge=True, \
     #  the native time series.  This results in smoothing of similar scale
     #  when smoothn is used with the native time scale.  Not too sure why the roll
     #   function is used, but doing it because this was done in matlab version
-    fluxAmp = (np.max(smthresult[0]) - np.min(smthresult[0])) / np.std(tmp_linflat[medfilterlen:-medfilterlen]-smthresult[0])
-    smthparm  = np.var(np.diff(np.roll(tmp_linflat, filterCircularShift) ) ) \
-                    / np.var( np.diff(tmp2_medfilt-smthresult[0]) )  * medsmthparm * fluxAmp
+    fluxAmp = (np.max(smthresult[0]) - np.min(smthresult[0])) \
+        / np.std(tmp_linflat[medfilterlen:-medfilterlen] - smthresult[0])
+    smthparm = np.var(np.diff(np.roll(tmp_linflat, filterCircularShift))) \
+        / np.var(np.diff(tmp2_medfilt-smthresult[0])) * medsmthparm * fluxAmp
     print(medsmthparm, smthparm, smthparm/medsmthparm, fluxAmp)
     if not np.isfinite(smthparm):
         print("Bad smoothing parameter!")
@@ -138,10 +158,10 @@ def detrend_with_smoothn_edgefix(flux, vd, ootvd, durat, fixEdge=True, \
     idxGaps = np.where(np.diff(tmpcadwt) > gapThreshold)[0]
     idxGapStart = np.array([0])
     idxGapEnd = np.array([len(flux)])
-    if len(idxGaps)>0:
+    if len(idxGaps) > 0:
         idxGapStart = np.append(idxGapStart, idxGaps+1)
         idxGapEnd = np.append(idxGaps+1, len(flux))
-    tmp_smooth_flux = np.zeros_like(tmp_linflat_wt)   
+    tmp_smooth_flux = np.zeros_like(tmp_linflat_wt)
     for j in range(len(idxGaps)+1):
         ist = idxGapStart[j]
         ien = idxGapEnd[j]
@@ -150,13 +170,13 @@ def detrend_with_smoothn_edgefix(flux, vd, ootvd, durat, fixEdge=True, \
         curootvd = tmpootvd[ist:ien]
         wght = np.where(np.logical_not(curootvd), 0.0, wght)
         # Set flux to nan for in transit data so that the smoothn
-        #  function will know to linearly interpolate over these 
+        #  function will know to linearly interpolate over these
         # cadences for its initial guess and ignore them for the
         # smoothing solution.  At least that is what is supposed
         #  to happen in principle.
         ucurflux = np.where(np.logical_not(curootvd), np.nan, curflux)
         # Check to make sure there is at least three valid data points in current chunk
-        if len(np.where(np.isfinite(ucurflux))[0])>3:
+        if len(np.where(np.isfinite(ucurflux))[0]) > 3:
             smthresult = smth.smoothn(ucurflux, wght, smthparm)
             cursmoothflux = smthresult[0]
         else:
@@ -181,17 +201,21 @@ def detrend_with_smoothn_edgefix(flux, vd, ootvd, durat, fixEdge=True, \
             preEdge = tmpsmth[len(curflux)-4*edgeExamWindow:len(curflux)-edgeExamWindow]
             preEdgeMad = robust_mad(preEdge)
             edge = tmpsmth[len(curflux)-edgeExamWindow-1:]
-            edgePosOutlier  = np.max((edge-1.0)/preEdgeMad)
+            edgePosOutlier = np.max((edge-1.0)/preEdgeMad)
             if edgePosOutlier > edgeSig:
-                #print('Bad end edge detected')
+                # print('Bad end edge detected')
                 fullEdge = np.copy(tmpsmth[len(curflux)-4*edgeExamWindow:])
-                subsmthresult = smth.smoothn(fullEdge, np.ones_like(fullEdge)*preEdgeMad, smthparm/100.0, robust=False)
+                subsmthresult = smth.smoothn(
+                    fullEdge,
+                    np.ones_like(fullEdge)*preEdgeMad,
+                    smthparm/100.0,
+                    robust=False)
                 subsmoothflux = subsmthresult[0]
                 tmp_smooth_flux[ist:ien][len(curflux)-4*edgeExamWindow:] = (fullEdge/subsmoothflux)
                 tmpbadedgewt[ist:ien][len(curflux)-edgeExamWindow-1:] = 1.0
                 if debug:
                     plt.plot(fullEdge, '.')
-                    plt.plot(subsmoothflux,'-')
+                    plt.plot(subsmoothflux, '-')
                     plt.show()
                     plt.plot(tmp_smooth_flux[ist:ien], '.')
                     plt.show()
@@ -202,9 +226,13 @@ def detrend_with_smoothn_edgefix(flux, vd, ootvd, durat, fixEdge=True, \
             edge = tmpsmth[0:edgeExamWindow+1]
             edgePosOutlier = np.max((edge-1.0)/postEdgeMad)
             if edgePosOutlier > edgeSig:
-                #print('Band starting edge detected')
+                # print('Band starting edge detected')
                 fullEdge = np.copy(tmpsmth[0:4*edgeExamWindow])
-                subsmthresult = smth.smoothn(fullEdge, np.ones_like(fullEdge)*postEdgeMad, smthparm/100.0, robust=False)
+                subsmthresult = smth.smoothn(
+                    fullEdge,
+                    np.ones_like(fullEdge)*postEdgeMad,
+                    smthparm/100.0,
+                    robust=False)
                 subsmoothflux = subsmthresult[0]
                 tmp_smooth_flux[ist:ien][0:4*edgeExamWindow] = (fullEdge/subsmoothflux)
                 tmpbadedgewt[ist:ien][0:edgeExamWindow+1] = 1.0
@@ -214,7 +242,7 @@ def detrend_with_smoothn_edgefix(flux, vd, ootvd, durat, fixEdge=True, \
                     plt.show()
                     plt.plot(tmp_smooth_flux[ist:ien], '.')
                     plt.show()
-                
+
     final_smooth_flux[vd] = tmp_smooth_flux
     bad_edge_flag[vd] = tmpbadedgewt
     if debug:
