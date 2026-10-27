@@ -40,14 +40,32 @@ v2):
 - **Planet‑aware parity harness** (`tests/agent/engine_check_all_15tce.py`):
   p2+ jobdirs, `_NN_` trpz tokens, oracle‑row planet match,
   missing‑production‑dir guard.
-- **Wave‑1 incident (the original 12):** the TEC‑chain wave completed 8/12
-  (2 genuine flux‑triage rejections — 368886679 AltDetFail, 24426191
-  ses2MesFail) before 4 jobs (219788862, 259002982, 436873727, 461498857)
-  died at the `ses_mes` step (empty log, hard crash; worker‑pool then
-  died — wrapper exit 2, no summary).  The in‑house 12/12 cold‑cache
-  run failed at DV‑XML resolution (the astroquery download bug).  Both
-  are being re-run: the 4 chain jobs at nproc 4 (retry, fresh workdir)
-  and the in‑house 12 offline against the staged products.
+- **Wave‑1 incidents (the original 12), root causes:**
+  (a) The TEC chain's 4 slowest jobs (219788862, 259002982, 436873727,
+  461498857; 48-67 min wall) had `ses_mes` running past the wrapper's
+  3600 s request timeout -> killed -> "no TCE reached a page".  On
+  re-run at low parallelism, 461498857 completed and paged, while
+  219788862 / 259002982 again exceeded the 1 h budget with an empty
+  `ses_mes.log` — a consistent TEC-chain performance stall on these
+  two shallow/marginal signals (candidate for the TEC-team issue
+  list).  Note the triage decision itself is **non-deterministic**:
+  461498857 p1 was AltDetFail in one chain run and PASS in the other
+  (same seed XML/DVT) — extends the existing TEC non-determinism
+  finding (`inhouse/docs/tec_pipeline_issues.md` §1).
+  (b) The in‑house 12/12 cold‑cache run failed at DV‑XML resolution
+  (astroquery `Observations.download_file` local-write bug); the
+  offline re-run (pre-staged products, `--local-only`) then gave
+  9/12 ok in 12-24 s each, with 3 timeouts (198182825, 219788862,
+  233060572) on 12 concurrent heavy jobs + 20 chain workers + the
+  1 300-target screen on the shared 72‑core node.  Isolated
+  re-measurement: the same job completes in **94 s** on an unloaded
+  node — the timeout was CPU starvation of the heaviest fits, not an
+  engine defect.  (The in-house trapezoid minimizer is
+  O(nRestart x maxfev x oN x samplen) numpy work — verified the hot
+  spot is `trapezoid` over the subsampled grid; fine at normal size,
+  starvation-sensitive at 2k-6k transits.  Recorded as
+  performance-known; no code change yet, per the parity-regression
+  gate.)
 - **Waves in flight:** chain + in‑house on the 25‑row strata sample at
   20 workers each (72‑core node; the earlier 12‑worker cap was a
   conservative estimate, not a system limit — RAM and MAST concurrency
