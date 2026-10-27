@@ -1700,14 +1700,13 @@ def _zoom(ax: plt.Axes, title: str, center: float,
     ax.set_ylim(ymin - pad, ymax + pad)
     # Axis labels (SME 2026-10-27): the "Phase" x-label is printed only on
     # the bottom row of the page, and the "Flux (ppm)" y-label only on the
-    # LEFTMOST panel of each two-column row; the tick numbers remain on
-    # every panel so the per-panel windows still read standalone.
+    # LEFTMOST panel of each zoom row; the y-TICK NUMBERS stay on every
+    # panel (SME re-check 2026-10-27) so each per-panel window still reads
+    # standalone.
     if xlab:
         ax.set_xlabel("Phase")
     if ylab:
         ax.set_ylabel("Flux (ppm)")
-    else:
-        ax.tick_params(axis="y", labelleft=False)
     _detail_yaxis(ax)
     ax.set_title("%s" % title, fontsize=11)
 

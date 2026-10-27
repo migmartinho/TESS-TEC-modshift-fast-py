@@ -288,9 +288,10 @@ box.
   row keeps per-panel autoscaling (different features, different depths).
 - **Axis labels:** the `Phase` x‑axis label is printed **only on the
   bottom row**, and the `Flux (ppm)` y‑axis label **only on the leftmost
-  panel of each zoom row** (Primary, Secondary). Tick numbers remain on
-  every panel. The full‑phase and convolved rows keep their y‑labels but
-  no x‑label.
+  panel of each zoom row** (Primary, Secondary). The y‑tick **numbers**
+  remain on **every** zoom panel (SME re‑check 2026‑10‑27: keep them) so
+  each per‑panel window still reads standalone. The full‑phase and
+  convolved rows keep their y‑labels but no x‑label.
 - **Real‑estate:** the freed label space is used to enlarge the plots —
   figure 8.5×13.8 in (was 8.5×12.8), zoom rows carry the largest height
   ratios (3.3 vs 2.7 for the full/conv rows), and the inter‑row/column
