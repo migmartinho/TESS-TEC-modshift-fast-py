@@ -378,7 +378,13 @@ def _do_shift(t: np.ndarray, flux_rel: np.ndarray, model_rel: np.ndarray,
     shph = phase[(np.arange(n) + midti) % n]                 # data[midti+i].phase (days)
     nintrans = int(np.sum((shph > geom["tstart"]) & (shph < geom["tend"])))
     if nintrans == 0:
-        nintrans = max(1, W)
+        # C++ L744-745: `if(nintrans==0) return;` -- clean early exit,
+        # the statistics stay at their initial (zero) values and the
+        # caller's row is all-zero.  (The previous in-house line
+        # `nintrans = max(1, W)` referenced an undefined W and could only
+        # raise NameError; the clamp was also dead -- the value is unused
+        # before the return.  Restored to the literal C++ behavior,
+        # 2026-10-27, tests/agent/degenerate_sweep.py.)
         R.update(ok=True, kept_phase=phase, kept_flux=flux_rel, kept_model=model_rel)
         return R
 
@@ -765,15 +771,37 @@ def make_modshift_page(time: np.ndarray, flux: np.ndarray,
     period, epoch = g["period"], g["epoch"]
     binsize_unit = max(g["duration"] / period / bins_per_transit, 1e-4)   # in period units
 
+    # Flat/zero-depth model: no in-transit signal -> every statistic is
+    # undefined.  The C++ reference emits an all-zero stat line here and a
+    # NaN convolved profile that breaks its own gnuplot script (measured
+    # 2026-10-27: "line 127: undefined variable: nan"); the in-house
+    # engine raises a clean, explicit error instead -- strictly better,
+    # and unreachable for real flux-triaged TCEs (the 1e-10 gate below
+    # is the same "no in-transit model" test C++ L562-583 applies, i.e.
+    # a 1e-4 ppm floor that no detected transit falls below).
+    if not np.any(np.abs(g["model_rel"]) > 1e-10):
+        raise ValueError(
+            "flat/zero-depth model: no in-transit signal; modshift "
+            "statistics are undefined (the C++ reference emits zeros "
+            "plus a NaN convolved profile here; evidence: "
+            "tests/agent/degenerate_sweep.py)")
+
     # sub-tests
+    # (the main DO_SHIFT runs FIRST: a degenerate main -- no in-transit
+    # points for the fitted trapezoid -- implies degenerate halves too,
+    # so one clean error is raised before any sub-test can KeyError)
+    M = _do_shift(g["t"], g["flux_rel"], g["model_rel"], g)
+    stat_keys = ("sigpri", "sigsec", "sigter", "sigpos", "sigfa1",
+                 "sigfa2", "fred", "tdepth_ppm", "depsig_ppm", "conv_ppm")
+    if not M.get("ok") or any(k not in M for k in stat_keys):
+        raise ValueError(
+            "model-shift failed: no in-transit points for the fitted "
+            "trapezoid; statistics undefined (the C++ reference returns "
+            "early here and its stat row is all-zero)")
+
     Tat = _tat(g["t"], g["flux_rel"], g["model_rel"], g)
     Oe = _oe(g["t"], g["flux_rel"], g["model_rel"], g)
     dmm = _dmm(g["t"], g["flux_rel"], g["model_rel"], g)
-
-    # main DO_SHIFT on the full data
-    M = _do_shift(g["t"], g["flux_rel"], g["model_rel"], g)
-    if not M.get("ok"):
-        raise ValueError("model-shift failed (no in-transit points?)")
 
     shape_metric = 0.0
     conv = M["conv_ppm"]

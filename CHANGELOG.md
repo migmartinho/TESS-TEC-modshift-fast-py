@@ -12,6 +12,31 @@ disallowed (AGENTS.md).
 
 ## 2026‑10‑27
 
+### Pre-share hardening: determinism + degenerate-input sweeps; two latent engine fixes
+Robustness pass ahead of sharing with the SPOC / TESS‑MIT SMEs
+(`inhouse/docs/decision_inhouse_vs_tec.md` §Degenerate‑input hardening):
+
+- **Determinism verified** (`tests/agent/determinism_sweep.py`, 6
+  anchored‑batch pages): 3 in‑process runs and BLAS/OpenMP thread
+  budgets 1 and 4 are all bit‑identical on all 11 stats.
+- **Degenerate‑input sweep** (`tests/agent/degenerate_sweep.py`) —
+  8 unit cases on `_outlier_keep` (n<3, σ=0, wmax=1, phase‑tie
+  permutation invariance, dense cluster, NaN all‑reject matching C++
+  NaN semantics) + 5 synthetic full‑page engine cases, all green.
+- **Two latent engine defects found and fixed** (both in no‑signal
+  corners unreachable for real flux‑triaged TCEs; 11 stats × 6 pages
+  re‑verified bit‑identical against the run‑2 reference):
+  1. `_do_shift` `nintrans==0` branch had `nintrans = max(1, W)` with
+     an undefined `W` (NameError; the clamp was dead) — restored to
+     the literal C++ L744‑745 `return;`.
+  2. Flat/zero‑depth model previously raised `KeyError: 'conv_ppm'`;
+     now a clean, documented `ValueError` (the C++ reference emits
+     zeros plus a NaN convolved profile that breaks its own gnuplot
+     script — measured: `line 127: undefined variable: nan`).
+- `make_modshift_page` now runs the main `DO_SHIFT` before the
+  sub‑tests (numerically neutral) so a degenerate main yields one
+  clean error before any sub‑test can KeyError.
+
 ### Vectorized `_outlier_keep` (parity-preserving)
 The engine's single per-point Python-loop hotspot — `_outlier_keep`, the
 per-point local-median MAD rejection mirroring C++ `DO_SHIFT` L604‑651 —
