@@ -47,6 +47,9 @@ read-only): `tests/agent/gate_branch_probe.py` (TAT-half gate branch,
 all 30 pages) and `tests/agent/tat_sminus1_perturb.py` (baseline
 reproduced to 1e-4 + co-motion under two perturbation amplitudes).
 
+The TAT out-of-bounds finding was also extracted as a standalone,
+forwardable upstream report: `inhouse/docs/tec_tat_oob_bug.md`.
+
 ### Residuals fully adjudicated; TEC tstart/tend scan defect reported (not ported)
 Follow‑up to the frame‑fix batch (`runs/inhouse_15tce_2026‑10‑26_framefix/`):
 every remaining stat residual on the 15‑TCE anchored batch was decomposed

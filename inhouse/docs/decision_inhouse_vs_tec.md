@@ -147,7 +147,9 @@ against the as‑run C++ binary + the in‑house engine, per item:
    consistent with the two engines sharing the effective surface at
    batch parity precision. **Disposition:** keep the ported behavior
    (it reproduces the oracle at measured precision); the code comment
-   now states exactly what is implemented and what was measured.
+   now states exactly what is implemented and what was measured. The
+   C‑side finding is also extracted as a standalone forwardable
+   report: `inhouse/docs/tec_tat_oob_bug.md`.
 3. **Conventions (not bugs).** Phase frame [−0.25P, +0.75P),
    `baseflux = MODE(model)`, flat-OOT shift search, MAD outlier
    rejection, and the OE epoch-stepping are deliberate matches of the
@@ -193,6 +195,10 @@ reference-faithful conventions.
 - **TEC tstart/tend scan defect report (for forwarding upstream):**
   `inhouse/docs/tec_modshift_gate_bug.md` (2026-10-26), with repro
   scripts `tests/agent/c_gate_sim.py`, `tests/agent/d_gate_inventory.py`.
+- **TEC TAT (right-half) out-of-bounds read report (for forwarding
+  upstream):** `inhouse/docs/tec_tat_oob_bug.md` (2026-10-26), with repro
+  scripts `tests/agent/gate_branch_probe.py`,
+  `tests/agent/tat_sminus1_perturb.py`.
 - Per-TCE speed advantage of the in-house run (measured, with the SES
   wall-time evidence): `inhouse/docs/speed_inhouse_vs_tec.md`.
 - Non-determinism finding + draw table: `inhouse/docs/tec_pipeline_issues.md` §1,
