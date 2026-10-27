@@ -240,7 +240,7 @@ def pick_bucket(rows: list[dict], n: int) -> list[dict]:
     if not rows:
         return []
     n = min(n, len(rows))
-    F = np.array([feats_v(rows[i]["seeds"][0], rows[i]["tessmag"])
+    F = np.array([feats_v(rows[i]["f"], rows[i]["mag"])
                   for i in range(len(rows))], dtype=float)
     F = (F - F.min(axis=0)) / np.maximum(F.max(axis=0) - F.min(axis=0), 1e-12)
     c0 = F.mean(axis=0)
@@ -252,7 +252,7 @@ def pick_bucket(rows: list[dict], n: int) -> list[dict]:
         if len(picked) >= n:
             break
         cands = [i for i in range(len(rows)) if
-                 _mag_bucket(rows[i]["tessmag"]) == bi and i not in picked]
+                 _mag_bucket(rows[i]["mag"]) == bi and i not in picked]
         if not cands:
             continue
         d = np.sqrt(((F[cands] - c0) ** 2).sum(axis=1))
@@ -266,7 +266,7 @@ def pick_bucket(rows: list[dict], n: int) -> list[dict]:
             i = int(np.argsort(-(((F - c0) ** 2).sum(axis=1)),
                                kind="stable")[0])
         else:
-            dmin = [min(float((F[i] - F[c]) ** 2).sum() for c in picked)
+            dmin = [min(float(((F[i] - F[c]) ** 2).sum()) for c in picked)
                     for i in range(len(rows))]
             dmin = np.array(dmin, dtype=float)
             dmin[picked] = -1.0

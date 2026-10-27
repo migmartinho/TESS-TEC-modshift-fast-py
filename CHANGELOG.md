@@ -12,6 +12,65 @@ disallowed (AGENTS.md).
 
 ## 2026‑10‑27
 
+### S14‑86 population-coverage sample v2: class-stratified (EB/var/blend/p2+/faint/bright) — in flight
+User-directed redesign of the out-of-batch parity sample: the engine must
+be exercised on the *full phenomenology* of the SPOC TCC list
+(eclipse binaries, stellar variability, blends/background objects,
+instrumental-noise regime, planet candidates 2/3/...), plus explicit
+coverage in period, planet radius, and target TESS magnitude
+(`inhouse/docs/decision_inhouse_vs_tec.md` §Population‑coverage sample
+v2):
+
+- **v2 strata picker** (`tests/agent/pick_s14_86_strata_v2.py`):
+  screened 1 299 TCEs (stride‑8 of the 10 402‑target run catalog;
+  XML seed parse per planetResults block incl. p2+, TESSMAG from the
+  DVT FITS header via a ~256 KB HTTP range read), selected 25 rows:
+  4×p2+ (incl. one planet‑5 row), 3×EB‑deep (one > 100 % depth),
+  3×blend/artifact (fitted R* up to ~61 R_sun), 4×shallow/var
+  (0.4–16.5 ppm), 3×faint (TESSMAG 13.7–14.4), 2×bright,
+  6×planet‑normal (P 0.2–1150 d).  Deterministic farthest‑point with
+  TESSMAG‑bucket coverage.
+- **Product pre‑staging** (`tests/agent/stage_products.py`): the exact
+  DV‑XML + federated DVT pair per row staged to one flat dir and
+  verified offline per row (25/25) — both engines consume the *same*
+  seed, and the in-house cold‑cache MAST path is bypassed (its
+  astroquery `Observations.download_file` fails deterministically on
+  this build; the exact‑name portal path works).  All 25 targets have
+  the declared s0014‑s0086 (dvnum 00971) run.
+- **Planet‑aware parity harness** (`tests/agent/engine_check_all_15tce.py`):
+  p2+ jobdirs, `_NN_` trpz tokens, oracle‑row planet match,
+  missing‑production‑dir guard.
+- **Wave‑1 incident (the original 12):** the TEC‑chain wave completed 8/12
+  (2 genuine flux‑triage rejections — 368886679 AltDetFail, 24426191
+  ses2MesFail) before 4 jobs (219788862, 259002982, 436873727, 461498857)
+  died at the `ses_mes` step (empty log, hard crash; worker‑pool then
+  died — wrapper exit 2, no summary).  The in‑house 12/12 cold‑cache
+  run failed at DV‑XML resolution (the astroquery download bug).  Both
+  are being re-run: the 4 chain jobs at nproc 4 (retry, fresh workdir)
+  and the in‑house 12 offline against the staged products.
+- **Waves in flight:** chain + in‑house on the 25‑row strata sample at
+  20 workers each (72‑core node; the earlier 12‑worker cap was a
+  conservative estimate, not a system limit — RAM and MAST concurrency
+  are the real ceilings, and pre‑staging removed the MAST peak).
+
+### S14‑86 out-of-batch sample tooling (wave 1, first 12)
+(v1; entry retro-added — the merge of `add-s14-86-ext-sample`,
+`25a8953`, did not carry a CHANGELOG entry.)
+
+- Diverse out-of-batch TCE picker (`tests/agent/
+  pick_s14_86_candidates.py`): 66 TCEs screened of the 10 402‑target
+  S14‑86 run catalog, 12 plausible-planet picks (P 0.21–370 d, depth
+  8.4–2 822 ppm, b 0.06–0.99, ~3–~5 955 transits), excluding the 8
+  anchored-batch S14‑86 TCEs.  CSV `data/tec_run_inputs_s14_86_ext_20261027.csv`.
+- Parity harness made env-parameterized (`EC_CHAIN/EC_ARTS/EC_CSV/EC_OUT`)
+  so any batch can be checked: `tests/agent/engine_check_all_15tce.py`.
+- DV‑XML seed-parsing lessons recorded in the picker: read the FIRST
+  `allTransitsFit` per `planetResults` block only (later re-fit sub-blocks
+  clobber `planetRadiusEarthRadii→0` and inflate depths ~10×); `planetary`
+  parameters live in `<dv:modelParameter fitted= name= uncertainty=
+  value=>` (attribute order varies — do not regex a fixed order);
+  cadence span from header `startCadence`/`endCadence` (720 cadences/day).
+
 ### Pre-share hardening: determinism + degenerate-input sweeps; two latent engine fixes
 Robustness pass ahead of sharing with the SPOC / TESS‑MIT SMEs
 (`inhouse/docs/decision_inhouse_vs_tec.md` §Degenerate‑input hardening):
