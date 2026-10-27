@@ -12,7 +12,28 @@ disallowed (AGENTS.md).
 
 ## 2026‑10‑27
 
-### S14‑86 population-coverage sample v2: class-stratified (EB/var/blend/p2+/faint/bright) — in flight
+### Hardening #4: evidence-chain reproducibility / portability
+No evidence script carries an unoverridable machine-specific path:
+`tests/agent/agent_env.py` provides `TEC_REPO` (repo root) and
+`TEC_SCRATCH` (scratch dir, created on demand; default `/tmp/opencode`)
+plus `EC_REF` for the run-2 reference JSON.  All 13 first-class
+evidence scripts (parity harness, determinism / degenerate /
+vectorization sweeps, gate + TAT defect repros, both sample pickers,
+stager, artifact builder) now resolve through it — **defaults are the
+historical paths, so this node's behavior is byte-identical** (verified
+by import + path-resolution smoke tests; the degenerate sweep was re-run
+end-to-end into a fresh scratch dir, all green).  Historical one-off
+debug scripts with frozen session paths are deliberately unparameterized
+(archived evidence, noted in the runbook).
+
+New runbook: `inhouse/docs/reproduce_evidence.md` — per-evidence
+commands (anchored-batch parity, determinism, degenerate, gate/TAT
+defects, the full S14-86 sample chain 7.1-7.5) + operating notes for
+the three hard-won gotchas (MAST cold-cache bug / pre-staging
+`--local-only`, `ses_mes` timeout budget, in-house CPU-starvation vs
+defect triage).  Decision doc cross-linked.
+
+### S14‑86 population-coverage sample v2: class-stratified (EB/var/blend/p2+/faint/bright)
 User-directed redesign of the out-of-batch parity sample: the engine must
 be exercised on the *full phenomenology* of the SPOC TCC list
 (eclipse binaries, stellar variability, blends/background objects,
@@ -66,10 +87,30 @@ v2):
   starvation-sensitive at 2k-6k transits.  Recorded as
   performance-known; no code change yet, per the parity-regression
   gate.)
-- **Waves in flight:** chain + in‑house on the 25‑row strata sample at
-  20 workers each (72‑core node; the earlier 12‑worker cap was a
-  conservative estimate, not a system limit — RAM and MAST concurrency
-  are the real ceilings, and pre‑staging removed the MAST peak).
+- **Strata wave results (25 rows, TEC chain 20 workers):** 13/25 paged,
+  12 vetted-out, 0 errors.  Clean vetted-outs with reasons:
+  235679672 + 271426759 (AltDetFail, the 0.4/16.5 ppm noise-floor and
+  shallow rows, as expected), 1507184470 + 94471007
+  (newMesBelowThresh — incl. the R*≈25 R_sun artifact row: the chain
+  could not detect it at all).  8 rows (347130362, 407131841, the two
+  EB-deep rows; 66545120, 48353358, 441806827, 233547261,
+  233633993, 264305519) hit the 3600 s `ses_mes` budget under 20-worker
+  load (walls 3650-3658 s) — re-running at 8 workers with a 7200 s
+  budget.  In-house pages: 24/25 (235679672 re-running with the heavy
+  four: 198182825, 219788862, 233060572).
+- **p2+ candidate rows — real gate behavior surfaced.**  Of the 4
+  p2+ rows only **TIC 18269802 is a true dual-planet parity pair**
+  (chain paged both p1 *and* p2; triage: p3 SecondaryOfPN_02 → the
+  chain's own dedupe logic).  The others were vetted out as TEC's
+  *secondary detection* (new triage codes observed, for the TEC-team
+  list): 286548040 p2 + 258827113 p2 → `SecondaryOfPN_01`; 287193769
+  p2-p5 → AltDetFail.  The in-house engine pages those candidates
+  regardless (gate-difference outcome class, like 368886679).
+- **Worker scaling (answering "why only 12 on 72 cores?"):** 12 was a
+  conservative ceiling guess, not a system limit.  The real ceilings:
+  shared-node CPU contention (starved 3 heavy in-house fits once) and
+  the TEC `ses_mes` 1 h budget under load.  20+20 workers per wave ran
+  without incident; heavy re-runs deliberately drop to 8/4 workers.
 
 ### S14‑86 out-of-batch sample tooling (wave 1, first 12)
 (v1; entry retro-added — the merge of `add-s14-86-ext-sample`,
