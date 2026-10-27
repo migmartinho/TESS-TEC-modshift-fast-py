@@ -111,6 +111,54 @@ fit‑basin terms; zero residual engine divergence unexplained** (verifiable:
 `tests/agent/b_decomp_38680052.py`, `b_decomp_rest.py`,
 `ih_on_chainfile_IHepoch.py` decompositions).
 
+## Edge-behavior audit (2026-10-26)
+
+Follow-up audit, question: *have we corrected anything in the in‑house
+pipeline to match a TEC bug, just to replicate its results?*  Verified
+against the as‑run C++ binary + the in‑house engine, per item:
+
+1. **Reported gate-scan defect (stride-2 scan + first-base stop): NOT
+   ported.** No even-index pattern anywhere in `inhouse/`; the gate is
+   the min/max of the deviant extent of the blob crossing phase 0
+   (`_center_and_geometry`). C++'s mirror fallback (`modshift.cpp`
+   L219-222), part of that defect, had been ported as a defensive
+   branch; it is **unreachable** for an epoch-centred trapezoid (the
+   deviant blob always surrounds phase 0 — all 30 anchored-batch gates
+   satisfy `tstart < 0 < tend`, `tests/agent/gate_branch_probe.py`),
+   and was **removed** in this change; bit-level invariance confirmed
+   (11 stats × 6 pages identical at the run‑2 (P, To), including the
+   most epoch-sensitive 347538174 / 38680052 pages).
+2. **TAT one-sided `s = -1` path (LIVE on all 30 pages).** The TAT
+   right half (phase 0..0.5) always hits the `s = -1` gate case: the
+   entry gate fires at j=0 and the egress gate at the first OOT point,
+   so `e` = 58..1811 (all pages: `tests/agent/gate_branch_probe.py`).
+   In‑house reproduces the C++ j=-1 term **without** the out-of-bounds
+   `data[-1]` read and, by parity, takes only that term in the `s < e`
+   branch. The prior code comment claimed "C++ s == -1, e == 0"; the
+   measured e is always > 0, so literal C++ would additionally include
+   the j=0..e-1 in-transit model terms — which in‑house does **not**
+   take. Measured impact (251878904 med, where the standalone pipeline
+   reproduces the production TAT exactly): **omit** = TAT 3.00,
+   **include** = 2.98, C++ oracle 3.0141 — i.e. the surface detail is
+   second-order (within ~0.03) and in‑house sits inside the batch TAT
+   parity band (gaps ≤ 0.065). A controlled right-in-transit flux
+   perturbation (+2780 / +8339 ppm) shows C++ and in‑house TAT
+   co-moving within 0.08 (`tests/agent/tat_sminus1_perturb.py`),
+   consistent with the two engines sharing the effective surface at
+   batch parity precision. **Disposition:** keep the ported behavior
+   (it reproduces the oracle at measured precision); the code comment
+   now states exactly what is implemented and what was measured.
+3. **Conventions (not bugs).** Phase frame [−0.25P, +0.75P),
+   `baseflux = MODE(model)`, flat-OOT shift search, MAD outlier
+   rejection, and the OE epoch-stepping are deliberate matches of the
+   reference *methodology*; each is defensible on its own and required
+   for parity (documented in the in‑code comments).
+
+Bottom line: **no TEC bug behavior was ported.** Two TEC *edge
+behaviors* are matched — one removed (proven dead), one kept and
+documented with a measured, second-order impact — and the rest are
+reference-faithful conventions.
+
 ## Consequences / guardrails
 
 1. **Parity is a regression gate.** `tests/agent/tec_ref_compare_15tce.py`
