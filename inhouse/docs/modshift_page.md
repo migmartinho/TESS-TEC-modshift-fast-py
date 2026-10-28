@@ -725,7 +725,12 @@ CSV of the page statistics (module spec: `inhouse/modshift_stats_csv.py`):
 The header is a `#`-comment block carrying the run timestamp, the git
 commit (versioning), a description of every column, and the fail
 thresholds — the reading that flags a statistic (rules mirrored from TEC,
-`code/modshift.cpp` PLOT L984-L1024, identical to `modshift_page._flags`):
+`code/modshift.cpp` PLOT L984-L1024, identical to `modshift_page._flags`).
+`git_dirty` is `yes` only when the working tree had uncommitted changes
+to **tracked** files at write time (untracked/scratch files are ignored),
+so `no` means the recorded commit exactly reproduces the run.
+
+The per-statistic flags are:
 
 | statistic | flagged when | statistic | flagged when |
 |---|---|---|---|

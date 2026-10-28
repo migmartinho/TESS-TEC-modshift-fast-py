@@ -270,7 +270,12 @@ def rows_from_result(result: Mapping[str, Any]) -> List[Dict[str, Any]]:
 #  Header + writer
 # ---------------------------------------------------------------------------
 def _git_version() -> Dict[str, str]:
-    """Repo version info (commit / branch / dirty); 'unknown' off-grid."""
+    """Repo version info (commit / branch / dirty); 'unknown' off-grid.
+
+    ``dirty`` counts uncommitted changes to TRACKED files only
+    (``--untracked-files=no``): stray untracked/scratch files do not
+    mark the run as dirty.
+    """
     out = {"commit": "unknown", "branch": "unknown", "dirty": "unknown"}
     try:
         def _sh(*cmd: str) -> str:
@@ -282,7 +287,8 @@ def _git_version() -> Dict[str, str]:
             out["commit"] = _sh("git", "rev-parse", "HEAD") or "unknown"
             out["branch"] = _sh("git", "rev-parse", "--abbrev-ref",
                                 "HEAD") or "unknown"
-            out["dirty"] = "yes" if _sh("git", "status", "--porcelain") \
+            out["dirty"] = "yes" if _sh(
+                "git", "status", "--porcelain", "--untracked-files=no") \
                 else "no"
     except (OSError, subprocess.SubprocessError):
         pass
@@ -321,7 +327,7 @@ def build_header(results: Sequence[Mapping[str, Any]],
         "# run_timestamp_utc : %s" % ts,
         "# git_commit        : %s" % git["commit"],
         "# git_branch        : %s" % git["branch"],
-        "# git_dirty         : %s" % git["dirty"],
+        "# git_dirty         : %s (tracked changes only; untracked files ignored)" % git["dirty"],
         "# engine            : in-house TEC modshift port (inhouse/modshift_page.py)",
         "# generator         : inhouse/modshift_stats_csv.py",
         n_jobs_line,

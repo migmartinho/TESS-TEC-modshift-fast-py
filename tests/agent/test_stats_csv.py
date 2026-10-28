@@ -184,10 +184,42 @@ def test_write_stats_csv_structure() -> None:
           "(one row per TCE, alt/med blocks, fidelity, dedupe, header)")
 
 
+def test_git_dirty_tracked_only() -> None:
+    """git_dirty: untracked files must NOT count; tracked changes must."""
+    import subprocess as sp
+    tmp = tempfile.mkdtemp(prefix="gitdirty_test_")
+    cwd = os.getcwd()
+    try:
+        sp.run(["git", "init", "-q", tmp], check=True)
+        sp.run(["git", "-C", tmp, "config", "user.email", "t@t"], check=True)
+        sp.run(["git", "-C", tmp, "config", "user.name", "t"], check=True)
+        with open(os.path.join(tmp, "tracked.txt"), "w") as fh:
+            fh.write("1\n")
+        sp.run(["git", "-C", tmp, "add", "tracked.txt"], check=True)
+        sp.run(["git", "-C", tmp, "commit", "-q", "-m", "c"], check=True)
+
+        os.chdir(tmp)
+        assert msc._git_version()["dirty"] == "no", "clean commit must be no"
+        # an untracked scratch file must NOT flip it
+        with open(os.path.join(tmp, "scratch.txt"), "w") as fh:
+            fh.write("x\n")
+        assert msc._git_version()["dirty"] == "no", \
+            "untracked files must be ignored"
+        # a tracked change must flip it
+        with open(os.path.join(tmp, "tracked.txt"), "a") as fh:
+            fh.write("2\n")
+        assert msc._git_version()["dirty"] == "yes", \
+            "tracked changes must count"
+    finally:
+        os.chdir(cwd)
+    print("ok  git_dirty counts tracked changes only (untracked ignored)")
+
+
 def main() -> int:
     test_flagged_matches_engine_flags_on_real_batch()
     test_flagged_rules_and_boundaries()
     test_write_stats_csv_structure()
+    test_git_dirty_tracked_only()
     print("\nALL STATS-CSV TESTS PASSED")
     return 0
 
