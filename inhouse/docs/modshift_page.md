@@ -707,17 +707,18 @@ not a regression).
 `tec_page_wrapper.py` writes, right after `summary.json`, a machine-readable
 CSV of the page statistics (module spec: `inhouse/modshift_stats_csv.py`):
 
-- **One data row per model-shift PAGE** — each TCE yields an `alt` and a
-  `med` page, i.e. up to two rows per input row (`detrend` column).
-- **Identity / input columns:** `tic` (16-digit), `planet` (TCE planet
-  number), `sector_run` (e.g. `14-86`), `detrend` (`alt`/`med`),
-  `dvt_fits` and `dv_xml` — the file names of the DV-TCE FITS and DV XML
-  used as inputs for the page.
-- **The 15 statistics shown at the top of the page** (`pri, sec, ter, pos,
-  fa1, fa2, fred, pri_ter, pri_pos, sec_ter, sec_pos, odd_evn, dmm, shape,
-  tat`) at full working precision (`%.10g`).
-- **`failures`:** the flagged (red) tests on that page, names joined by
-  underscores (e.g. `Pri_Ter_Sec-Ter`); `PASS` when none is flagged.
+- **One data row per TCE (per job)** — both pages are collapsed onto the
+  same row: identity `tic` (16-digit), `planet` (TCE planet number),
+  `sector_run` (e.g. `14-86`), then the input file names `dvt_fits` and
+  `dv_xml` (DV-TCE FITS / DV XML used for the job);
+- **a 15-column statistics block per page, in page order**:
+  `alt_pri … alt_tat` (the `alt` page, as-delivered DV-TCE flux) followed
+  by `med_pri … med_tat` (the `med` page, median-conditioned flux), all at
+  full working precision (`%.10g`); a variant's block is empty when that
+  page was not produced;
+- **`alt_failures` / `med_failures`:** the flagged (red) tests on that
+  page, names joined by underscores (e.g. `Pri_Ter_Sec-Ter`); `PASS` when
+  none is flagged; empty when the page is absent.
 
 The header is a `#`-comment block carrying the run timestamp, the git
 commit (versioning), a description of every column, and the fail

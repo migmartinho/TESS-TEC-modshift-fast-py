@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Regression test for the modshift statistics CSV (add-stats-csv-output).
+"""Regression test for the modshift statistics CSV (one row per TCE).
 
 Checks, without rendering any pages:
   1. the fail-threshold rules in ``modshift_stats_csv.flagged`` reproduce
@@ -7,12 +7,12 @@ Checks, without rendering any pages:
      production batch (independent implementation, real data);
   2. the rules match the documented TEC conditions (boundary cases:
      fred=0 zero-guard, strict `<`/`>` at fa1/fa2/1.5/0.3, page order);
-  3. ``write_stats_csv`` produces a parsable CSV with the full column set,
-     correct identity/input columns, full-precision values, and the
-     underscore-joined ``failures`` column (``PASS`` when clean);
-  4. edge behavior: jobs without stats contribute no rows, duplicate
-     results are de-duplicated, and the documented header lines are
-     present (timestamp / git commit / column docs / thresholds).
+  3. ``write_stats_csv`` produces ONE row per TCE with both page
+     variants' 15-statistics blocks (``alt_*`` / ``med_*``, page order),
+     per-variant ``*_failures`` columns (underscore-joined, ``PASS``
+     when clean, empty when the page is absent), full-precision values,
+     the documented header lines (timestamp / git commit / column docs /
+     thresholds), and de-duplication of identical jobs.
 
 Run:  .venv/bin/python tests/agent/test_stats_csv.py
 """
@@ -101,62 +101,82 @@ def test_flagged_rules_and_boundaries() -> None:
     print("ok  flagged() rules + boundaries")
 
 
-def _synth_result(outdir: str, stats_doc: dict) -> dict:
-    """One ok job result pointing at a written stats.json (alt only)."""
-    with open(os.path.join(outdir, "alt.stats.json"), "w") as fh:
-        json.dump(stats_doc, fh)
-    return {"tic": "64214215", "planet": 1, "run": "14-86",
-            "status": "ok",
-            "stats": {"alt": os.path.join(outdir, "alt.stats.json")},
-            "seed_xml": "/some/dir/tess_xxx-0064214215-00123_dvr.xml",
-            "dvt": {"name": "tess_xxx-0064214215-00123_dvt.fits"}}
-
-
 def test_write_stats_csv_structure() -> None:
     tmp = tempfile.mkdtemp(prefix="statcsv_test_")
     batch_glob = glob.glob(os.path.join(BATCH, "*", "*.stats.json"))
-    doc = json.load(open(batch_glob[0]))
-    rows1 = msc.rows_from_result(_synth_result(tmp, doc))
-    assert len(rows1) == 1
-    row = rows1[0]
-    # identity columns
+    with open(batch_glob[0]) as fh:
+        doc = json.load(fh)
+
+    # job A: BOTH page variants present (same stats in both) -> both blocks
+    # populated with identical values and identical failures
+    for v in ("alt", "med"):
+        with open(os.path.join(tmp, v + ".stats.json"), "w") as fh:
+            json.dump(doc, fh)
+    job_a = {"tic": "64214215", "planet": 1, "run": "14-86", "status": "ok",
+             "stats": {v: os.path.join(tmp, v + ".stats.json")
+                       for v in ("alt", "med")},
+             "seed_xml": "/some/dir/tess_xxx-0064214215-00123_dvr.xml",
+             "dvt": {"name": "tess_xxx-0064214215-00123_dvt.fits"}}
+    # job B: only the alt page produced -> the med block must be EMPTY
+    job_b = {"tic": "1", "planet": 9, "run": "75", "status": "ok",
+             "stats": {"alt": os.path.join(tmp, "alt.stats.json")},
+             "seed_xml": "/some/dir/tess_yyy_dvr.xml", "dvt": None}
+
+    def _vmap(d: dict) -> dict:
+        return {spec["name"]: d["stats"][spec["key"]]
+                for spec in msc.STAT_COLUMNS}
+
+    def _fails(d: dict) -> str:
+        flags = msc.flagged(_vmap(d))
+        return "_".join(flags) if flags else "PASS"
+
+    assert len(msc.COLUMNS) == 5 + 2 * len(msc.STAT_COLUMNS) + 2
+
+    rows = msc.rows_from_result(job_a)
+    assert len(rows) == 1                       # ONE row per TCE now
+    row = rows[0]
+    # identity / input columns
     assert row["tic"] == "0000000064214215"
     assert row["planet"] == 1 and row["sector_run"] == "14-86"
-    assert row["detrend"] == "alt"
-    assert row["dv_xml"] == "tess_xxx-0064214215-00123_dvr.xml"
     assert row["dvt_fits"] == "tess_xxx-0064214215-00123_dvt.fits"
-    # value fidelity vs the engine JSON
-    for spec in msc.STAT_COLUMNS:
-        expect = doc["stats"][spec["key"]]
-        got = float(row[spec["name"]])
-        scale = max(abs(expect), 1e-300)
-        assert abs(got - expect) / scale < 1e-8, spec["name"]
-    # failures column: underscore-joined, PASS when clean
-    engine_flags = [k for k, v in doc["flags"].items() if v]
-    assert row["failures"] == ("_".join(engine_flags) or "PASS")
+    assert row["dv_xml"] == "tess_xxx-0064214215-00123_dvr.xml"
+    # both blocks populated; values faithful; failures per variant
+    for v in ("alt", "med"):
+        for spec in msc.STAT_COLUMNS:
+            expect = doc["stats"][spec["key"]]
+            got = float(row["%s_%s" % (v, spec["name"])])
+            assert abs(got - expect) / max(abs(expect), 1e-300) < 1e-8
+        assert row["%s_failures" % v] == _fails(doc)
 
-    # error job (no stats) contributes no rows; duplicates collapse
+    row_b = msc.rows_from_result(job_b)[0]
+    for spec in msc.STAT_COLUMNS:
+        assert row_b["alt_%s" % spec["name"]] != ""
+        assert row_b["med_%s" % spec["name"]] == ""
+    assert row_b["alt_failures"] == _fails(doc)
+    assert row_b["med_failures"] == ""          # absent page -> empty, not PASS
+
+    # job with no stats at all contributes no row; duplicates collapse
+    job_err = {"tic": "2", "planet": 3, "run": "75", "stats": {},
+               "seed_xml": None, "dvt": None}
     out_csv = os.path.join(tmp, "modshift_stats.csv")
-    path, n = msc.write_stats_csv(
-        [{"tic": "1", "planet": 9, "run": "75", "stats": {}, "seed_xml": None,
-          "dvt": None},
-         _synth_result(tmp, doc),
-         _synth_result(tmp, doc)],          # duplicate -> still one row
-        out_csv)
-    assert n == 1, n
+    path, n = msc.write_stats_csv([job_a, job_b, job_err, job_a], out_csv)
+    assert n == 2, n
 
     header = open(path).read().splitlines()
     comment = [ln for ln in header if ln.startswith("#")]
     text = "\n".join(comment)
-    for needle in ("run_timestamp_utc", "git_commit", "run_timestamp",
-                   "pri", "tat", "failures", "dvt_fits", "dv_xml",
+    for needle in ("run_timestamp_utc", "git_commit", "alt_<stat>",
+                   "med_<stat>", "alt_failures", "med_failures",
+                   "dvt_fits", "dv_xml", "SAME ORDER as the top-of-page table",
                    "flagged when"):
         assert needle in text, "header missing %r" % needle
-    body = [r for r in csv.reader(open(path)) if r and not r[0].startswith("#")]
+    body = [r for r in csv.reader(open(path))
+            if r and not r[0].startswith("#")]
     assert body[0] == list(msc.COLUMNS)
-    assert len(body) == 2                       # header + 1 data row
-    assert len(body[1]) == len(msc.COLUMNS)
-    print("ok  write_stats_csv structure (columns, fidelity, dedupe, header)")
+    assert len(body) == 3                      # column line + 2 TCE rows
+    assert all(len(r) == len(msc.COLUMNS) for r in body[1:])
+    print("ok  write_stats_csv structure "
+          "(one row per TCE, alt/med blocks, fidelity, dedupe, header)")
 
 
 def main() -> int:

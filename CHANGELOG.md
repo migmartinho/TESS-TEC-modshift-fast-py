@@ -12,6 +12,17 @@ disallowed (AGENTS.md).
 
 ## 2026‑10‑27
 
+### Statistics CSV: one row per TCE (alt + med collapsed)
+Refinement of the batch statistics CSV: `modshift_stats.csv` now holds
+**one data row per TCE** (per job) instead of one row per page (branch
+`refine-stats-csv-one-row-per-tce`).  Each row carries both page
+variants as 15‑column blocks in page order — `alt_pri … alt_tat`
+(followed by) `med_pri … med_tat` — plus per‑variant `alt_failures` /
+`med_failures` columns (`PASS` when clean, empty when that page was not
+produced).  Identity / input columns, the documented header, the fail
+thresholds, and the standalone re‑emitter are unchanged.  Tests updated
+(`tests/agent/test_stats_csv.py`); docs `inhouse/docs/modshift_page.md` §13.
+
 ### Batch statistics CSV (`modshift_stats.csv`)
 `tec_page_wrapper.py` now writes, right after `summary.json`, a
 machine‑readable CSV of the page statistics — spec in the new module
