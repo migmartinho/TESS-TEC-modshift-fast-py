@@ -21,7 +21,12 @@ the per-sector SPOC DV-TCE FITS products (user dirs / cache / MAST, via the
 shared ``tec_products`` module), and runs the page engine (``modshift_tess.py``
 -> ``modshift_page.py``) to produce the two pages (``_med`` = median detrend,
 iteration 1; ``_alt`` = altDetrend, iteration 2) plus their
-machine-readable ``.stats.json``.
+machine-readable ``.stats.json``, and (after the whole batch) a
+``modshift_stats.csv`` in the workdir: one row per page with the identity
+columns, the DVT FITS / DV XML input file names, the 15 top-of-page
+statistics, and the fail-threshold assessments (see
+``inhouse/modshift_stats_csv.py`` for the CSV spec and a standalone
+re-emitter for existing batches).
 
 Jobs are split across separate OS processes
 (``concurrent.futures.ProcessPoolExecutor``), one per
@@ -138,6 +143,7 @@ PYTHON = sys.executable
 if CODE_DIR not in sys.path:
     sys.path.insert(0, CODE_DIR)
 import tec_products  # noqa: E402
+import modshift_stats_csv  # noqa: E402
 
 
 # ----------------------------------------------------------------------------
@@ -1519,6 +1525,15 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     n_ok = sum(1 for r in results if r["status"] == "ok")
     print("\n%d/%d job(s) ok. Summary: %s"
           % (n_ok, len(results), os.path.join(args.workdir, "summary.json")))
+    # Batch statistics CSV (one row per page: identity + inputs + the 15
+    # top-of-page statistics + fail assessments; documented header).  A
+    # failure here is non-fatal: the pages and summary are the records.
+    stats_csv = os.path.join(args.workdir, "modshift_stats.csv")
+    try:
+        _, n_rows = modshift_stats_csv.write_stats_csv(results, stats_csv)
+        print("Stats CSV (%d row(s)): %s" % (n_rows, stats_csv))
+    except Exception as e:      # noqa: BLE001 - CSV is a convenience output
+        print("warning: stats CSV write failed: %s" % e, file=sys.stderr)
     if args.timing:
         print("\n" + _timing_report(args.workdir, results))
     return 0 if n_ok == len(results) else 1

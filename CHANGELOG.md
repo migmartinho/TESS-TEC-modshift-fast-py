@@ -12,6 +12,30 @@ disallowed (AGENTS.md).
 
 ## 2026‑10‑27
 
+### Batch statistics CSV (`modshift_stats.csv`)
+`tec_page_wrapper.py` now writes, right after `summary.json`, a
+machine‑readable CSV of the page statistics — spec in the new module
+`inhouse/modshift_stats_csv.py` (branch `add-stats-csv-output`):
+
+- **One data row per model-shift PAGE** (each TCE yields `alt` + `med`,
+  selected by the `detrend` column) with the identity columns `tic`
+  (16‑digit), `planet` (TCE planet number), `sector_run`, plus the input
+  file names `dvt_fits` / `dv_xml` (DV‑TCE FITS and DV XML used for the page);
+- **the 15 statistics shown at the top of the page**
+  (`pri … tat`) at full working precision;
+- a **`failures` column**: the red‑flagged tests joined by underscores
+  (e.g. `Pri_Ter_Sec-Ter`), `PASS` when none is flagged.
+
+The `#` header block carries the run timestamp, the git commit
+(versioning), a description of every column, and the thresholds that flag
+a statistic (the TEC PLOT L984‑L1024 rules, identical to
+`modshift_page._flags`; `fa1`/`fa2`/`fred` are reference thresholds and
+never flag). Existing batches can be re‑emitted without re‑running the
+pages: `.venv/bin/python inhouse/modshift_stats_csv.py <workdir|summary.json>`.
+Regression tests `tests/agent/test_stats_csv.py` (rules vs. the engine's
+recorded `flags` on the 15‑TCE batch, boundary semantics, CSV structure);
+docs in `inhouse/docs/modshift_page.md` §13.
+
 ### TAT per-component breakdown: TIC 258827113 candidate 2 (EB P/2 frame split)
 Investigation of the p2 page the SMEs were reviewing (in-house TAT
 2.095 alt / 0.879 med vs TEC oracle 1.093 / 1.110, and Pri/Sec off by

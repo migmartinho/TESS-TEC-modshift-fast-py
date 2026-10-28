@@ -1,0 +1,428 @@
+"""modshift_stats_csv.py -- machine-readable statistics for modshift pages.
+
+Turns the per-run ``summary.json`` (as written by ``tec_page_wrapper.py``)
+plus each page's ``*.stats.json`` into ONE CSV file with:
+
+* a comment header (lines starting with ``#``) carrying the run timestamp,
+  the git commit (versioning), a description of every column, and the
+  fail thresholds (the reading that flags a statistic red on the page);
+* one DATA ROW PER MODEL-SHIFT PAGE (each TCE yields an ``alt`` and a
+  ``med`` page, so each TCE row in the input yields up to two CSV rows),
+  with:
+
+  - identity: ``tic`` (16-digit), ``planet`` (TCE planet number),
+    ``sector_run``, ``detrend`` (``alt``/``med``);
+  - inputs: ``dvt_fits`` and ``dv_xml`` -- the FILE NAMES of the DV-TCE
+    FITS and DV XML used as inputs for the page;
+  - the 15 statistics shown at the TOP of the page (Pri, Sec, Ter, Pos,
+    FA1, FA2, FRed, Pri-Ter, Pri-Pos, Sec-Ter, Sec-Pos, Odd-Evn, DMM,
+    Shape, TAT) at full working precision;
+  - ``failures``: the flagged (red) tests for that page, names joined by
+    underscores (e.g. ``Pri_Ter_Sec-Ter``); ``PASS`` when none flagged.
+
+The fail rules are mirrored from TEC (``code/modshift.cpp`` PLOT
+L984-L1024) and identical to ``modshift_page._flags``; a consistency test
+asserts the two agree on real runs (``tests/agent/test_stats_csv.py``).
+
+Usage
+-----
+1. Automatically: ``tec_page_wrapper.py`` writes ``modshift_stats.csv``
+   into the batch workdir right after ``summary.json``.
+2. Standalone (re-emit for an existing batch without re-running):
+
+   ::
+
+       python inhouse/modshift_stats_csv.py <workdir-or-summary.json> \
+           [-o out.csv]
+
+The CSV parses with any standard tool (e.g. ``pandas.read_csv(path,
+comment="#")``); the header block above the column line is informational.
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import datetime
+import json
+import os
+import subprocess
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+
+__all__ = [
+    "COLUMNS", "STAT_COLUMNS", "flagged", "rows_from_result",
+    "write_stats_csv", "from_summary", "main",
+]
+
+# ---------------------------------------------------------------------------
+#  Column specification
+# ---------------------------------------------------------------------------
+# (csv name, stats-JSON key, page label, description, fail rule or None)
+# The first six identity/input columns are not statistics; only the
+# STAT_COLUMNS entries exist in the per-page ``stats.json`` under "stats".
+_IDENTITY_COLUMNS = (
+    ("tic", "TIC ID, zero-padded to 16 digits"),
+    ("planet", "TCE planet number (SPOC candidate number, 1-based)"),
+    ("sector_run",
+     "sector run label of the DV-TCE product (e.g. 14-86)"),
+    ("detrend",
+     "page variant: alt = as-delivered DV-TCE flux, "
+     "med = median-conditioned DV-TCE flux"),
+    ("dvt_fits",
+     "DV-TCE FITS input file name(s) for the page; '_'-joined when the "
+     "page used several per-sector files; empty when the job used the "
+     "2-min LC fallback (see summary.json notes)"),
+    ("dv_xml",
+     "DV XML (seed ephemeris) input file name for the page"),
+)
+
+STAT_COLUMNS: Tuple[Dict[str, str], ...] = (
+    {"name": "pri", "key": "sigpri", "page": "Pri",
+     "desc": "primary-transit depth significance (sigma)",
+     "rule": "pri/fred < fa1"},
+    {"name": "sec", "key": "sigsec", "page": "Sec",
+     "desc": "secondary-event significance (sigma)",
+     "rule": "sec/fred > fa1"},
+    {"name": "ter", "key": "sigter", "page": "Ter",
+     "desc": "tertiary-event significance (sigma)",
+     "rule": "ter/fred > fa1"},
+    {"name": "pos", "key": "sigpos", "page": "Pos",
+     "desc": "positive-peak (flux-bump) significance (sigma)",
+     "rule": "pos/fred > fa1"},
+    {"name": "fa1", "key": "sigfa1", "page": "FA1",
+     "desc": "FA1 false-alarm threshold (sigma; ~20,000-transit trials)",
+     "rule": None},
+    {"name": "fa2", "key": "sigfa2", "page": "FA2",
+     "desc": "FA2 false-alarm threshold (sigma; single-transit trials)",
+     "rule": None},
+    {"name": "fred", "key": "fred", "page": "FRed",
+     "desc": "FRed: ratio of Gaussian to out-of-transit systematic noise",
+     "rule": None},
+    {"name": "pri_ter", "key": "sigpri_sigter", "page": "Pri-Ter",
+     "desc": "pri - ter (primary vs tertiary magnitude)",
+     "rule": "pri_ter < fa2"},
+    {"name": "pri_pos", "key": "sigpri_sigpos", "page": "Pri-Pos",
+     "desc": "pri - pos (primary vs positive-peak magnitude)",
+     "rule": "pri_pos < fa2"},
+    {"name": "sec_ter", "key": "sigsec_sigter", "page": "Sec-Ter",
+     "desc": "sec - ter (secondary vs tertiary magnitude)",
+     "rule": "sec_ter > fa2"},
+    {"name": "sec_pos", "key": "sigsec_sigpos", "page": "Sec-Pos",
+     "desc": "sec - pos (secondary vs positive-peak magnitude)",
+     "rule": "sec_pos > fa2"},
+    {"name": "odd_evn", "key": "sigoe", "page": "Odd-Evn",
+     "desc": "odd/even transit-depth asymmetry (sigma)",
+     "rule": "odd_evn > fa1"},
+    {"name": "dmm", "key": "dmm", "page": "DMM",
+     "desc": "per-transit depth mean/median ratio (1 = consistent)",
+     "rule": "dmm > 1.5"},
+    {"name": "shape", "key": "shape", "page": "Shape",
+     "desc": "convolved-depth curve asymmetry about 0 (0.5 = balanced)",
+     "rule": "shape > 0.3"},
+    {"name": "tat", "key": "siglr", "page": "TAT",
+     "desc": "left/right (ingress/egress) depth asymmetry (sigma)",
+     "rule": "tat > fa1"},
+)
+
+# Full CSV column order (identity, then statistics, then failures).
+COLUMNS: Tuple[str, ...] = (
+    tuple(name for name, _ in _IDENTITY_COLUMNS)
+    + tuple(c["name"] for c in STAT_COLUMNS)
+    + ("failures",)
+)
+
+_FAILURES_NONE = "PASS"
+
+
+# ---------------------------------------------------------------------------
+#  Fail-threshold rules (mirrored from TEC)
+# ---------------------------------------------------------------------------
+def flagged(v: Mapping[str, float]) -> List[str]:
+    """Names of the flagged tests, in page order, for one page's stats.
+
+    Parameters
+    ----------
+    v : mapping
+        Mapped by CSV column name (see ``STAT_COLUMNS``); must contain
+        the 15 top-of-page statistics (``pri``, ``sec``, ..., ``tat``).
+
+    Returns
+    -------
+    list of str
+        The page names (``Pri``, ``Sec``, ``Ter``, ``Pos``, ``Pri-Ter``,
+        ``Pri-Pos``, ``Sec-Ter``, ``Sec-Pos``, ``Odd-Evn``, ``DMM``,
+        ``Shape``, ``TAT``) whose red-flag condition holds.  FA1/FA2/FRed
+        are reference thresholds and are never flagged.
+    """
+    fa1 = float(v["fa1"])
+    fa2 = float(v["fa2"])
+    fred = float(v["fred"]) or 1e-9      # same zero-guard as the page render
+    checks = (
+        ("Pri",     v["pri"] / fred < fa1),
+        ("Sec",     v["sec"] / fred > fa1),
+        ("Ter",     v["ter"] / fred > fa1),
+        ("Pos",     v["pos"] / fred > fa1),
+        ("Pri-Ter", v["pri_ter"] < fa2),
+        ("Pri-Pos", v["pri_pos"] < fa2),
+        ("Sec-Ter", v["sec_ter"] > fa2),
+        ("Sec-Pos", v["sec_pos"] > fa2),
+        ("Odd-Evn", v["odd_evn"] > fa1),
+        ("DMM",     v["dmm"] > 1.5),
+        ("Shape",   v["shape"] > 0.3),
+        ("TAT",     v["tat"] > fa1),
+    )
+    return [name for name, bad in checks if bad]
+
+
+# ---------------------------------------------------------------------------
+#  Row building
+# ---------------------------------------------------------------------------
+def _fmt(value: float) -> str:
+    """Full working precision (%.10g -- ~float64 exact for these magnitudes)."""
+    return "%.10g" % value
+
+
+def _dvt_names(result: Mapping[str, Any]) -> str:
+    """DV-TCE FITS file name(s) for a job, from its result dict."""
+    if result.get("dvt"):
+        return str(result["dvt"]["name"])
+    detail = result.get("fits_detail") or {}
+    names = [os.path.basename(detail[s]["path"])
+             for s in sorted(detail, key=lambda s: int(s))]
+    return "_".join(names)                  # '_' avoids quoting inside CSV
+
+
+def rows_from_result(result: Mapping[str, Any]) -> List[Dict[str, Any]]:
+    """Build one CSV row per page (``alt``/``med``) for one job result.
+
+    Parameters
+    ----------
+    result : dict
+        A ``run_one_page`` result dict (see ``tec_page_wrapper.py``);
+        needs ``tic``, ``planet``, ``run``, ``stats`` (map of detrend ->
+        stats-JSON path), ``seed_xml``, and the DVT/FITS bookkeeping.
+
+    Returns
+    -------
+    list of dict
+        Rows keyed by ``COLUMNS`` (values pre-formatted), plus a
+        ``_detrend`` key that is NOT part of the CSV but is retained for
+        callers that sort/inspect.
+    """
+    rows: List[Dict[str, Any]] = []
+    stats_paths = result.get("stats") or {}
+    dvt_fits = _dvt_names(result)
+    dv_xml = os.path.basename(result["seed_xml"]) if result.get("seed_xml") \
+        else ""
+    for det in ("alt", "med"):
+        path = stats_paths.get(det)
+        if not path or not os.path.exists(path):
+            continue
+        with open(path) as fh:
+            doc = json.load(fh)
+        s = doc["stats"]
+        v = {spec["name"]: float(s[spec["key"]]) for spec in STAT_COLUMNS}
+        row: Dict[str, Any] = {
+            "tic": str(int(result["tic"])).zfill(16),
+            "planet": int(result["planet"]),
+            "sector_run": str(result.get("run", "")),
+            "detrend": det,
+            "dvt_fits": dvt_fits,
+            "dv_xml": dv_xml,
+        }
+        for spec in STAT_COLUMNS:
+            row[spec["name"]] = _fmt(v[spec["name"]])
+        fails = flagged(v)
+        row["failures"] = "_".join(fails) if fails else _FAILURES_NONE
+        row["_detrend"] = det
+        rows.append(row)
+    return rows
+
+
+# ---------------------------------------------------------------------------
+#  Header + writer
+# ---------------------------------------------------------------------------
+def _git_version() -> Dict[str, str]:
+    """Repo version info (commit / branch / dirty); 'unknown' off-grid."""
+    out = {"commit": "unknown", "branch": "unknown", "dirty": "unknown"}
+    try:
+        def _sh(*cmd: str) -> str:
+            p = subprocess.run(cmd, capture_output=True, text=True,
+                               timeout=10, check=False)
+            return p.stdout.strip()
+
+        if _sh("git", "rev-parse", "--show-toplevel"):
+            out["commit"] = _sh("git", "rev-parse", "HEAD") or "unknown"
+            out["branch"] = _sh("git", "rev-parse", "--abbrev-ref",
+                                "HEAD") or "unknown"
+            out["dirty"] = "yes" if _sh("git", "status", "--porcelain") \
+                else "no"
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return out
+
+
+def build_header(results: Sequence[Mapping[str, Any]],
+                 n_rows: int) -> str:
+    """The ``#``-comment header block (timestamp, git version, column and
+    threshold documentation).
+
+    Parameters
+    ----------
+    results : sequence of dict
+        The job result dicts (used only to count jobs/pages covered).
+    n_rows : int
+        Number of data rows about to be written.
+    """
+    ts = datetime.datetime.now(datetime.timezone.utc) \
+        .strftime("%Y-%m-%dT%H:%M:%SZ")
+    git = _git_version()
+    n_jobs_line = ("# n_jobs            : %d (%d statistic row(s))"
+                   % (len(list(results)), n_rows))
+    failures_line = ("#   %-10s : tests flagged on this page, names joined by "
+                     "underscores; '%s' when none is flagged"
+                     % ("failures", _FAILURES_NONE))
+    lines: List[str] = [
+        "# ======================================================================",
+        "# TESS-ExoClass in-house pipeline -- model-shift page statistics",
+        "# One row per model-shift PAGE (each TCE yields an 'alt' and a 'med'",
+        "# page, i.e. up to two rows).  The statistic columns are the 15",
+        "# values shown at the top of the page.",
+        "# ======================================================================",
+        "# run_timestamp_utc : %s" % ts,
+        "# git_commit        : %s" % git["commit"],
+        "# git_branch        : %s" % git["branch"],
+        "# git_dirty         : %s" % git["dirty"],
+        "# engine            : in-house TEC modshift port (inhouse/modshift_page.py)",
+        "# generator         : inhouse/modshift_stats_csv.py",
+        n_jobs_line,
+        "#",
+        "# Identity / input columns:",
+    ]
+    for name, desc in _IDENTITY_COLUMNS:
+        lines.append("#   %-10s : %s" % (name, desc))
+    lines += [
+        "#",
+        "# Statistic columns (page label in <...>); values at full precision:",
+    ]
+    for spec in STAT_COLUMNS:
+        lines.append("#   %-10s <%s>  %s" % (spec["name"], spec["page"], spec["desc"]))
+    lines += [
+        failures_line,
+        "#",
+        "# Fail thresholds -- the reading that flags a statistic (red cell ",
+        "# on the page); rules mirrored from TEC (modshift.cpp PLOT L984-1024):",
+    ]
+    for spec in STAT_COLUMNS:
+        if spec["rule"]:
+            lines.append("#   %-10s flagged when %s" % (spec["name"], spec["rule"]))
+    lines += [
+        "#   fa1/fa2/fred are reference thresholds only -- never flagged",
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def write_stats_csv(results: Sequence[Mapping[str, Any]],
+                    out_csv: str) -> Tuple[str, int]:
+    """Write the statistics CSV (header + one row per page) to ``out_csv``.
+
+    Parameters
+    ----------
+    results : sequence of dict
+        ``run_one_page`` result dicts (jobs without a usable
+        ``*.stats.json`` simply contribute no rows).
+    out_csv : str
+        Destination path (parent directories are created if missing).
+
+    Returns
+    -------
+    (str, int)
+        ``(out_csv, n_data_rows)``.
+    """
+    rows: List[Dict[str, Any]] = []
+    seen: set = set()
+    for result in results:
+        for row in rows_from_result(result):
+            key = (row["tic"], row["sector_run"], row["planet"], row["detrend"])
+            if key in seen:
+                continue
+            seen.add(key)
+            rows.append(row)
+    rows.sort(key=lambda r: (r["tic"], r["sector_run"], r["planet"],
+                             r["detrend"]))
+
+    parent = os.path.dirname(os.path.abspath(out_csv))
+    os.makedirs(parent, exist_ok=True)
+    with open(out_csv, "w", newline="") as fh:
+        fh.write(build_header(results, len(rows)))
+        writer = csv.writer(fh)
+        writer.writerow(COLUMNS)
+        for row in rows:
+            writer.writerow([row[c] for c in COLUMNS])
+    return out_csv, len(rows)
+
+
+def from_summary(summary_json: str, out_csv: str) -> Tuple[str, int]:
+    """Re-emit the CSV for an EXISTING batch from its ``summary.json``.
+
+    Parameters
+    ----------
+    summary_json : str
+        Path of the batch ``summary.json`` (``tec_page_wrapper.py`` output).
+    out_csv : str
+        Destination CSV path.
+
+    Returns
+    -------
+    (str, int)
+        ``(out_csv, n_data_rows)``.
+    """
+    with open(summary_json) as fh:
+        doc = json.load(fh)
+    return write_stats_csv(doc.get("results") or [], out_csv)
+
+
+# ---------------------------------------------------------------------------
+#  CLI
+# ---------------------------------------------------------------------------
+def main(argv: Optional[Sequence[str]] = None) -> int:
+    """Command-line entry point.
+
+    Parameters
+    ----------
+    argv : sequence of str or None
+        Arguments (defaults to ``sys.argv[1:]``).
+
+    Returns
+    -------
+    int
+        0 on success, 2 on bad input.
+    """
+    ap = argparse.ArgumentParser(
+        description="Write the modshift page statistics CSV "
+                    "(modshift_stats.csv) for a run, from its summary.json.")
+    ap.add_argument("workdir_or_summary",
+                    help="batch workdir (containing summary.json) or the "
+                         "summary.json path itself")
+    ap.add_argument("-o", "--out", default=None,
+                    help="output CSV path (default: <workdir>/modshift_stats.csv)")
+    args = ap.parse_args(argv)
+
+    src = args.workdir_or_summary
+    if os.path.isdir(src):
+        summary = os.path.join(src, "summary.json")
+    else:
+        summary = src
+    if not os.path.exists(summary):
+        print("error: no summary.json at %s" % summary)
+        return 2
+    out = args.out or os.path.join(
+        src if os.path.isdir(src) else os.path.dirname(summary) or ".",
+        "modshift_stats.csv")
+    path, n_rows = from_summary(summary, out)
+    print("wrote %d statistic row(s) -> %s" % (n_rows, path))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
