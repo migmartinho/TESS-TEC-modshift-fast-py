@@ -716,9 +716,11 @@ CSV of the page statistics (module spec: `inhouse/modshift_stats_csv.py`):
   by `med_pri … med_tat` (the `med` page, median-conditioned flux), all at
   full working precision (`%.10g`); a variant's block is empty when that
   page was not produced;
-- **`alt_failures` / `med_failures`:** the flagged (red) tests on that
-  page, names joined by underscores (e.g. `Pri_Ter_Sec-Ter`); `PASS` when
-  none is flagged; empty when the page is absent.
+- **`failures`:** the flagged (red) tests across both pages, each token
+  carrying its source page — `<test>-ALT` / `<test>-MED` (e.g.
+  `TAT-ALT_TAT-MED` when TAT fails on both pages, `Sec-ALT` when only
+  the alt page fails) — in page order (ALT before MED per test), names
+  joined by underscores; `PASS` when none is flagged on either page.
 
 The header is a `#`-comment block carrying the run timestamp, the git
 commit (versioning), a description of every column, and the fail

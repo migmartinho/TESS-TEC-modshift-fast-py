@@ -1527,8 +1527,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     print("\n%d/%d job(s) ok. Summary: %s"
           % (n_ok, len(results), os.path.join(args.workdir, "summary.json")))
     # Batch statistics CSV (one row per TCE: identity + inputs + the 15
-    # top-of-page statistics for BOTH pages (alt_*/med_*) + fail
-    # assessments; documented header).  A failure here is non-fatal:
+    # top-of-page statistics for BOTH pages (alt_*/med_*) + a failures
+    # column naming each failing test with its page (e.g. TAT-ALT_TAT-MED);
+    # documented header).  A failure here is non-fatal:
     # the pages and summary are the records.
     stats_csv = os.path.join(args.workdir, "modshift_stats.csv")
     try:
