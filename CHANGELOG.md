@@ -27,15 +27,37 @@ standalone `--dvt` on `18269802` p2 now keeps 8 122 points (exact),
 med page bit-identical to the chain, alt fit in the correct basin
 (To 1994.1322, depth 34 446 ppm, signs correct); anchor `64214215`
 unaffected (bit-identical re-runs — p1 already read the right
-extension).  Residual (standalone-only): the smoothn port differs from
-the chain's `altDetrend` by ~0.15–0.2 % (invisible on clean targets;
-5–20 % on a few ALT stats of this knife-edge target) — scoped as
-follow-up.  Also added a definitive parity mode: driver `--chain-lc-dir`
+extension).  The standalone alt flux was still ~0.15–0.2 % off the
+chain (5–20 % on a few ALT stats of this target) at this point —
+root-caused and fixed the same day (see Issue 2b below).  Also added a definitive parity mode: driver `--chain-lc-dir`
 + `dvt_fluxes.make_fluxes_from_sesmes` consume the chain's own
 `altDetrend`/`validData` (`modshift_test.py` L407-441); on `18269802`
 p2 the ALT page then matches the oracle to ≤0.5 % on all 10 stats.
 Recorded in `inhouse/docs/decision_inhouse_vs_tec.md` §Issue‑2
 resolution.
+
+### Issue 2b resolved: missing TCE pulse duration in the smoothing window
+The standalone ALT-page residual on `18269802` p2 (5–20 % on several
+stats; alt flux ~0.15–0.2 % off the chain) traced to a second input
+gap: the chain sizes its smoothing window with
+`searchDurationHours = min(max(pulsedur, fitdur), 15.0)`
+(`code/ses_mes_stats.py`), where **pulsedur** is the DV XML
+`planetCandidate@trialTransitPulseDurationInHours` (parsed by the chain
+in `code/gather_tce_fromdvxml.py`).  In-house evaluated the max with
+`pulsedur` missing (`max(fitdur, fitdur)`), invisible on targets where
+pulsedur <= fitdur (the anchor: 1.0 h vs 1.175 h — why every anchor-era
+result held), but decisive on p2 (1.5 h vs 0.893 h: chain durat 9 /
+91-cadence medfilt window vs 6 / 61; chain smthparm 81.63 vs 62.75).
+Fix: `parse_dvxml` now returns `pulse_dur_hours`; the driver →
+`make_fluxes(..., pulse_dur_hours=)` → `_per_visit` apply the chain's
+formula verbatim (missing pulse → fitdur fallback).  Verified:
+standalone re-run on `18269802` p2 now matches the chain's smthparm and
+its stored `altDetrend` to a median of 0.06 ppm (max 9.2e-7 relative) —
+the smoothn port was proven faithful all along — and the standalone ALT
+page hits the oracle on all 11 stats to ≤0.51 % (TAT 1.975/1.975).
+Anchor unchanged (≤0.05 % vs its previous run).  Recorded in the
+decision doc §Issue‑2 resolution; assertions extended in
+`tests/agent/issue2_candidate_extension_18269802.py`.
 
 ### Anchor TAT residual closed: 64214215
 The anchor `64214215` TAT (`siglr`) residual — in‑house alt 1.393 / med

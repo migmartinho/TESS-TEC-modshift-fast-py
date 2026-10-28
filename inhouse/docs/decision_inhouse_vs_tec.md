@@ -391,17 +391,35 @@ through, and the driver passes `--planet`.  Standalone re-run
   previous production run (Δ ≤ 0.05 % on 9/10 stats, the TAT
   knife-edge unchanged at −8.2/−10.8 % oracle-relative).
 
-**Residual (standalone-only, scoped).**  With identical points +
-mask + PDCSAP inputs, in-house's smoothn port
-(`tec_detrend.detrend_with_smoothn_edgefix`) still differs from the
-chain's sesmes `altDetrend` by ~0.15–0.2 % (median |Δ| 1 492 ppm
-out-of-transit, 2 076 ppm in-transit).  On clean targets this is
-invisible (≤0.5 % on all stats; anchor unaffected); on this
-knife-edge target it shows as 5–20 % on several ALT stats
-(sec/ter/OE +15–21 %, TAT +15 %).  Follow-up scope: align the
-smoothn port (kernel/scale from `cadPerHr`, edge handling, in-transit
-weighting, `DEWEIGHTS` use) with the chain's smoothn call in
-`code/ses_mes_stats.py` so the standalone alt-page values match.
+**Residual root-caused + fixed (Issue‑2b, same day).**  The standalone
+ALT-page stats were still 5–20 % off on `18269802` (while the anchor
+matched to ≤0.5 %); the alt flux differed from the chain's stored
+`altDetrend` by ~0.15–0.2 %.  The in-house smoothn port is a line-for-line
+copy of `code/fluxts_conditioning.py` using the same `code/smoothn.py` —
+so the difference was an *input*.  The chain's sesmes log for p2
+(`steps/ses_mes.log`) records `pulse: 1.500000 fitdur: 0.893002` and
+smthparm `0.38034 … 81.63 …`, while in-house had `… 62.75 …`:
+`code/ses_mes_stats.py` sizes the smoothing window with
+`searchDurationHours = min(max(pulsedur, duration), 15.0)` where
+**pulsedur = the DV XML `planetCandidate@trialTransitPulseDurationInHours`**
+(`code/gather_tce_fromdvxml.py`), a per-candidate field
+`parse_dvxml` never extracted.  In-house's placeholder evaluated
+`max(fitdur, fitdur)` — invisible on the anchor (pulse 1.0 h < fit
+1.175 h, so the chain used fitdur = what in-house used) but decisive on
+p2 (pulse 1.5 h > fit 0.893 h: chain durat 9 / 91-cadence medfilt window
+vs in-house 6 / 61).  Fix: `parse_dvxml` now returns `pulse_dur_hours`;
+the driver passes it through `make_fluxes(..., pulse_dur_hours=)` so
+`_per_visit` evaluates the chain's formula verbatim (missing pulse →
+fitdur fallback).  Verified standalone re-run (`--dvt`): smthparm
+`0.38034 … 81.63 …` (chain-matching), **alt flux vs the chain's stored
+`altDetrend`: median 0.06 ppm / 6.2e-8 relative, max 9.2e-7** – the
+smoothn port is proven faithful to ~1 ppm – and the standalone **ALT
+page matches the oracle on all 11 stats to ≤0.51 %**
+(Pri 15.34/15.35, TAT 1.975/1.975, FRed 3.119/3.12); MED is 8/10 with
+the DMM + TAT residuals in the accepted To-knife-edge class.  Anchor
+`64214215`: unchanged (≤0.05 % vs its previous production run — there
+the chain's own `searchDurationHours` equals the fitdur, so the fix is
+a no-op, exactly as the chain log predicts).
 
 **Parity mode (implemented + verified).**  Driver option
 `--chain-lc-dir` + `dvt_fluxes.make_fluxes_from_sesmes` consume the

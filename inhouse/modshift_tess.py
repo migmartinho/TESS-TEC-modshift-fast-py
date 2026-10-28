@@ -144,6 +144,7 @@ def parse_dvxml(path: str, planet_num: int = 1) -> dict[str, Any]:
     """Read one TCE's ephemeris from a SPOC DV XML.
 
     Returns a dict with period, epoch (BJD-TDB), duration_hours, duration_days,
+    pulse_dur_hours (the TCE pulse duration from planetCandidate, or None),
     depth_ppm, planet_radius_earth, rp_over_rs, snr, ntransits, plus the reduced
     epoch for reference.
     """
@@ -170,6 +171,11 @@ def parse_dvxml(path: str, planet_num: int = 1) -> dict[str, Any]:
     pc = pres.find("ns:planetCandidate", NS)
     oc = pc.get("observedTransitCount") if pc is not None else None
     ntransits = int(oc) if oc else None
+    # The TCE pulse duration (planetCandidate attribute, hours) -- the chain's
+    # sesmes uses max(pulsedur, fitdur) to size its smoothing window
+    # (code/ses_mes_stats.py: searchDurationHours); absent -> None.
+    pulse_h = pc.get("trialTransitPulseDurationInHours") if pc is not None else None
+    pulse_dur_hours = float(pulse_h) if pulse_h is not None else None
 
     # Limb-darkening: SPOC stores one (usually 4-coefficient) nonlinear model
     # as a <limbDarkeningModel> element (a direct child of dvTargetResults).
@@ -201,6 +207,7 @@ def parse_dvxml(path: str, planet_num: int = 1) -> dict[str, Any]:
         "epoch_unc": ep_u,
         "duration_hours": dur_h,
         "duration_days": dur_h / 24.0,
+        "pulse_dur_hours": pulse_dur_hours,
         "depth_ppm": depth_ppm,
         "planet_radius_earth": rp_earth,
         "rp_over_rs": rp_rs,
@@ -546,6 +553,7 @@ def main(argv: list[str] | None = None) -> int:
         ep = {
             "period": args.period, "epoch": args.epoch,
             "duration_days": args.duration, "duration_hours": args.duration * 24.0,
+            "pulse_dur_hours": None,
             "depth_ppm": args.depth, "epoch_reduced": args.epoch,
             "manual": True,
         }
@@ -616,7 +624,8 @@ def main(argv: list[str] | None = None) -> int:
                                duration_days * 24.0,
                                resamp=args.resamp,
                                dvxml=args.dvxml,
-                               planet=args.planet)
+                               planet=args.planet,
+                               pulse_dur_hours=ep.get("pulse_dur_hours"))
         TIMING["stages"]["conditioning"] = _time.perf_counter() - _t0
         vd_ = dvt["vd"]
         time = dvt["time"][vd_]
