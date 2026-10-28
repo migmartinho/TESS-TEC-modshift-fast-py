@@ -701,3 +701,46 @@ not a regression).
   2min batch run with per‐stage timings lives under
   `runs/inhouse_15tce_2026-10-16/` (`summary.json` + `TIMING_REPORT.md`; the
   latest parity batch is `runs/inhouse_15tce_2026-10-25_ticksfix/`).
+
+## 13. Batch statistics CSV (`modshift_stats.csv`)
+
+`tec_page_wrapper.py` writes, right after `summary.json`, a machine-readable
+CSV of the page statistics (module spec: `inhouse/modshift_stats_csv.py`):
+
+- **One data row per model-shift PAGE** — each TCE yields an `alt` and a
+  `med` page, i.e. up to two rows per input row (`detrend` column).
+- **Identity / input columns:** `tic` (16-digit), `planet` (TCE planet
+  number), `sector_run` (e.g. `14-86`), `detrend` (`alt`/`med`),
+  `dvt_fits` and `dv_xml` — the file names of the DV-TCE FITS and DV XML
+  used as inputs for the page.
+- **The 15 statistics shown at the top of the page** (`pri, sec, ter, pos,
+  fa1, fa2, fred, pri_ter, pri_pos, sec_ter, sec_pos, odd_evn, dmm, shape,
+  tat`) at full working precision (`%.10g`).
+- **`failures`:** the flagged (red) tests on that page, names joined by
+  underscores (e.g. `Pri_Ter_Sec-Ter`); `PASS` when none is flagged.
+
+The header is a `#`-comment block carrying the run timestamp, the git
+commit (versioning), a description of every column, and the fail
+thresholds — the reading that flags a statistic (rules mirrored from TEC,
+`code/modshift.cpp` PLOT L984-L1024, identical to `modshift_page._flags`):
+
+| statistic | flagged when | statistic | flagged when |
+|---|---|---|---|
+| pri | `pri/fred < fa1` | sec_ter | `sec_ter > fa2` |
+| sec | `sec/fred > fa1` | sec_pos | `sec_pos > fa2` |
+| ter | `ter/fred > fa1` | odd_evn | `odd_evn > fa1` |
+| pos | `pos/fred > fa1` | dmm | `dmm > 1.5` |
+| pri_ter | `pri_ter < fa2` | shape | `shape > 0.3` |
+| pri_pos | `pri_pos < fa2` | tat | `tat > fa1` |
+
+`fa1`/`fa2`/`fred` are reference thresholds and are never flagged. The CSV
+parses with standard tools (`pandas.read_csv(path, comment="#")`).
+
+An existing batch can be re-emitted without re-running the pages:
+
+```bash
+.venv/bin/python inhouse/modshift_stats_csv.py <workdir-or-summary.json> [-o OUT.csv]
+```
+
+Regression tests: `tests/agent/test_stats_csv.py` (rules vs. the engine's
+recorded `flags` on the 15‑TCE batch, boundary semantics, CSV structure).
