@@ -1,26 +1,37 @@
-"""Issue-2 evidence + regression: candidate-specific DVT extensions (18269802).
+"""Issue-2 + Issue-2b evidence: candidate-specific DVT extensions & the
+missing TCE pulse duration (18269802).
 
-Root cause (2026-10-28): inhouse/dvt_fluxes.py read the DVT extension
-TCE_1 for EVERY candidate, whereas code/dvts_bulk_resamp.py builds one
-h5d per candidate from TCE_{ii+1}.  For the six-candidate S14-86 target
-18269802 p2 this kept 2755 wrong points (10877 vs the chain's 8122) and
-used candidate-1's LC_DETREND for candidate-2's '_med' page, pushing the
-in-house trapezoid fit into a confused basin (sign-flipped Pri, TAT 4.8
-vs the oracle's 1.975).  The fix is dvt_fluxes.make_fluxes(..., planet=)
-plus the driver passing --planet; see
-decision_inhouse_vs_tec.md §Issue-2 resolution (2026-10-28).
+Issue-2 root cause (2026-10-28): inhouse/dvt_fluxes.py read the DVT
+extension TCE_1 for EVERY candidate, whereas code/dvts_bulk_resamp.py
+builds one h5d per candidate from TCE_{ii+1}.  For the six-candidate
+S14-86 target 18269802 p2 this kept 2755 wrong points (10877 vs the
+chain's 8122) and used candidate-1's LC_DETREND for candidate-2's
+'_med' page, pushing the in-house trapezoid fit into a confused basin
+(sign-flipped Pri, TAT 4.8 vs the oracle's 1.975).  Fix:
+dvt_fluxes.make_fluxes(..., planet=) + the driver passing --planet.
 
-This script asserts, on the staged S14-86 products:
+Issue-2b root cause (same day): in-house evaluated the chain's
+smoothing-window rule max(pulsedur, fitdur) as max(fitdur, fitdur) --
+the TCE pulse duration (DV XML
+planetCandidate@trialTransitPulseDurationInHours, parsed by the chain in
+code/gather_tce_fromdvxml.py) was never extracted.  On p2 pulse 1.5 h >
+fit 0.893 h, so the chain used a 9-cadence durat / 91-cadence medfilt
+window where in-house used 6 / 61 -> a different smoothing parameter
+(81.63 vs 62.75) and a ~0.15-0.2 % alt-flux delta.  Fix: parse_dvxml
+returns pulse_dur_hours; make_fluxes/_per_visit apply the chain's
+min(max(pulsedur, fitdur), 15) formula.
+
+With both fixes, this script asserts, on the staged S14-86 products:
 
   1. the TCE_1 finite set == 10877 (the old in-house count) and the
      TCE_2 finite set == 8122 == the chain's sesmes validData set
      (set equality);
-  2. make_fluxes(..., planet=2) now reproduces the chain's (time, valid)
+  2. make_fluxes(..., planet=2) reproduces the chain's (time, valid)
      grid exactly and its med flux (1 + TCE_2/LC_DETREND) matches the
      chain's tess_dvts lc_med_detrend to < 1e-6;
-  3. the residual alt-flux delta (in-house smoothn port vs the chain's
-     stored altDetrend) is reported (expected ~0.15-0.2 %: the scoped
-     standalone follow-up).
+  3. make_fluxes(..., planet=2, pulse_dur_hours=1.5) reproduces the
+     chain's stored altDetrend to < 1e-6 relative (the smoothn port
+     itself was proven faithful to ~0.06 ppm median).
 
 Exits non-zero on any failed assertion.  Skips cleanly (exit 0) if the
 staged products are absent (e.g. a fresh checkout without the compute
@@ -96,10 +107,13 @@ def main() -> None:
 
     # --- 2. make_fluxes(planet=2) reproduces the chain's grid + med ---
     ep = mt.parse_dvxml(XML, planet_num=2)
+    _assert(ep["pulse_dur_hours"] == 1.5,
+            "DV XML planetCandidate pulse duration parsed (1.5 h)")
     flux = dvtf.make_fluxes(DVT, float(ep["period"]),
                             float(ep["epoch_reduced"]),
                             float(ep["duration_hours"]),
-                            resamp=None, dvxml=XML, planet=2)
+                            resamp=None, dvxml=XML, planet=2,
+                            pulse_dur_hours=ep["pulse_dur_hours"])
     t_ih = flux["time"][flux["vd"]]
     med_ih = flux["flux_med"][flux["vd"]]
     _assert(len(t_ih) == int(cvalid.sum()),
@@ -112,21 +126,17 @@ def main() -> None:
     _assert(float(np.max(np.abs(med_ih - med_ch))) < 1e-6,
             "med flux (1+TCE_2/LC_DETREND) == chain lc_med_detrend (<1e-6)")
 
-    # --- 3. report the residual alt delta (the scoped smoothn follow-up) ---
+    # --- 3. alt flux now matches the chain's stored altDetrend (Issue-2b) ---
     with h5py.File(SES, "r") as f:
         alt_ch = np.asarray(f["altDetrend"], float)
     alt_ch = alt_ch[cvalid]
     alt_ih = flux["flux_alt"][flux["vd"]]
-    P, E = float(ep["period"]), float(ep["epoch_reduced"])
-    d = np.abs((t_ih - E) % P)
-    d = np.minimum(d, P - d) / P
-    half_ph = float(ep["duration_hours"]) / 48.0 / P
-    m = d < half_ph
-    di_it = np.abs(alt_ih[m] - alt_ch[m])
-    print("note: residual alt delta (smoothn port; standalone follow-up):"
-          " median in-transit |dev| = %.3f ppm  (n=%d)"
-          % (float(np.median(di_it)) * 1e6, int(m.sum())))
-    print("PASS: Issue-2 candidate-extension evidence holds on 18269802 p2")
+    d = np.abs(alt_ih - alt_ch)
+    print("info: alt delta vs chain altDetrend: median=%.1e max=%.1e"
+          % (float(np.median(d)), float(np.max(d))))
+    _assert(float(np.max(d)) < 1e-6,
+            "alt flux (smoothn port, pulse_dur=1.5h) == chain altDetrend (<1e-6)")
+    print("PASS: Issue-2 + Issue-2b evidence holds on 18269802 p2")
 
 
 if __name__ == "__main__":

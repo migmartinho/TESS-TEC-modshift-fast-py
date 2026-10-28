@@ -299,7 +299,8 @@ def _secnum_for(cad: np.ndarray, time: np.ndarray, lc_init: np.ndarray,
 def _per_visit(file: str, period: float, epoch_reduced: float,
                duration_hours: float, resamp: int | None, cadPerHr: int,
                sector_cadranges: SectorBlocks = (),
-               planet: int = 1) -> dict[str, Any]:
+               planet: int = 1,
+               pulse_dur_hours: float | None = None) -> dict[str, Any]:
     """One visit exactly as the pipeline does (dvts_bulk_resamp + ses_mes_stats).
 
     sector_cadranges : (sector, startCadence, endCadence) blocks from the run
@@ -376,8 +377,21 @@ def _per_visit(file: str, period: float, epoch_reduced: float,
     ootvd[np.abs(phi) < half] = False
 
     # ses_mes_stats: durat = int(ceil(cadPerHr * searchDurationHours)),
-    # searchDurationHours = min(max(pulsedur, fitdur), 15) -- both seed durations
-    searchDurationHours = min(max(duration_hours, duration_hours), 15.0)
+    # searchDurationHours = min(max(pulsedur, fitdur), 15) -- the TCE pulse
+    # duration (DV XML planetCandidate@trialTransitPulseDurationInHours) and
+    # the candidate fit duration, in the chain's terms.  Missing pulse ->
+    # fitdur (the single-duration fallback, i.e. the pre-pulse behaviour).
+    # 2026-10-28 (18269802 Issue-2b): pulsedur was previously absent here --
+    # the chain's max(pulsedur, fitdur) was evaluated as max(fitdur, fitdur),
+    # so any target whose pulsedur EXCEEDED its fitdur (18269802 p2: pulse
+    # 1.50 h vs fit 0.893 h -> chain durat 9 / medfilt 91-cadence window vs
+    # our 6 / 61) got a different smoothing parameter and a ~0.15-0.2 %
+    # different alt flux (invisible on clean targets; 5-20 % on the
+    # knife-edge ALT stats of 18269802).  Targets with pulsedur <= fitdur
+    # (e.g. the 64214215 anchor: pulse 1.0 h vs fit 1.175 h) were unaffected,
+    # which is why every anchor-era parity result still holds.
+    _pulse = pulse_dur_hours if pulse_dur_hours is not None else duration_hours
+    searchDurationHours = min(max(duration_hours, _pulse), 15.0)
     durat = int(np.ceil(cadPerHr * searchDurationHours))
 
     flux_alt, bad_edge = td.detrend_with_smoothn_edgefix(
@@ -430,7 +444,8 @@ def _auto_resamp(time: np.ndarray, target_min: float = 10.0) -> int:
 def make_fluxes(dvt_files: str | list[str], period: float, epoch_reduced: float,
                 duration_hours: float, resamp: int | None = None, cadPerHr: int = 6,
                 dvxml: str | None = None,
-                planet: int = 1) -> dict[str, Any]:
+                planet: int = 1,
+                pulse_dur_hours: float | None = None) -> dict[str, Any]:
     """Build the two TEC modshift flux variants from one or more SPOC
     _dvt.fits visits (multi-visit = the pipeline's federation mode, where
     each visit is conditioned separately and the timelines are concatenated).
@@ -473,6 +488,18 @@ def make_fluxes(dvt_files: str | list[str], period: float, epoch_reduced: float,
                       (10877 vs the chain's 8122) and the in-transit LC_DETREND
                       by up to ~4.7e4 ppm; reading TCE_2 reproduces the chain's
                       valid set exactly.
+    pulse_dur_hours : the TCE pulse duration in the DV XML (planetCandidate
+                      @trialTransitPulseDurationInHours), or None.  The chain
+                      sizes its smoothing window with
+                      searchDurationHours = min(max(pulsedur, fitdur), 15.0)
+                      (code/ses_mes_stats.py); None falls back to fitdur (the
+                      pre-pulse behaviour, correct whenever the chain's
+                      pulsedur <= fitdur, e.g. the 64214215 anchor).  When the
+                      pulse duration EXCEEDS the fit duration (18269802 p2:
+                      1.50 h vs 0.893 h) omitting it changes the smoothing
+                      parameter (chain 81.63 vs 62.75) and the alt flux by
+                      ~0.15-0.2 %, which moves 5-20 % on the knife-edge ALT
+                      stats of that target.
 
     Returns
     -------
@@ -489,7 +516,8 @@ def make_fluxes(dvt_files: str | list[str], period: float, epoch_reduced: float,
               % ["s%d cad%d-%d" % b for b in blocks])
 
     parts = [_per_visit(f, period, epoch_reduced, duration_hours, resamp,
-                        cadPerHr, sector_cadranges=blocks, planet=planet)
+                        cadPerHr, sector_cadranges=blocks, planet=planet,
+                        pulse_dur_hours=pulse_dur_hours)
              for f in dvt_files]
     order = sorted(range(len(parts)), key=lambda i: float(parts[i]["time"][0]))
 
@@ -544,14 +572,14 @@ def make_fluxes_from_sesmes(sesmes_h5d: str, dvts_h5d: str,
     :func:`make_fluxes` so the driver (modshift_tess.py) can substitute the
     two sources transparently.
 
-    When both products are available this is the definitive parity flux
-    source: on the S14-86 hard target 18269802 p2 the standalone re-derived
-    fluxes (this module's :func:`make_fluxes`) keep 10877 valid points and
-    sit ~0.4-0.5 % off in the in-transit region, which pushes the trapezoid
-    fit into a confused basin (sign-flipped Pri, TAT 4.8); fed here the same
-    engine reproduces the TEC oracle to <=0.5 % (15.34 vs 15.35 Pri, 1.975
-    vs 1.975 TAT).  The re-derivation remains the standalone-production
-    fallback for runs where the chain's jobdir artifacts are absent.
+    When both products are available this is the definitive byte-parity flux
+    source.  Note the standalone re-derivation (:func:`make_fluxes`) has
+    itself been brought to parity (2026-10-28, Issue-2 + Issue-2b): it now
+    keeps the same 8122 valid points, its med flux is bit-identical, and its
+    alt flux matches the chain's stored ``altDetrend`` to a median of
+    ~0.06 ppm (<=1e-6 relative).  Consume the chain's product directly
+    whenever byte-exactness of the fit input is required and the chain
+    jobdir (h5d products) is present.
     """
     import h5py
 
