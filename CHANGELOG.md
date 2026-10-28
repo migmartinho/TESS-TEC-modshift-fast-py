@@ -12,6 +12,16 @@ disallowed (AGENTS.md).
 
 ## 2026‑10‑27
 
+### Statistics CSV: `git_dirty` now counts tracked files only
+Refinement of the batch statistics CSV (branch
+`stats-csv-dirty-tracked-only`): the header's `git_dirty` flag is
+computed with `git status --porcelain --untracked-files=no`, so
+untracked/scratch files no longer mark a run as dirty — `yes` means
+uncommitted changes to tracked files (code could differ from the
+recorded commit), `no` means the commit exactly reproduces the run.
+Functional test added (`tests/agent/test_stats_csv.py`, scratch
+repository); docs `inhouse/docs/modshift_page.md` §13.
+
 ### Statistics CSV: `failures` tokens carry the failing page
 Refinement of the batch statistics CSV (branch `stats-csv-fail-source`):
 the per‑variant `alt_failures`/`med_failures` columns are replaced by a
