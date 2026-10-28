@@ -259,7 +259,47 @@ def _resolve_tic(name: str, tic: str | int | None = None) -> str:
 
 
 def fetch_dvxml(tic: str, sector: int, dest: str | None = None) -> str:
-    """Download the `_dvr.xml` for TIC+sector from MAST; return a local path."""
+    """Download the newest-run `_dvr.xml` for TIC+sector from MAST.
+
+    The primary mechanism is the robust portal search + exact-name download
+    (``inhouse/tec_products.py``), which does NOT depend on astroquery's
+    ``download_file`` (the flaky/"frozen" path) and always picks the newest
+    SPOC reprocessing run for the sector.  An astroquery search-based
+    fallback is retained (selecting the newest run, not ``hits[0]``).
+
+    Parameters
+    ----------
+    tic : str
+        TIC id (padded or not).
+    sector : int
+        Sector.
+    dest : str or None
+        Desired local path; defaults to a file in the system temp dir.
+
+    Returns
+    -------
+    str
+        A local path holding the downloaded DV XML.
+    """
+    dest = dest or os.path.join(
+        tempfile.gettempdir(), "tic%s_s%04d_dvr.xml" % (tic, sector))
+    dest_dir = os.path.dirname(os.path.abspath(dest)) or "."
+    # Robust portal path (independent of astroquery download_file).
+    try:
+        import tec_products
+        tic16 = "%016d" % int(tic)
+        fn = tec_products.mast_latest_product(
+            tic16, "dvr.xml", sector=sector, family="2min")
+        if fn is not None:
+            got = tec_products.download_mast(fn, dest_dir)
+            if got is not None:
+                if os.path.abspath(got) != os.path.abspath(dest):
+                    os.replace(got, dest)
+                return dest
+    except Exception as e:
+        print("fetch_dvxml: portal path failed (%s: %s); trying astroquery"
+              % (type(e).__name__, e), file=sys.stderr)
+    # Fallback: astroquery search + download, selecting the newest run.
     from astroquery.mast import Observations
     obs = Observations.query_criteria(target_name=tic)
     allp = Observations.get_product_list(obs)
@@ -269,8 +309,13 @@ def fetch_dvxml(tic: str, sector: int, dest: str | None = None) -> str:
             and tag in str(p.get("productFilename", ""))]
     if not hits:
         raise SystemExit("no _dvr.xml found for TIC %s sector %d on MAST" % (tic, sector))
-    uri = hits[0]["dataURI"]
-    dest = dest or os.path.join(tempfile.gettempdir(), "tic%s_%s_dvr.xml" % (tic, tag))
+    try:
+        import tec_products
+        best = max(hits, key=lambda p: tec_products._prod_recency(
+            str(p.get("productFilename", ""))))
+    except Exception:      # noqa: BLE001 - ranking is best-effort only
+        best = hits[0]
+    uri = best["dataURI"]
     Observations.download_file(uri, local_path=dest, cache=True, verbose=False)
     if not os.path.exists(dest):
         raise SystemExit("download of DV XML failed: %s" % uri)
