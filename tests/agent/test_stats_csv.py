@@ -126,11 +126,14 @@ def test_write_stats_csv_structure() -> None:
         return {spec["name"]: d["stats"][spec["key"]]
                 for spec in msc.STAT_COLUMNS}
 
-    def _fails(d: dict) -> str:
-        flags = msc.flagged(_vmap(d))
-        return "_".join(flags) if flags else "PASS"
+    assert len(msc.COLUMNS) == 5 + 2 * len(msc.STAT_COLUMNS) + 1
 
-    assert len(msc.COLUMNS) == 5 + 2 * len(msc.STAT_COLUMNS) + 2
+    def _flags_of(d: dict) -> list[str]:
+        return msc.flagged(_vmap(d))
+
+    def _tokens(names: list[str], variants: list[str]) -> str:
+        toks = ["%s-%s" % (name, vv) for name in names for vv in variants]
+        return "_".join(toks) if toks else "PASS"
 
     rows = msc.rows_from_result(job_a)
     assert len(rows) == 1                       # ONE row per TCE now
@@ -140,20 +143,22 @@ def test_write_stats_csv_structure() -> None:
     assert row["planet"] == 1 and row["sector_run"] == "14-86"
     assert row["dvt_fits"] == "tess_xxx-0064214215-00123_dvt.fits"
     assert row["dv_xml"] == "tess_xxx-0064214215-00123_dvr.xml"
-    # both blocks populated; values faithful; failures per variant
+    # both blocks populated; values faithful
     for v in ("alt", "med"):
         for spec in msc.STAT_COLUMNS:
             expect = doc["stats"][spec["key"]]
             got = float(row["%s_%s" % (v, spec["name"])])
             assert abs(got - expect) / max(abs(expect), 1e-300) < 1e-8
-        assert row["%s_failures" % v] == _fails(doc)
+    # single failures column; SAME flags on both pages -> ...-ALT_-MED
+    assert row["failures"] == _tokens(_flags_of(doc), ["ALT", "MED"])
 
     row_b = msc.rows_from_result(job_b)[0]
     for spec in msc.STAT_COLUMNS:
         assert row_b["alt_%s" % spec["name"]] != ""
         assert row_b["med_%s" % spec["name"]] == ""
-    assert row_b["alt_failures"] == _fails(doc)
-    assert row_b["med_failures"] == ""          # absent page -> empty, not PASS
+    # alt page only -> only *-ALT tokens, no *-MED
+    assert row_b["failures"] == _tokens(_flags_of(doc), ["ALT"])
+    assert "-MED" not in row_b["failures"].replace("PASS", "")
 
     # job with no stats at all contributes no row; duplicates collapse
     job_err = {"tic": "2", "planet": 3, "run": "75", "stats": {},
@@ -166,7 +171,7 @@ def test_write_stats_csv_structure() -> None:
     comment = [ln for ln in header if ln.startswith("#")]
     text = "\n".join(comment)
     for needle in ("run_timestamp_utc", "git_commit", "alt_<stat>",
-                   "med_<stat>", "alt_failures", "med_failures",
+                   "med_<stat>", "TAT-ALT_TAT-MED", "failures",
                    "dvt_fits", "dv_xml", "SAME ORDER as the top-of-page table",
                    "flagged when"):
         assert needle in text, "header missing %r" % needle

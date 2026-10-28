@@ -18,9 +18,12 @@ plus each page's ``*.stats.json`` into ONE CSV file with:
     as two blocks: ``alt_<stat> ... alt_<stat>`` for the ``alt`` page and
     ``med_<stat> ... `` for the ``med`` page (a block left empty means
     that page was not produced);
-  - ``alt_failures`` / ``med_failures``: the flagged (red) tests for
-    that page, names joined by underscores (e.g. ``Pri_Ter_Sec-Ter``);
-    ``PASS`` when none flagged; empty when the page is absent.
+  - ``failures``: the flagged (red) tests across BOTH pages, each token
+    carrying its source page -- ``<test>-ALT`` / ``<test>-MED`` (e.g.
+    ``TAT-ALT_TAT-MED`` when TAT failed on both pages, ``Sec-ALT`` when
+    only the alt page failed) -- joined by underscores, in page order
+    (ALT before MED for each test); ``PASS`` when nothing is flagged on
+    either page (tests never flag on a page that was not produced).
 
 The fail rules are mirrored from TEC (``code/modshift.cpp`` PLOT
 L984-L1024) and identical to ``modshift_page._flags``; a consistency test
@@ -127,12 +130,12 @@ STAT_COLUMNS: Tuple[Dict[str, str], ...] = (
 VARIANTS: Tuple[str, ...] = ("alt", "med")
 
 # Full CSV column order: identity, then ONE 15-column block per variant
-# (alt_* then med_*, in page order), then the per-variant failures.
+# (alt_* then med_*, in page order), then the single failures column.
 COLUMNS: Tuple[str, ...] = (
     tuple(name for name, _ in _IDENTITY_COLUMNS)
     + tuple("%s_%s" % (v, spec["name"]) for v in VARIANTS
             for spec in STAT_COLUMNS)
-    + tuple("%s_failures" % v for v in VARIANTS)
+    + ("failures",)
 )
 
 _FAILURES_NONE = "PASS"
@@ -212,9 +215,14 @@ def rows_from_result(result: Mapping[str, Any]) -> List[Dict[str, Any]]:
     list of dict
         A single row keyed by ``COLUMNS`` (values pre-formatted).  A
         variant whose ``*.stats.json`` is absent contributes empty-string
-        columns (and an empty ``<variant>_failures`` -- ``PASS`` is only
-        used for pages that exist and flag nothing).  If NO variant page
-        exists (a job that failed before any page), no row is returned.
+        statistic columns.  If NO variant page exists (a job that failed
+        before any page), no row is returned.
+
+    Notes
+    -----
+    ``failures``: one token per flagged test per page it failed on,
+    ``<page-name>-<ALT|MED>``, in page order (ALT before MED for each
+    test); ``PASS`` when nothing is flagged on either page.
     """
     stats_paths = result.get("stats") or {}
     if not any(stats_paths.get(v) and os.path.exists(stats_paths[v])
@@ -229,6 +237,7 @@ def rows_from_result(result: Mapping[str, Any]) -> List[Dict[str, Any]]:
         "dvt_fits": _dvt_names(result),
         "dv_xml": dv_xml,
     }
+    flags_per_variant: Dict[str, List[str]] = {}
     for v in VARIANTS:
         path = stats_paths.get(v)
         if path and os.path.exists(path):
@@ -239,12 +248,21 @@ def rows_from_result(result: Mapping[str, Any]) -> List[Dict[str, Any]]:
                     for spec in STAT_COLUMNS}
             for spec in STAT_COLUMNS:
                 row["%s_%s" % (v, spec["name"])] = _fmt(vmap[spec["name"]])
-            fails = flagged(vmap)
-            row["%s_failures" % v] = "_".join(fails) if fails else _FAILURES_NONE
+            flags_per_variant[v] = set(flagged(vmap))
         else:
             for spec in STAT_COLUMNS:
                 row["%s_%s" % (v, spec["name"])] = ""
-            row["%s_failures" % v] = ""
+            flags_per_variant[v] = set()
+    # one token per (flagged test, page it failed on); page order,
+    # ALT before MED for each test (e.g. TAT-ALT_TAT-MED)
+    tokens: List[str] = []
+    for spec in STAT_COLUMNS:
+        if not spec["rule"]:
+            continue                       # FA1/FA2/FRed never flag
+        for v in VARIANTS:
+            if spec["page"] in flags_per_variant[v]:
+                tokens.append("%s-%s" % (spec["page"], v.upper()))
+    row["failures"] = "_".join(tokens) if tokens else _FAILURES_NONE
     return [row]
 
 
@@ -288,10 +306,12 @@ def build_header(results: Sequence[Mapping[str, Any]],
     git = _git_version()
     n_jobs_line = ("# n_jobs            : %d job(s) -> %d row(s)"
                    % (len(list(results)), n_rows))
-    failures_line = ("#   %-9s and %-9s : tests flagged on that page, names "
-                     "joined by underscores; '%s' when none is flagged; "
-                     "empty when that page was not produced"
-                     % ("alt_failures", "med_failures", _FAILURES_NONE))
+    failures_line = ("#   %-9s : flagged tests across both pages; each token "
+                     "names its source page, '<test>-<ALT|MED>' (e.g. "
+                     "'TAT-ALT_TAT-MED' failed on both, 'Sec-ALT' only on "
+                     "the alt page); '%s' when nothing is flagged on either "
+                     "page"
+                     % ("failures", _FAILURES_NONE))
     lines: List[str] = [
         "# ======================================================================",
         "# TESS-ExoClass in-house pipeline -- model-shift page statistics",

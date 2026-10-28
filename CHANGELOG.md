@@ -12,6 +12,16 @@ disallowed (AGENTS.md).
 
 ## 2026‑10‑27
 
+### Statistics CSV: `failures` tokens carry the failing page
+Refinement of the batch statistics CSV (branch `stats-csv-fail-source`):
+the per‑variant `alt_failures`/`med_failures` columns are replaced by a
+single `failures` column whose tokens name the page each test failed on —
+`<test>-ALT` / `<test>-MED`, e.g. `TAT-ALT_TAT-MED` (failed on both
+pages), `Sec-ALT` (alt only) — page order, ALT before MED per test,
+underscore-joined, `PASS` when nothing is flagged on either page
+(37 → 36 columns).  Tests, docs `inhouse/docs/modshift_page.md` §13 and
+the module docstrings updated.
+
 ### Statistics CSV: one row per TCE (alt + med collapsed)
 Refinement of the batch statistics CSV: `modshift_stats.csv` now holds
 **one data row per TCE** (per job) instead of one row per page (branch
