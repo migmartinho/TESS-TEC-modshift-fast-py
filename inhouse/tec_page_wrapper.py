@@ -923,7 +923,8 @@ def _mast_xml(tic16: str, sector: int, cache_dir: str,
 # ----------------------------------------------------------------------------
 def build_driver_cmd(tic: str, planet: int, run_label: str,
                      fits: Sequence[str], xml: str, label: str,
-                     out_stem: str, lc: Optional[str] = None) -> List[str]:
+                     out_stem: str, lc: Optional[str] = None,
+                     config_path: Optional[str] = None) -> List[str]:
     """Assemble the ``modshift_tess.py`` command for one page pair.
 
     Parameters
@@ -950,6 +951,9 @@ def build_driver_cmd(tic: str, planet: int, run_label: str,
         when set, the driver runs its ``--lc`` path instead of the
         federation of ``--dvt`` (``_alt`` page = the LC, ``_med`` = median
         -conditioned LC; same trapezoid fit + stats as the dvt path).
+    config_path : str or None
+        Optional tunable-parameter config YAML forwarded to the driver's
+        ``--config`` (the driver's bundled config.yaml is the default).
 
     Returns
     -------
@@ -970,6 +974,7 @@ def build_driver_cmd(tic: str, planet: int, run_label: str,
         "--label", label,
         "-o", out_stem,
         "--timing-out", timing_out,
+        *(["--config", config_path] if config_path else []),
     ]
 
 
@@ -1272,7 +1277,7 @@ def run_one_page(task: Dict) -> Dict:
                 else [f for f in fits_resolved if f is not None]
         cmd = build_driver_cmd(tic16, planet, run_label,
                                fits_use, xml_path, label, stem,
-                               lc=lc_arg)
+                               lc=lc_arg, config_path=task.get("config_path"))
     except Exception as e:      # noqa: BLE001 - setup/download failure
         result["error"] = "setup/download failed: %s" % e
         return result
@@ -1303,6 +1308,8 @@ def run_one_page(task: Dict) -> Dict:
         if os.path.exists(os.path.join(out_dir, "modshift_%s_%02d_%s_%s.stats.json"
                                        % (tic16, planet, page_tag, det)))
     }
+    if task.get("config_path"):
+        result["config"] = task["config_path"]
     result["status"] = "ok" if (p.returncode == 0 and result["pages"]) else "error"
     if result["status"] == "error":
         result["error"] = (result["error"]
@@ -1324,8 +1331,8 @@ def run_one_page(task: Dict) -> Dict:
 def group_tasks(rows: List[TceRow], workdir: str, cache_dir: str, label: str,
                 fits_dirs: Sequence[str], xml_dirs: Sequence[str],
                 local_only: bool, retries: int, timeout_s: float,
-                sectors_override: Optional[Tuple[int, ...]]
-                ) -> List[Dict]:
+                sectors_override: Optional[Tuple[int, ...]],
+                config_path: Optional[str] = None) -> List[Dict]:
     """Collapse the CSV rows into one task per (target, run, planet, mode).
 
     Parameters
@@ -1351,6 +1358,8 @@ def group_tasks(rows: List[TceRow], workdir: str, cache_dir: str, label: str,
         Per-job wall timeout (passed to the worker).
     sectors_override : tuple of int or None
         CLI ``--sectors`` value, applied to tasks without a CSV ``sectors``.
+    config_path : str or None
+        CLI ``--config`` value, forwarded to every job's driver invocation.
 
     Returns
     -------
@@ -1382,6 +1391,7 @@ def group_tasks(rows: List[TceRow], workdir: str, cache_dir: str, label: str,
             "workdir": workdir, "label": lab or "",
             "local_only": bool(local_only), "retries": int(retries),
             "timeout_s": float(timeout_s),
+            "config_path": config_path,
         })
     return tasks
 
@@ -1463,6 +1473,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                          "overrides the DV-XML sectorsObserved default")
     ap.add_argument("--label", default=None,
                     help="page label; supports %%T (tic), %%P (planet), %%S (run)")
+    ap.add_argument("--config", default=None,
+                    help="tunable-parameter config YAML forwarded to every job "
+                         "(default: the driver's bundled inhouse/config.yaml; "
+                         "the effective config is copied next to each page as "
+                         "<stem>.config.yaml and embedded in the .stats.json)")
     ap.add_argument("--local-only", action="store_true",
                     help="never download; use only the user dirs / cache")
     ap.add_argument("--retries", type=int, default=2, help="per-product download retries")
@@ -1489,9 +1504,13 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             print("error: --sectors: %s" % e, file=sys.stderr)
             return 2
 
+    if args.config and not os.path.isfile(args.config):
+        print("error: --config %s does not exist" % args.config, file=sys.stderr)
+        return 2
     tasks = group_tasks(rows, args.workdir, args.cache_dir, args.label or "",
                         args.fits_dir, args.xml_dir,
-                        args.local_only, args.retries, args.timeout_s, sectors_override)
+                        args.local_only, args.retries, args.timeout_s, sectors_override,
+                        config_path=args.config)
 
     if args.dry_run:
         print("PLAN: %d job(s) from %d row(s); nproc=%d" % (len(tasks), len(rows), args.nproc))

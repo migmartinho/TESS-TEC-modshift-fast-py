@@ -47,11 +47,19 @@ def detrend_with_smoothn_edgefix(
     edgeExamWindow: int = 8,
     edgeSig: float = 6.0,
     edgeMinCad: int = 50,
+    filterCircularShift: int = 20,
+    edgeResmoothDivisor: float = 100.0,
     debug: bool = False,
     secNum: np.ndarray | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Detrend a light curve in pieces using TEC's smoothn routine
-    (byte-for-byte TEC logic, including bad-edge correction)."""
+    (byte-for-byte TEC logic, including bad-edge correction).
+
+    `filterCircularShift` and `edgeResmoothDivisor` are the two internal
+    constants of the TEC original (a 20-cadence circular shift in the
+    smoothing-parameter scaling, and the edge re-smoothing at
+    smthparm/100.0); they were previously hard-coded literals.
+    """
     # Detrend light curve in pieces using the smoothn routine
     # vd is valid data True==valid ; False==bad
     # ootvd is out of transit data==True ; in transit data(protected from detrending) == False
@@ -66,7 +74,8 @@ def detrend_with_smoothn_edgefix(
     # edgeMinCad - how many cadences in data block required to attempt bad edge detection
     # secNum if specified set each sector to have the same mean flux as all data combined before
     #   starting detrending
-    filterCircularShift = 20
+    # (the two previously hard-coded constants are now keyword arguments:
+    #  filterCircularShift, edgeResmoothDivisor)
     bad_edge_flag = np.zeros_like(flux)
     runcad = np.arange(len(flux))
     useflux = np.copy(flux)
@@ -208,7 +217,7 @@ def detrend_with_smoothn_edgefix(
                 subsmthresult = smth.smoothn(
                     fullEdge,
                     np.ones_like(fullEdge)*preEdgeMad,
-                    smthparm/100.0,
+                    smthparm/edgeResmoothDivisor,
                     robust=False)
                 subsmoothflux = subsmthresult[0]
                 tmp_smooth_flux[ist:ien][len(curflux)-4*edgeExamWindow:] = (fullEdge/subsmoothflux)
@@ -231,7 +240,7 @@ def detrend_with_smoothn_edgefix(
                 subsmthresult = smth.smoothn(
                     fullEdge,
                     np.ones_like(fullEdge)*postEdgeMad,
-                    smthparm/100.0,
+                    smthparm/edgeResmoothDivisor,
                     robust=False)
                 subsmoothflux = subsmthresult[0]
                 tmp_smooth_flux[ist:ien][0:4*edgeExamWindow] = (fullEdge/subsmoothflux)

@@ -97,6 +97,39 @@ Parity matrix + interpretation added to
 `inhouse/docs/decision_inhouse_vs_tec.md` §Parity results; deep-dive per
 `inhouse/docs/reproduce_evidence.md` and `tests/agent/engine_check_all_15tce.py`.
 
+### Tunable-parameter configuration: `inhouse/config.yaml` (branch `feature-config-yaml`)
+Every decision the in-house engine makes that is not forced by the input
+data — statistical-test thresholds, window parameters, detrending/
+conditioning arguments, trapezoid-fit settings, fallback-model and
+page-rendering settings — is now explicit in one documented file instead of
+scattered literals (user transparency request).  New `inhouse/config.py`
+(validator/loader/snapshot; `DEFAULTS` = the exact parity-verified values)
+and the user-facing `inhouse/config.yaml` (six sections: `conditioning`,
+`median_conditioning`, `stats`, `fit`, `model`, `page`; chain-parity knobs
+marked `(parity)`).  Wiring: driver `--config` (bundled file by default;
+partial override files allowed; unknown keys / bad types are hard errors)
+threads the sections through `dvt_fluxes.make_fluxes` → `tec_detrend`,
+`modshift_tess._median_condition`, `modshift_page.{_center_and_geometry,
+_do_shift, _tat, _oe, _dmm, _fit_limb, _flags, trpz_fit,
+make_modshift_page}` and `trpz_fit.pgmcmc_run_minimizer`; the two
+previously hard-coded `tec_detrend` constants (`filterCircularShift=20`,
+`smthparm/100.0`) and the Nelder–Mead tolerances are now parameters with
+the chain values as defaults.  **The effective config of a run ships with
+its outputs**: `<page-stem>.config.yaml` (resolved values + provenance:
+source, git commit, target, timestamp) next to the PDFs, plus the resolved
+config under `config` / `config_source` in every `.stats.json`;
+`tec_page_wrapper.py` gains a `--config` passthrough (job-summary
+recorded), and `modshift_stats_csv.flagged` reads each page's own
+`flag_dmm_max`/`flag_shape_max` when embedded.  **Verified bit-identical**
+with zero overrides on both production standalone targets (`18269802` p2
+and the `64214215` anchor: every stat, flag and fit value = the pre-change
+stats JSON; smthparm byte-identical), and **proven live**:
+`stats.flag_dmm_max: 0.5` flips the DMM red flag with zero stat movement,
+`stats.outlier_rejection_window_days: 0.005` moves 31 of 41 stats.
+Regression suite `tests/agent/test_config_parity.py` (config validation,
+merged overrides, cfg=None-vs-config statistical identity on a synthetic
+LC, liveness) — all green.  Docs: `inhouse/docs/modshift_page.md` §14.
+
 ## 2026‑10‑27
 
 ### Statistics CSV: `git_dirty` now counts tracked files only

@@ -300,7 +300,8 @@ def _per_visit(file: str, period: float, epoch_reduced: float,
                duration_hours: float, resamp: int | None, cadPerHr: int,
                sector_cadranges: SectorBlocks = (),
                planet: int = 1,
-               pulse_dur_hours: float | None = None) -> dict[str, Any]:
+               pulse_dur_hours: float | None = None,
+               cond_cfg: dict | None = None) -> dict[str, Any]:
     """One visit exactly as the pipeline does (dvts_bulk_resamp + ses_mes_stats).
 
     sector_cadranges : (sector, startCadence, endCadence) blocks from the run
@@ -391,13 +392,22 @@ def _per_visit(file: str, period: float, epoch_reduced: float,
     # (e.g. the 64214215 anchor: pulse 1.0 h vs fit 1.175 h) were unaffected,
     # which is why every anchor-era parity result still holds.
     _pulse = pulse_dur_hours if pulse_dur_hours is not None else duration_hours
-    searchDurationHours = min(max(duration_hours, _pulse), 15.0)
+    searchDurationHours = min(max(duration_hours, _pulse),
+                              float((cond_cfg or {}).get("max_search_duration_hours", 15.0)))
     durat = int(np.ceil(cadPerHr * searchDurationHours))
 
+    c = cond_cfg or {}
     flux_alt, bad_edge = td.detrend_with_smoothn_edgefix(
-        pdc, vd, ootvd, durat, fixEdge=True,
-        medfiltScaleFac=10, gapThreshold=5, edgeExamWindow=8,
-        edgeSig=6.0, edgeMinCad=50, debug=False, secNum=secnum)
+        pdc, vd, ootvd, durat,
+        fixEdge=bool(c.get("fix_edge", True)),
+        medfiltScaleFac=int(c.get("median_filter_scale", 10)),
+        gapThreshold=int(c.get("gap_threshold_cadences", 5)),
+        edgeExamWindow=int(c.get("edge_examine_window_cadences", 8)),
+        edgeSig=float(c.get("edge_outlier_sigma", 6.0)),
+        edgeMinCad=int(c.get("edge_min_cadences", 50)),
+        filterCircularShift=int(c.get("smoothing_circular_shift", 20)),
+        edgeResmoothDivisor=float(c.get("edge_resmooth_divisor", 100.0)),
+        debug=False, secNum=secnum)
 
     # iteration 1: modshift_test L416  altDetrend = lc_med_detrend + 1.0
     flux_med = 1.0 + lc_det
@@ -445,7 +455,8 @@ def make_fluxes(dvt_files: str | list[str], period: float, epoch_reduced: float,
                 duration_hours: float, resamp: int | None = None, cadPerHr: int = 6,
                 dvxml: str | None = None,
                 planet: int = 1,
-                pulse_dur_hours: float | None = None) -> dict[str, Any]:
+                pulse_dur_hours: float | None = None,
+                cond_cfg: dict | None = None) -> dict[str, Any]:
     """Build the two TEC modshift flux variants from one or more SPOC
     _dvt.fits visits (multi-visit = the pipeline's federation mode, where
     each visit is conditioned separately and the timelines are concatenated).
@@ -500,6 +511,9 @@ def make_fluxes(dvt_files: str | list[str], period: float, epoch_reduced: float,
                       parameter (chain 81.63 vs 62.75) and the alt flux by
                       ~0.15-0.2 %, which moves 5-20 % on the knife-edge ALT
                       stats of that target.
+    cond_cfg        : optional `conditioning` section dict (see
+                      inhouse/config.py) -- the smoothing/edge parameters.
+                      None = the chain's parity values (all defaults).
 
     Returns
     -------
@@ -517,7 +531,7 @@ def make_fluxes(dvt_files: str | list[str], period: float, epoch_reduced: float,
 
     parts = [_per_visit(f, period, epoch_reduced, duration_hours, resamp,
                         cadPerHr, sector_cadranges=blocks, planet=planet,
-                        pulse_dur_hours=pulse_dur_hours)
+                        pulse_dur_hours=pulse_dur_hours, cond_cfg=cond_cfg)
              for f in dvt_files]
     order = sorted(range(len(parts)), key=lambda i: float(parts[i]["time"][0]))
 
