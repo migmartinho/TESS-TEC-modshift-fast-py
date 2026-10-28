@@ -6,19 +6,21 @@ plus each page's ``*.stats.json`` into ONE CSV file with:
 * a comment header (lines starting with ``#``) carrying the run timestamp,
   the git commit (versioning), a description of every column, and the
   fail thresholds (the reading that flags a statistic red on the page);
-* one DATA ROW PER MODEL-SHIFT PAGE (each TCE yields an ``alt`` and a
-  ``med`` page, so each TCE row in the input yields up to two CSV rows),
-  with:
+* ONE DATA ROW PER TCE (per job), carrying BOTH pages' statistics:
 
   - identity: ``tic`` (16-digit), ``planet`` (TCE planet number),
-    ``sector_run``, ``detrend`` (``alt``/``med``);
+    ``sector_run``;
   - inputs: ``dvt_fits`` and ``dv_xml`` -- the FILE NAMES of the DV-TCE
-    FITS and DV XML used as inputs for the page;
+    FITS and DV XML used as inputs for the job;
   - the 15 statistics shown at the TOP of the page (Pri, Sec, Ter, Pos,
     FA1, FA2, FRed, Pri-Ter, Pri-Pos, Sec-Ter, Sec-Pos, Odd-Evn, DMM,
-    Shape, TAT) at full working precision;
-  - ``failures``: the flagged (red) tests for that page, names joined by
-    underscores (e.g. ``Pri_Ter_Sec-Ter``); ``PASS`` when none flagged.
+    Shape, TAT) at full working precision, in the SAME order as the page,
+    as two blocks: ``alt_<stat> ... alt_<stat>`` for the ``alt`` page and
+    ``med_<stat> ... `` for the ``med`` page (a block left empty means
+    that page was not produced);
+  - ``alt_failures`` / ``med_failures``: the flagged (red) tests for
+    that page, names joined by underscores (e.g. ``Pri_Ter_Sec-Ter``);
+    ``PASS`` when none flagged; empty when the page is absent.
 
 The fail rules are mirrored from TEC (``code/modshift.cpp`` PLOT
 L984-L1024) and identical to ``modshift_page._flags``; a consistency test
@@ -65,15 +67,12 @@ _IDENTITY_COLUMNS = (
     ("planet", "TCE planet number (SPOC candidate number, 1-based)"),
     ("sector_run",
      "sector run label of the DV-TCE product (e.g. 14-86)"),
-    ("detrend",
-     "page variant: alt = as-delivered DV-TCE flux, "
-     "med = median-conditioned DV-TCE flux"),
     ("dvt_fits",
-     "DV-TCE FITS input file name(s) for the page; '_'-joined when the "
+     "DV-TCE FITS input file name(s) for the job; '_'-joined when the "
      "page used several per-sector files; empty when the job used the "
      "2-min LC fallback (see summary.json notes)"),
     ("dv_xml",
-     "DV XML (seed ephemeris) input file name for the page"),
+     "DV XML (seed ephemeris) input file name for the job"),
 )
 
 STAT_COLUMNS: Tuple[Dict[str, str], ...] = (
@@ -124,11 +123,16 @@ STAT_COLUMNS: Tuple[Dict[str, str], ...] = (
      "rule": "tat > fa1"},
 )
 
-# Full CSV column order (identity, then statistics, then failures).
+# Page variants (both land on the SAME row, as their own column blocks).
+VARIANTS: Tuple[str, ...] = ("alt", "med")
+
+# Full CSV column order: identity, then ONE 15-column block per variant
+# (alt_* then med_*, in page order), then the per-variant failures.
 COLUMNS: Tuple[str, ...] = (
     tuple(name for name, _ in _IDENTITY_COLUMNS)
-    + tuple(c["name"] for c in STAT_COLUMNS)
-    + ("failures",)
+    + tuple("%s_%s" % (v, spec["name"]) for v in VARIANTS
+            for spec in STAT_COLUMNS)
+    + tuple("%s_failures" % v for v in VARIANTS)
 )
 
 _FAILURES_NONE = "PASS"
@@ -193,50 +197,55 @@ def _dvt_names(result: Mapping[str, Any]) -> str:
 
 
 def rows_from_result(result: Mapping[str, Any]) -> List[Dict[str, Any]]:
-    """Build one CSV row per page (``alt``/``med``) for one job result.
+    """Build the ONE CSV row for one job (both page variants on it).
 
     Parameters
     ----------
     result : dict
         A ``run_one_page`` result dict (see ``tec_page_wrapper.py``);
         needs ``tic``, ``planet``, ``run``, ``stats`` (map of detrend ->
-        stats-JSON path), ``seed_xml``, and the DVT/FITS bookkeeping.
+        stats-JSON path for ``alt``/``med``), ``seed_xml``, and the
+        DVT/FITS bookkeeping.
 
     Returns
     -------
     list of dict
-        Rows keyed by ``COLUMNS`` (values pre-formatted), plus a
-        ``_detrend`` key that is NOT part of the CSV but is retained for
-        callers that sort/inspect.
+        A single row keyed by ``COLUMNS`` (values pre-formatted).  A
+        variant whose ``*.stats.json`` is absent contributes empty-string
+        columns (and an empty ``<variant>_failures`` -- ``PASS`` is only
+        used for pages that exist and flag nothing).  If NO variant page
+        exists (a job that failed before any page), no row is returned.
     """
-    rows: List[Dict[str, Any]] = []
     stats_paths = result.get("stats") or {}
-    dvt_fits = _dvt_names(result)
-    dv_xml = os.path.basename(result["seed_xml"]) if result.get("seed_xml") \
-        else ""
-    for det in ("alt", "med"):
-        path = stats_paths.get(det)
-        if not path or not os.path.exists(path):
-            continue
-        with open(path) as fh:
-            doc = json.load(fh)
-        s = doc["stats"]
-        v = {spec["name"]: float(s[spec["key"]]) for spec in STAT_COLUMNS}
-        row: Dict[str, Any] = {
-            "tic": str(int(result["tic"])).zfill(16),
-            "planet": int(result["planet"]),
-            "sector_run": str(result.get("run", "")),
-            "detrend": det,
-            "dvt_fits": dvt_fits,
-            "dv_xml": dv_xml,
-        }
-        for spec in STAT_COLUMNS:
-            row[spec["name"]] = _fmt(v[spec["name"]])
-        fails = flagged(v)
-        row["failures"] = "_".join(fails) if fails else _FAILURES_NONE
-        row["_detrend"] = det
-        rows.append(row)
-    return rows
+    if not any(stats_paths.get(v) and os.path.exists(stats_paths[v])
+               for v in VARIANTS):
+        return []
+    dv_xml = (os.path.basename(result["seed_xml"])
+              if result.get("seed_xml") else "")
+    row: Dict[str, Any] = {
+        "tic": str(int(result["tic"])).zfill(16),
+        "planet": int(result["planet"]),
+        "sector_run": str(result.get("run", "")),
+        "dvt_fits": _dvt_names(result),
+        "dv_xml": dv_xml,
+    }
+    for v in VARIANTS:
+        path = stats_paths.get(v)
+        if path and os.path.exists(path):
+            with open(path) as fh:
+                doc = json.load(fh)
+            s = doc["stats"]
+            vmap = {spec["name"]: float(s[spec["key"]])
+                    for spec in STAT_COLUMNS}
+            for spec in STAT_COLUMNS:
+                row["%s_%s" % (v, spec["name"])] = _fmt(vmap[spec["name"]])
+            fails = flagged(vmap)
+            row["%s_failures" % v] = "_".join(fails) if fails else _FAILURES_NONE
+        else:
+            for spec in STAT_COLUMNS:
+                row["%s_%s" % (v, spec["name"])] = ""
+            row["%s_failures" % v] = ""
+    return [row]
 
 
 # ---------------------------------------------------------------------------
@@ -277,17 +286,17 @@ def build_header(results: Sequence[Mapping[str, Any]],
     ts = datetime.datetime.now(datetime.timezone.utc) \
         .strftime("%Y-%m-%dT%H:%M:%SZ")
     git = _git_version()
-    n_jobs_line = ("# n_jobs            : %d (%d statistic row(s))"
+    n_jobs_line = ("# n_jobs            : %d job(s) -> %d row(s)"
                    % (len(list(results)), n_rows))
-    failures_line = ("#   %-10s : tests flagged on this page, names joined by "
-                     "underscores; '%s' when none is flagged"
-                     % ("failures", _FAILURES_NONE))
+    failures_line = ("#   %-9s and %-9s : tests flagged on that page, names "
+                     "joined by underscores; '%s' when none is flagged; "
+                     "empty when that page was not produced"
+                     % ("alt_failures", "med_failures", _FAILURES_NONE))
     lines: List[str] = [
         "# ======================================================================",
         "# TESS-ExoClass in-house pipeline -- model-shift page statistics",
-        "# One row per model-shift PAGE (each TCE yields an 'alt' and a 'med'",
-        "# page, i.e. up to two rows).  The statistic columns are the 15",
-        "# values shown at the top of the page.",
+        "# One row per TCE: BOTH pages' statistics on the same row (one",
+        "# 15-column block per page variant, alt_ then med_, page order).",
         "# ======================================================================",
         "# run_timestamp_utc : %s" % ts,
         "# git_commit        : %s" % git["commit"],
@@ -303,15 +312,22 @@ def build_header(results: Sequence[Mapping[str, Any]],
         lines.append("#   %-10s : %s" % (name, desc))
     lines += [
         "#",
-        "# Statistic columns (page label in <...>); values at full precision:",
+        "# Statistic columns -- ONE 15-column block per page variant, in",
+        "# the SAME ORDER as the top-of-page table; values at full precision:",
+        "#   alt_<stat> : value on the _alt page (as-delivered DV-TCE flux)",
+        "#   med_<stat> : value on the _med page (median-conditioned flux)",
+        "#   (a variant block left empty means that page was not produced)",
+        "#",
+        "# Statistic definitions (identical for the alt_ and med_ blocks):",
     ]
     for spec in STAT_COLUMNS:
         lines.append("#   %-10s <%s>  %s" % (spec["name"], spec["page"], spec["desc"]))
     lines += [
         failures_line,
         "#",
-        "# Fail thresholds -- the reading that flags a statistic (red cell ",
-        "# on the page); rules mirrored from TEC (modshift.cpp PLOT L984-1024):",
+        "# Fail thresholds -- the reading that flags a statistic (red cell",
+        "# on the page; apply to both the alt_ and the med_ blocks); rules",
+        "# mirrored from TEC (modshift.cpp PLOT L984-1024):",
     ]
     for spec in STAT_COLUMNS:
         if spec["rule"]:
@@ -324,7 +340,7 @@ def build_header(results: Sequence[Mapping[str, Any]],
 
 def write_stats_csv(results: Sequence[Mapping[str, Any]],
                     out_csv: str) -> Tuple[str, int]:
-    """Write the statistics CSV (header + one row per page) to ``out_csv``.
+    """Write the statistics CSV to ``out_csv`` (header + one row per TCE).
 
     Parameters
     ----------
@@ -343,13 +359,12 @@ def write_stats_csv(results: Sequence[Mapping[str, Any]],
     seen: set = set()
     for result in results:
         for row in rows_from_result(result):
-            key = (row["tic"], row["sector_run"], row["planet"], row["detrend"])
+            key = (row["tic"], row["sector_run"], row["planet"])
             if key in seen:
                 continue
             seen.add(key)
             rows.append(row)
-    rows.sort(key=lambda r: (r["tic"], r["sector_run"], r["planet"],
-                             r["detrend"]))
+    rows.sort(key=lambda r: (r["tic"], r["sector_run"], r["planet"]))
 
     parent = os.path.dirname(os.path.abspath(out_csv))
     os.makedirs(parent, exist_ok=True)

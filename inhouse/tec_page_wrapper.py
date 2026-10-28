@@ -22,11 +22,12 @@ shared ``tec_products`` module), and runs the page engine (``modshift_tess.py``
 -> ``modshift_page.py``) to produce the two pages (``_med`` = median detrend,
 iteration 1; ``_alt`` = altDetrend, iteration 2) plus their
 machine-readable ``.stats.json``, and (after the whole batch) a
-``modshift_stats.csv`` in the workdir: one row per page with the identity
-columns, the DVT FITS / DV XML input file names, the 15 top-of-page
-statistics, and the fail-threshold assessments (see
-``inhouse/modshift_stats_csv.py`` for the CSV spec and a standalone
-re-emitter for existing batches).
+``modshift_stats.csv`` in the workdir: one row per TCE (both the ``alt``
+and the ``med`` pages on the same row: ``alt_<stat>…`` then ``med_<stat>…``
+blocks in page order), with the identity columns, the DVT FITS / DV XML
+input file names, the 15 top-of-page statistics per page, and the
+fail-threshold assessments (see ``inhouse/modshift_stats_csv.py`` for the
+CSV spec and a standalone re-emitter for existing batches).
 
 Jobs are split across separate OS processes
 (``concurrent.futures.ProcessPoolExecutor``), one per
@@ -1525,9 +1526,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     n_ok = sum(1 for r in results if r["status"] == "ok")
     print("\n%d/%d job(s) ok. Summary: %s"
           % (n_ok, len(results), os.path.join(args.workdir, "summary.json")))
-    # Batch statistics CSV (one row per page: identity + inputs + the 15
-    # top-of-page statistics + fail assessments; documented header).  A
-    # failure here is non-fatal: the pages and summary are the records.
+    # Batch statistics CSV (one row per TCE: identity + inputs + the 15
+    # top-of-page statistics for BOTH pages (alt_*/med_*) + fail
+    # assessments; documented header).  A failure here is non-fatal:
+    # the pages and summary are the records.
     stats_csv = os.path.join(args.workdir, "modshift_stats.csv")
     try:
         _, n_rows = modshift_stats_csv.write_stats_csv(results, stats_csv)
