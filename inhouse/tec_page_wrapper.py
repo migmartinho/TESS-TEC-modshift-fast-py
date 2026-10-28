@@ -902,6 +902,20 @@ def _mast_xml(tic16: str, sector: int, cache_dir: str,
         got = tec_products.download_mast_candidates(names, cache_dir)
         if got is not None:
             return got
+    # Robust cold-cache path (run_ts unknown, e.g. a totally empty cache):
+    # portal SEARCH for the newest SPOC run's dvr.xml in this sector, then an
+    # exact-name portal download.  Independent of astroquery's download_file
+    # (the flaky/"frozen" path) and always picks the newest reprocessing run.
+    try:
+        fn = tec_products.mast_latest_product(tic16, "dvr.xml",
+                                              sector=sector, family=fam)
+        if fn:
+            os.makedirs(cache_dir, exist_ok=True)
+            got = tec_products.download_mast(fn, cache_dir)
+            if got is not None:
+                return got
+    except Exception:      # noqa: BLE001 - MAST down: fall through to astroquery
+        pass
     try:
         from astroquery.mast import Observations
         bare = "%d" % int(tic16)
@@ -1203,6 +1217,19 @@ def run_one_page(task: Dict) -> Dict:
                         got = tec_products.download_mast_candidates(names, prod_cache)
                         if got is not None:
                             return got
+                    # Robust cold-cache path: portal SEARCH for the newest run's
+                    # dvt.fits in this sector (independent of astroquery's
+                    # flaky download_file), then an exact-name portal download.
+                    try:
+                        fn = tec_products.mast_latest_product(tic16, "dvt.fits",
+                                                              sector=s, family=fam)
+                        if fn:
+                            os.makedirs(prod_cache, exist_ok=True)
+                            got = tec_products.download_mast(fn, prod_cache)
+                            if got is not None:
+                                return got
+                    except Exception:      # noqa: BLE001 - MAST down: fall through
+                        pass
                     from astroquery.mast import Observations
                     tag = "s%04d" % s
                     bare = "%d" % int(tic16)

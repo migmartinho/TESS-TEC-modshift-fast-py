@@ -599,6 +599,81 @@ def mast_find_product(tic16: str, filename_sub: str,
     return None
 
 
+# Recency signals carried in a MAST product filename (2-min family):
+#   run timestamp  -> leading ``tess<11 digits>`` (e.g. tess2019199201929)
+#   per-product num -> the number immediately before the ``_dvr.xml`` /
+#                      ``_dvt.fits`` suffix (e.g. ``-00971_dvr.xml`` -> 971;
+#                      the single-sector spelling ``..._0086dvr.xml`` -> 86).
+_RUN_TS_RE = re.compile(r"^tess(\d+)")
+_PROD_TAIL_RE = re.compile(r"(\d+)(?:_dvr\.xml|_dvt\.fits|dvr\.xml|dvt\.fits)$", re.I)
+
+
+def _prod_recency(name: str) -> tuple[int, int]:
+    """(run timestamp, per-product number) recency key for a MAST filename.
+
+    Higher key == newer SPOC reprocessing run.  Both terms are 0 when absent
+    (e.g. FFI products, which carry neither) so they rank below any 2-min
+    product and fall back to portal order among themselves.
+    """
+    low = name.lower()
+    m = _RUN_TS_RE.match(low)
+    run_ts = int(m.group(1)) if m else 0
+    n = _PROD_TAIL_RE.search(low)
+    num = int(n.group(1)) if n else 0
+    return (run_ts, num)
+
+
+def mast_latest_product(tic16: str, filename_sub: str,
+                        sector: int | None = None,
+                        family: str | None = None) -> str | None:
+    """Portal search for the NEWEST product whose name contains ``filename_sub``.
+
+    Unlike :func:`mast_find_product` (first match in portal order), this ranks
+    all matching products by SPOC reprocessing recency (see
+    :func:`_prod_recency`) and returns the newest -- which is the product a
+    cold re-resolution should acquire, and it avoids the ambiguity of picking
+    an older reprocessing run for the same (TIC, sector).  Pure discovery (no
+    download); pair with :func:`download_mast`.  This is the robust cold-cache
+    path that does not depend on astroquery's ``download_file``.
+
+    Parameters
+    ----------
+    tic16 : str
+        16-digit zero-padded TIC.
+    filename_sub : str
+        Case-insensitive substring the product filename must contain
+        (e.g. ``"dvr.xml"`` or ``"dvt.fits"``).
+    sector : int or None
+        If set, only products whose observation id carries a ``-sNNNN-`` token
+        for this sector are considered.
+    family : str or None
+        SPOC family filter (``"2min"``/``"ffi"``) on the product filename.
+
+    Returns
+    -------
+    str or None
+        The exact MAST product filename (newest by SPOC run), or None.
+    """
+    sub = filename_sub.lower()
+    best_key: tuple[int, int] | None = None
+    best_name: str | None = None
+    for o in mast_tic_observations(tic16):
+        oid = str(o["obs_id"])
+        if sector is not None and not re.search(r"-s%04d-" % sector, oid):
+            continue
+        for p in o["products"]:
+            fn = str(p["filename"]).lower()
+            if sub not in fn:
+                continue
+            if family is not None and (family_of(str(p["filename"])) != family):
+                continue
+            key = _prod_recency(str(p["filename"]))
+            if best_key is None or key > best_key:
+                best_key = key
+                best_name = str(p["filename"])
+    return best_name
+
+
 def _http_get(name: str, dst: str, timeout: float, retries: int) -> str | None:
     """GET one exact MAST product by name to ``dst`` (atomic, retried).
 

@@ -153,8 +153,19 @@ EC_OUT=$TEC_SCRATCH/engine_check_s14_86_strata.json \
    write fails); the exact-name portal download
    (`mast:TESS/product/<name>`) works.  Therefore: pre-stage products
    and run `--local-only` (or `--xml-dir`/`--fits-dir`; both engines
-   hit the local dir first anyway).  A code fix in `inhouse/` is a
-   tracked follow-up.
+   hit the local dir first anyway) — **now RESOLVED (2026-10-28,
+   branch `fix-mast-cold-cache`):** the cold seed-XML / per-sector DVT
+   paths run the proven portal mechanism first — `tec_products.
+   mast_latest_product` (portal search for the NEWEST SPOC run of the
+   sector) + `download_mast` (exact-name portal GET) — with astroquery
+   only as a last resort; the driver's `fetch_dvxml` no longer depends
+   on `download_file` and its fallback picks the newest run (was `hits[0]`).
+   Verified with a fully cold wrapper run (empty cache, no local dirs) that
+   downloads the correct newest-run XML + DVT from MAST and reproduces the
+   pre-staged results bit-identically (CHANGELOG 2026-10-28).  Remote
+   (cold) runs are now supported directly: keep `--cache-dir` under `/tmp`
+   and monitor its size; pre-staging + `--local-only` remains the fastest
+   path and is still best for strict both-engines-on-the-same-seed parity.
 2. **ses_mes budget.** Multi-candidate + shallow/weak-signal TCEs
    (`219788862`, `259002982`; borderline `461498857`) push the TEC
    chain's `ses_mes` past 1 h; raise `--req-timeout` (7200 s) and drop

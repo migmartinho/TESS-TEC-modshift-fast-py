@@ -130,6 +130,44 @@ Regression suite `tests/agent/test_config_parity.py` (config validation,
 merged overrides, cfg=None-vs-config statistical identity on a synthetic
 LC, liveness) — all green.  Docs: `inhouse/docs/modshift_page.md` §14.
 
+### MAST cold‑cache hardening: remote download no longer depends on the flaky astroquery path
+Closes the tracked "in‑house cold‑cache MAST resolution" follow‑up
+(`inhouse/docs/reproduce_evidence.md` §8.1).  Root cause of the "frozen"
+failures: the **seed‑XML** download in the truly‑cold case (empty cache,
+`run_ts` unknown) had no name to derive, so it fell through to
+astroquery's `Observations.download_file` **alone** — the mechanism that
+deterministically `FileNotFoundError`'d on this astroquery build when the
+MAST service was in its frozen state.  The proven portal mechanism
+(exact‑name `https://mast.stsci.edu/api/v0.1/Download/file/?uri=…`) was
+already used for the LC path but not for the XML / per‑sector DVT.
+Fix (branch `fix-mast-cold-cache`):
+- new `inhouse/tec_products.py::mast_latest_product` — portal **search**
+  for the NEWEST SPOC run's product (ranked by `(_prod_recency)` = run
+  timestamp, then per‑product number), so cold resolution never picks an
+  older reprocessing run; paired with the existing `download_mast`
+  (robust portal GET, atomic `.part`→rename).
+- `tec_page_wrapper._mast_xml` and the `_fits_for` DVT path: when the
+  name‑derived path yields no candidates (unknown `run_ts`, i.e. the real
+  cold case), the robust portal search + download is now tried **before**
+  the astroquery fallback; the astroquery path is retained as a last resort.
+- `modshift_tess.fetch_dvxml`: primary path is now the robust portal
+  search + download, and its astroquery fallback now selects the **newest**
+  run (previously a latent bug: `hits[0]` could pick an older run, e.g.
+  `…00929…` instead of the anchor's `…00971…`).
+**Verified cold end‑to‑end** (empty cache, no local product dirs, anchor
+TIC 64214215 / S14‑86 / p1, `--cache-dir` confined to `/tmp`): the wrapper
+downloaded the correct newest‑run DV XML (246,602 B) and DV‑TCE FITS
+(21,980,160 B = the portal's 21.98 MB) from MAST and produced both pages
+with statistics **bit‑identical** to the pre‑staged‑products run (max core‑
+stat relative delta 0.00e+00 on ALT and MED; To 2797.815001347 /
+2797.815025801; flags `{Sec, Sec‑Ter, Sec‑Pos}`).  A warm‑cache re‑run is
+also identical (no re‑download) — the previously‑working path is unregressed.
+Regression suite `tests/agent/test_mast_cold.py` (offline recency ordering +
+guarded live newest‑run discovery + idempotent cold download) — green.
+`/tmp` was monitored throughout (this work added ~23 MB; see the run tree
+`/tmp/opencode/mast_cold/`).  Docs: updated
+`inhouse/docs/reproduce_evidence.md` §8.1.
+
 ## 2026‑10‑27
 
 ### Statistics CSV: `git_dirty` now counts tracked files only
