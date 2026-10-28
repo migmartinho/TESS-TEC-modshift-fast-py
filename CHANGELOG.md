@@ -13,6 +13,20 @@ disallowed (AGENTS.md).
 
 ## 2026‑10‑28
 
+### Anchor TAT residual closed: 64214215
+The anchor `64214215` TAT (`siglr`) residual — in‑house alt 1.393 / med
+1.104 vs the TEC oracle alt 1.518 / med 1.238, with the other ten stats
+on both pages within ≤0.5% — was decomposed with the instrumented as‑run
+C++ engine (`/tmp/opencode/tatdbg/modshift_tatdbg`, TATCOMP per‑half
+output): at the same (P, To) the in‑house TAT reproduces the TEC engine
+to ~0.5–2% (1.393/1.104 vs 1.387/1.125).  The left/right formula is a
+faithful port (nothing to fix or port); the residual against the
+recorded oracle is the transit‑centre (To) knife‑edge — the single most
+To‑sensitive of the 16 tests.  **Closed as an accepted To‑sensitivity
+residual; the in‑house TAT formula is retained unmodified.**  Recorded in
+`inhouse/docs/decision_inhouse_vs_tec.md` §Engine‑parity adjudication
+(item 4).
+
 ### S14‑86 population‑coverage parity — finished report (strata v2)
 Close out the class-stratified sample (merge of `add-s14-86-strata-v2`):
 a read-only rollup `tests/agent/strata_parity_summary.py` classifies all

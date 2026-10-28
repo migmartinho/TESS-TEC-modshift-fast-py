@@ -103,6 +103,20 @@ unexplained engineering divergence remains:
    relative to running its own engine on the TEC file — the in‑house
    trapezoid/LC fit converges marginally differently (depth/noise), which
    is legitimate in‑house behavior, not an engine defect.
+4. **TAT anchor closure — 64214215 (2026‑10‑28, quantified).**  The anchor
+   TAT residual (in‑house alt 1.393 / med 1.104 vs TEC oracle alt 1.518 /
+   med 1.238; the other ten stats on both pages are within ≤0.5 %) was
+   decomposed with the instrumented as‑run C++ engine
+   (`/tmp/opencode/tatdbg/modshift_tatdbg`, TATCOMP per‑half output).  At
+   the same (P, To) the in‑house TAT **reproduces the TEC engine to
+   ~0.5–2 %** (1.393/1.104 in‑house vs 1.387/1.125 TEC engine), so the
+   left/right formula is a faithful port — nothing to fix or port.  The
+   residual against the recorded oracle is the transit‑centre (To)
+   knife‑edge on this epoch‑sensitive stat (class 2 above): TAT is the
+   single most To‑sensitive of the 16 tests, and the in‑house fit centre
+   sits a few milli‑days off the one TEC's recorded oracle used.
+   **Disposition: closed as an accepted To‑sensitivity residual**; the
+   in‑house TAT formula is retained unmodified.
 
 Net: **engine parity = exact up to the quantified TEC gate defect +
 fit‑basin terms; zero residual engine divergence unexplained** (verifiable:
