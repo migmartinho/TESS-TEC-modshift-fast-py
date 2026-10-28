@@ -22,7 +22,8 @@ amp +8339 ppm: cpp -> 13.4019, ih -> 13.4817), i.e. consistent with
 the engines sharing the surface at the batch parity precision.
 
 Runs the as-is C++ binary (executed, not modified). Writes the
-perturbed input files under /tmp/opencode/tat_perturb only.
+perturbed input files under the TEC_SCRATCH dir only (default
+/tmp/opencode).
 
 Usage:
     python tests/agent/tat_sminus1_perturb.py [tic16] [1|2]
@@ -35,14 +36,18 @@ import sys
 
 import numpy as np
 
-REPO = "/nobackupp19/msaragoc/work_dir/TESS-ExoClass"
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import agent_env  # noqa: E402  (local tests/agent support module)
+
+REPO = agent_env.repo()
+SCRATCH = agent_env.scratch()
 sys.path.insert(0, os.path.join(REPO, "tests", "agent"))
 sys.path.insert(0, os.path.join(REPO, "inhouse"))
 import engine_check_all_15tce as ec  # noqa: E402
 import modshift_page as mp  # noqa: E402
 
 TIC_DEFAULT = "0000000251878904"
-PDIR = "/tmp/opencode/tat_perturb"
+PDIR = os.path.join(SCRATCH, "tat_perturb")
 
 
 def cpp_row(jobdir: str, tfile: str, p: float, to: float,

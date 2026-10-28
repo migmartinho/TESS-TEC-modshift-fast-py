@@ -31,7 +31,10 @@ import sys
 
 import numpy as np
 
-REPO = "/nobackupp19/msaragoc/work_dir/TESS-ExoClass"
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import agent_env  # noqa: E402  (local tests/agent support module)
+
+REPO = agent_env.repo()
 sys.path.insert(0, os.path.join(REPO, "tests", "agent"))
 sys.path.insert(0, os.path.join(REPO, "inhouse"))
 import engine_check_all_15tce as ec  # noqa: E402

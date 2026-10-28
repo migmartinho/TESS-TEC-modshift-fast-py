@@ -52,16 +52,27 @@ import time
 
 import numpy as np
 
-REPO = "/nobackupp19/msaragoc/work_dir/TESS-ExoClass"
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import agent_env  # noqa: E402  (local tests/agent support module)
+
+REPO = agent_env.repo()
+SCRATCH = agent_env.scratch()
 # Batch parameters (env-overridable so the same harness serves any batch:
 # the S14-86 extended sample uses EC_CHAIN / EC_ARTS / EC_CSV / EC_OUT).
-CHAIN = os.environ.get("EC_CHAIN", "/tmp/opencode/chain_15tce_seeded")
-ARTS = os.environ.get(
-    "EC_ARTS", os.path.join(REPO, "runs", "tec_chain_15tce_seeded_2026-10-26"))
-CSVF = os.environ.get(
-    "EC_CSV", os.path.join(REPO, "data", "tec_run_inputs_10-15-2026_1056.csv"))
-OUT = os.environ.get("EC_OUT", "/tmp/opencode/engine_check_15tce_v2.json")
-WORKDIR = "/tmp/opencode"  # C++ writes asrun-outfile*.dat into the CWD
+# Resolved to absolute paths: the as-is C++ binary runs with
+# ``cwd=WORKDIR`` (not the caller's CWD), so a relative EC_ARTS/EC_CHAIN
+# would not resolve.
+CHAIN = os.path.abspath(os.environ.get(
+    "EC_CHAIN", os.path.join(SCRATCH, "chain_15tce_seeded")))
+ARTS = os.path.abspath(os.environ.get(
+    "EC_ARTS", os.path.join(
+        REPO, "runs", "tec_chain_15tce_seeded_2026-10-26")))
+CSVF = os.path.abspath(os.environ.get(
+    "EC_CSV", os.path.join(
+        REPO, "data", "tec_run_inputs_10-15-2026_1056.csv")))
+OUT = os.path.abspath(os.environ.get(
+    "EC_OUT", os.path.join(SCRATCH, "engine_check_15tce_v2.json")))
+WORKDIR = SCRATCH  # C++ writes asrun-outfile*.dat into the CWD
 LOCK_TOL = 0.25   # |C++pri - oracle_pri| gate before a To lock-in scan
 LOCK1_HALF = 0.002  # first lock-in window, days (+/- ~1.7 min)
 LOCK1_STEP = 0.0002  # ~10 s
@@ -79,32 +90,38 @@ ROW_ORDER = ["pri", "sec", "ter", "pos", "oe", "dmm", "shape",
 PGM = None
 
 
-def jobdir_of(tic16: str, lab: str) -> str:
+def jobdir_of(tic16: str, lab: str, planet: int = 1) -> str:
     """Chain working directory for a TCE (has binary, pkls, oracle rows)."""
-    return os.path.join(CHAIN, "%s_p1_S%s_2min" % (tic16, lab))
+    return os.path.join(CHAIN, "%s_p%d_S%s_2min" % (tic16, planet, lab))
 
 
-def trpz_file(tic16: str, lab: str, idx: int) -> str:
+def trpz_file(tic16: str, lab: str, idx: int, planet: int = 1) -> str:
     """TEC trpzdfit datafile (time, flux-1, model-1) for a page.
 
     The spocvet sub-directory under ``S-1`` is the TIC with its last three
     digits dropped (``tic // 1000``; e.g. 0000000038680052 -> ``S-1/38680``,
-    0000000347538174 -> ``S-1/347538``), matching the TEC layout.
+    0000000347538174 -> ``S-1/347538``), matching the TEC layout.  The
+    ``_NN_`` token is the TCE planet number (1-based, zero-padded).
     """
     d = os.path.join(
-        ARTS, "%s_p1_S%s_2min" % (tic16, lab), "artifacts", "spocvet",
-        "sector%s" % lab, "S-1", str(int(tic16) // 1000),
+        ARTS, "%s_p%d_S%s_2min" % (tic16, planet, lab), "artifacts",
+        "spocvet", "sector%s" % lab, "S-1", str(int(tic16) // 1000),
     )
-    return os.path.join(d, "tess_trpzdfit_%s_01_%d.txt" % (tic16, idx))
+    return os.path.join(d, "tess_trpzdfit_%s_%02d_%d.txt" % (tic16, planet,
+                                                             idx))
 
 
-def oracle_row(jobdir: str, page: str, tic16: str) -> dict | None:
+def oracle_row(jobdir: str, page: str, tic16: str,
+               planet: int = 1) -> dict | None:
     """Recorded TEC oracle statistics for a page (row file in jobdir).
 
     The med page row file is ``spoc_modshift_med_*`` and the alt page
-    ``spoc_modshift_*`` (code/modshift_test.py L295-302).
+    ``spoc_modshift_*`` (code/modshift_test.py L295-302).  Rows are
+    ``<tic> <pn> <pri..fred ...>``; the p2+ pages live in the same file
+    as p1, so the planet number (column 1) must also match.
     """
     prefix = "spoc_modshift_med_" if page == "med" else "spoc_modshift_"
+    want_pn = "%02d" % planet
     if os.path.isdir(jobdir):
         for f in sorted(os.listdir(jobdir)):
             if not f.startswith(prefix) or not f.endswith(".txt"):
@@ -113,7 +130,8 @@ def oracle_row(jobdir: str, page: str, tic16: str) -> dict | None:
                 continue
             for ln in open(os.path.join(jobdir, f)):
                 t = ln.split()
-                if t and t[0] == tic16 and len(t) >= 13:
+                if (t and t[0] == tic16 and len(t) >= 13
+                        and t[1] in (want_pn, planet, str(planet))):
                     return {k: float(t[2 + i])
                             for i, k in enumerate(ROW_ORDER)}
     return None
@@ -138,10 +156,13 @@ def seed_params(jobdir: str) -> tuple[float, float]:
     """(P_seed, To_seed) from the chain's pre-fit snapshot (pkl).
 
     Both pages carry the same seed; used only as a sanity reference for
-    the trapezoid-extracted (P_fit, To_fit).
+    the trapezoid-extracted (P_fit, To_fit).  (nan, nan) when the chain
+    never reached the fit stage (e.g. flux-triage rejected the TCE).
     """
     _ensure_pgmcmc()
     pkl = os.path.join(jobdir, "modshift_1_runstart.pkl")
+    if not os.path.exists(pkl):
+        return float("nan"), float("nan")
     with open(pkl, "rb") as fh:
         d = pickle.load(fh)
     bp = np.asarray(d.bestphysvals, float)
@@ -190,14 +211,15 @@ def estimate_fit(a: np.ndarray, p_seed: float) -> tuple[float, float]:
 
 
 def cpp_asrun(jobdir: str, tfile: str, p_eff: float, to: float,
-              tic16: str) -> dict | None:
+              tic16: str, planet: int = 1) -> dict | None:
     """Run the as-is job-directory C++ binary; return the full row.
 
     Returns the 11 statistics (pri..fred) plus the diagnostic tail
     (prilow..depsig) that the asrun print carries (modshift.cpp L258).
     """
+    token = "%s_%02d" % (tic16, planet)
     cmd = [os.path.join(jobdir, "modshift"), tfile, "asrun",
-           "%s_01" % tic16, "%.15f" % p_eff, "%.15f" % to, "0"]
+           token, "%.15f" % p_eff, "%.15f" % to, "0"]
     try:
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=3600,
                            cwd=WORKDIR)
@@ -286,7 +308,13 @@ def ih_engine(tfile: str, p_eff: float, to: float) -> dict:
 
 
 def ih_production(jobdir_arts: str, page: str) -> dict:
-    """In-house production stats (framefix batch) for a TCE page."""
+    """In-house production stats (framefix batch) for a TCE page.
+
+    Empty dict when the production run dir does not exist (e.g. the
+    out-of-batch extended sample, which has no earlier production run).
+    """
+    if not os.path.isdir(jobdir_arts):
+        return {}
     for f in sorted(os.listdir(jobdir_arts)):
         if f.startswith("modshift_") and f.endswith("_%s.stats.json" % page):
             d = json.load(open(os.path.join(jobdir_arts, f)))
@@ -316,8 +344,10 @@ def load_prior() -> dict:
     out = {}
     for rec in recs:
         for page, pd in (rec.get("pages") or {}).items():
-            if isinstance(pd, dict) and "skip" not in pd and pd.get("ih_engine"):
-                out.setdefault((rec["tic"], rec["run"]), {})[page] = pd
+            if (isinstance(pd, dict) and "skip" not in pd
+                    and pd.get("ih_engine")):
+                key = (rec["tic"], rec.get("pn", 1), rec["run"])
+                out.setdefault(key, {})[page] = pd
     return out
 
 
@@ -337,30 +367,38 @@ def main() -> None:
     for r in rows:
         tic16 = r["target_id"].zfill(16)
         lab = r["sector_run"]
-        jd = jobdir_of(tic16, lab)
+        pn = int((r.get("planet") or "").strip() or 1)
+        jd = jobdir_of(tic16, lab, pn)
         # in-house production batch dir for the fit-gap column
         ih_art = os.path.join(
             REPO, "runs", "inhouse_15tce_2026-10-26_framefix",
             "%s_S%s_2min" % (tic16, lab),
         )
         p_seed, to_seed = seed_params(jd)
-        rec = {"tic": tic16, "run": lab,
+        rec = {"tic": tic16, "pn": pn, "run": lab,
                "P_seed": p_seed, "To_seed": to_seed, "pages": {}}
         results.append(rec)
+        if not np.isfinite(p_seed):
+            for page, _idx in (("med", 1), ("alt", 2)):
+                rec["pages"][page] = {"skip": "chain never reached the "
+                                              "fit stage (flux-triage "
+                                              "reject?)"}
+            save(results)
+            continue
         for page, idx in (("med", 1), ("alt", 2)):
-            done = prior.get((tic16, lab), {}).get(page)
+            done = prior.get((tic16, pn, lab), {}).get(page)
             if done is not None:
                 rec["pages"][page] = done
                 print("== %s %s: RESUMED (already complete)" % (tic16, page),
                       flush=True)
                 continue
-            ora = oracle_row(jd, page, tic16)
+            ora = oracle_row(jd, page, tic16, pn)
             if ora is None or not os.path.exists(
                     os.path.join(jd, "modshift")):
                 rec["pages"][page] = {"skip": "missing oracle/jobdir"}
                 save(results)
                 continue
-            tfile = trpz_file(tic16, lab, idx)
+            tfile = trpz_file(tic16, lab, idx, pn)
             a = np.loadtxt(tfile)
             try:
                 p_fit, to_fit = estimate_fit(a, p_seed)
@@ -434,9 +472,10 @@ def main() -> None:
                     gaps[k] = d["ih_engine"][k] - d["cpp"][k]
             mg = max(abs(v) for v in gaps.values())
             kmax = max(gaps, key=lambda k: abs(gaps[k]))
-            print("%-16s %-4s  %-9.4f %-9.4f %-9.4f  %-9.4f %+7.3f  %9.4f (%s, %d/%d stats)"
-                  % (rec["tic"], page, op, cp, ihp, ihp - cp, f_d, mg, kmax,
-                     len(gaps), len(ROW_ORDER)))
+            print("%-16s %-4s  %-9.4f %-9.4f %-9.4f  %-9.4f %+7.3f  %9.4f"
+                  " (%s, %d/%d stats)" % (
+                      rec["tic"], page, op, cp, ihp, ihp - cp, f_d, mg,
+                      kmax, len(gaps), len(ROW_ORDER)))
     print("\nresults -> %s" % OUT)
 
 

@@ -10,6 +10,33 @@ disallowed (AGENTS.md).
 
 ---
 
+
+## 2026‑10‑28
+
+### S14‑86 population‑coverage parity — finished report (strata v2)
+Close out the class-stratified sample (merge of `add-s14-86-strata-v2`):
+a read-only rollup `tests/agent/strata_parity_summary.py` classifies all
+27 requested candidates (25 distinct TCEs) against both engines' staged
+evidence (JSON `<scratch>/strata_parity_summary.json`):
+
+- **10 both paged the SAME candidate** (9×p1 + the `18269802` 11.9-d
+  co-detected p2): nine of the ten agree to ~1–8 % (residuals only on the
+  tracked DMM/TAT/Pos items); the co-detected `18269802` p2 (periods match to
+  ~0.1 %, i.e. the same object, not a matching artifact) is the sample's
+  **worst row** (Pri/Sec/Ter ~2×; TAT/Shape/DMM diverge; the in-house alt
+  significance sign-flips) — co-detected p2+ candidates are the weakest
+  parity spot and the top follow-up.
+- **11 chain-not-paged (all p1)**: TEC `ses_mes` stall / flux-triage gate
+  — a pipeline issue, reported and **not ported**.
+- **3 candidate-gating** (`258827113`/`286548040` p2, `287193769` p5): TEC
+  vetted the requested candidate out (`SecondaryOfPN_01` / `AltDetFail`) and
+  paged the primary — a triage-gating difference, not an engine defect.
+- **3 neither** (`258827113` p3/p4; `235679672` p1).
+
+Parity matrix + interpretation added to
+`inhouse/docs/decision_inhouse_vs_tec.md` §Parity results; deep-dive per
+`inhouse/docs/reproduce_evidence.md` and `tests/agent/engine_check_all_15tce.py`.
+
 ## 2026‑10‑27
 
 ### Statistics CSV: `git_dirty` now counts tracked files only
@@ -113,6 +140,124 @@ display-only change in `inhouse/modshift_page.py`:
   differ). Regression test `tests/agent/test_sme_page_layout.py`
   (shared ylim, per-panel label rules, figsize, stats determinism across
   renders) passes.
+
+### Hardening #4: evidence-chain reproducibility / portability
+No evidence script carries an unoverridable machine-specific path:
+`tests/agent/agent_env.py` provides `TEC_REPO` (repo root) and
+`TEC_SCRATCH` (scratch dir, created on demand; default `/tmp/opencode`)
+plus `EC_REF` for the run-2 reference JSON.  All 13 first-class
+evidence scripts (parity harness, determinism / degenerate /
+vectorization sweeps, gate + TAT defect repros, both sample pickers,
+stager, artifact builder) now resolve through it — **defaults are the
+historical paths, so this node's behavior is byte-identical** (verified
+by import + path-resolution smoke tests; the degenerate sweep was re-run
+end-to-end into a fresh scratch dir, all green).  Historical one-off
+debug scripts with frozen session paths are deliberately unparameterized
+(archived evidence, noted in the runbook).
+
+New runbook: `inhouse/docs/reproduce_evidence.md` — per-evidence
+commands (anchored-batch parity, determinism, degenerate, gate/TAT
+defects, the full S14-86 sample chain 7.1-7.5) + operating notes for
+the three hard-won gotchas (MAST cold-cache bug / pre-staging
+`--local-only`, `ses_mes` timeout budget, in-house CPU-starvation vs
+defect triage).  Decision doc cross-linked.
+
+### S14‑86 population-coverage sample v2: class-stratified (EB/var/blend/p2+/faint/bright)
+User-directed redesign of the out-of-batch parity sample: the engine must
+be exercised on the *full phenomenology* of the SPOC TCC list
+(eclipse binaries, stellar variability, blends/background objects,
+instrumental-noise regime, planet candidates 2/3/...), plus explicit
+coverage in period, planet radius, and target TESS magnitude
+(`inhouse/docs/decision_inhouse_vs_tec.md` §Population‑coverage sample
+v2):
+
+- **v2 strata picker** (`tests/agent/pick_s14_86_strata_v2.py`):
+  screened 1 299 TCEs (stride‑8 of the 10 402‑target run catalog;
+  XML seed parse per planetResults block incl. p2+, TESSMAG from the
+  DVT FITS header via a ~256 KB HTTP range read), selected 25 rows:
+  4×p2+ (incl. one planet‑5 row), 3×EB‑deep (one > 100 % depth),
+  3×blend/artifact (fitted R* up to ~61 R_sun), 4×shallow/var
+  (0.4–16.5 ppm), 3×faint (TESSMAG 13.7–14.4), 2×bright,
+  6×planet‑normal (P 0.2–1150 d).  Deterministic farthest‑point with
+  TESSMAG‑bucket coverage.
+- **Product pre‑staging** (`tests/agent/stage_products.py`): the exact
+  DV‑XML + federated DVT pair per row staged to one flat dir and
+  verified offline per row (25/25) — both engines consume the *same*
+  seed, and the in-house cold‑cache MAST path is bypassed (its
+  astroquery `Observations.download_file` fails deterministically on
+  this build; the exact‑name portal path works).  All 25 targets have
+  the declared s0014‑s0086 (dvnum 00971) run.
+- **Planet‑aware parity harness** (`tests/agent/engine_check_all_15tce.py`):
+  p2+ jobdirs, `_NN_` trpz tokens, oracle‑row planet match,
+  missing‑production‑dir guard.
+- **Wave‑1 incidents (the original 12), root causes:**
+  (a) The TEC chain's 4 slowest jobs (219788862, 259002982, 436873727,
+  461498857; 48-67 min wall) had `ses_mes` running past the wrapper's
+  3600 s request timeout -> killed -> "no TCE reached a page".  On
+  re-run at low parallelism, 461498857 completed and paged, while
+  219788862 / 259002982 again exceeded the 1 h budget with an empty
+  `ses_mes.log` — a consistent TEC-chain performance stall on these
+  two shallow/marginal signals (candidate for the TEC-team issue
+  list).  Note the triage decision itself is **non-deterministic**:
+  461498857 p1 was AltDetFail in one chain run and PASS in the other
+  (same seed XML/DVT) — extends the existing TEC non-determinism
+  finding (`inhouse/docs/tec_pipeline_issues.md` §1).
+  (b) The in‑house 12/12 cold‑cache run failed at DV‑XML resolution
+  (astroquery `Observations.download_file` local-write bug); the
+  offline re-run (pre-staged products, `--local-only`) then gave
+  9/12 ok in 12-24 s each, with 3 timeouts (198182825, 219788862,
+  233060572) on 12 concurrent heavy jobs + 20 chain workers + the
+  1 300-target screen on the shared 72‑core node.  Isolated
+  re-measurement: the same job completes in **94 s** on an unloaded
+  node — the timeout was CPU starvation of the heaviest fits, not an
+  engine defect.  (The in-house trapezoid minimizer is
+  O(nRestart x maxfev x oN x samplen) numpy work — verified the hot
+  spot is `trapezoid` over the subsampled grid; fine at normal size,
+  starvation-sensitive at 2k-6k transits.  Recorded as
+  performance-known; no code change yet, per the parity-regression
+  gate.)
+- **Strata wave results (25 rows, TEC chain 20 workers):** 13/25 paged,
+  12 vetted-out, 0 errors.  Clean vetted-outs with reasons:
+  235679672 + 271426759 (AltDetFail, the 0.4/16.5 ppm noise-floor and
+  shallow rows, as expected), 1507184470 + 94471007
+  (newMesBelowThresh — incl. the R*≈25 R_sun artifact row: the chain
+  could not detect it at all).  8 rows (347130362, 407131841, the two
+  EB-deep rows; 66545120, 48353358, 441806827, 233547261,
+  233633993, 264305519) hit the 3600 s `ses_mes` budget under 20-worker
+  load (walls 3650-3658 s) — re-running at 8 workers with a 7200 s
+  budget.  In-house pages: 24/25 (235679672 re-running with the heavy
+  four: 198182825, 219788862, 233060572).
+- **p2+ candidate rows — real gate behavior surfaced.**  Of the 4
+  p2+ rows only **TIC 18269802 is a true dual-planet parity pair**
+  (chain paged both p1 *and* p2; triage: p3 SecondaryOfPN_02 → the
+  chain's own dedupe logic).  The others were vetted out as TEC's
+  *secondary detection* (new triage codes observed, for the TEC-team
+  list): 286548040 p2 + 258827113 p2 → `SecondaryOfPN_01`; 287193769
+  p2-p5 → AltDetFail.  The in-house engine pages those candidates
+  regardless (gate-difference outcome class, like 368886679).
+- **Worker scaling (answering "why only 12 on 72 cores?"):** 12 was a
+  conservative ceiling guess, not a system limit.  The real ceilings:
+  shared-node CPU contention (starved 3 heavy in-house fits once) and
+  the TEC `ses_mes` 1 h budget under load.  20+20 workers per wave ran
+  without incident; heavy re-runs deliberately drop to 8/4 workers.
+
+### S14‑86 out-of-batch sample tooling (wave 1, first 12)
+(v1; entry retro-added — the merge of `add-s14-86-ext-sample`,
+`25a8953`, did not carry a CHANGELOG entry.)
+
+- Diverse out-of-batch TCE picker (`tests/agent/
+  pick_s14_86_candidates.py`): 66 TCEs screened of the 10 402‑target
+  S14‑86 run catalog, 12 plausible-planet picks (P 0.21–370 d, depth
+  8.4–2 822 ppm, b 0.06–0.99, ~3–~5 955 transits), excluding the 8
+  anchored-batch S14‑86 TCEs.  CSV `data/tec_run_inputs_s14_86_ext_20261027.csv`.
+- Parity harness made env-parameterized (`EC_CHAIN/EC_ARTS/EC_CSV/EC_OUT`)
+  so any batch can be checked: `tests/agent/engine_check_all_15tce.py`.
+- DV‑XML seed-parsing lessons recorded in the picker: read the FIRST
+  `allTransitsFit` per `planetResults` block only (later re-fit sub-blocks
+  clobber `planetRadiusEarthRadii→0` and inflate depths ~10×); `planetary`
+  parameters live in `<dv:modelParameter fitted= name= uncertainty=
+  value=>` (attribute order varies — do not regex a fixed order);
+  cadence span from header `startCadence`/`endCadence` (720 cadences/day).
 
 ### Pre-share hardening: determinism + degenerate-input sweeps; two latent engine fixes
 Robustness pass ahead of sharing with the SPOC / TESS‑MIT SMEs

@@ -193,7 +193,106 @@ anchored-batch pages): 3 in-process runs + BLAS/OpenMP thread budgets
 1 and 4 all bit-identical (IEEE `==`) on all 11 stats; NaN stats are
 explicitly flagged, never masked by float equality.
 
-## Consequences / guardrails
+## Population-coverage sample v2: class-stratified S14-86 sample (2026-10-27)
+
+ The first out-of-batch sample (12 "plausible-planet" TCEs) was the
+ wrong frame: the share-readiness question is how the engine behaves on
+ the *full phenomenology* of the SPOC TCC list, not just clean
+ transits.  The sample was redesigned (`tests/agent/
+ pick_s14_86_strata_v2.py`) around explicit strata:
+
+ - **p2+ candidates** (planet number 2,3,...; the SPOC list carries up
+   to 6 co-detected candidates on one target — we must exercise those,
+   not only the first-detected TCE);
+ - **eclipse-binary-like** (depth >= ~8 %, incl. one > 100 % depth,
+   i.e. a background-EB/blend signature);
+ - **blend/artifact fits** (Rp > 40 R_earth, fitted R* up to ~61 R_sun
+   — the catalog's garbage-fit corner);
+ - **shallow/variability-like** (0.4-30 ppm, incl. noise-floor
+   signals);
+ - **faint** (TESSMAG > 13.5, the instrumental-noise regime, incl. a
+   17.8 mag) and **bright** (< 11, saturation-adjacent);
+ - **planet-normal**, spread over P 0.2-1150 d, depth 0.4-7 700 ppm,
+   Rp 0.1-30 R_earth, b 0.01-0.99.
+
+ Selection: 25 rows from a 1 299-TCE screened pool (stride-8 sample of
+ the 10 402-target run catalog), per-stratum deterministic
+ farthest-point in (logP, logdepth, logRp, TESSMAG, b, logntrans),
+ with TESSMAG-bucket coverage (<11/11-12/12-13.5/>13.5 each >= 2).
+
+ Two infrastructure decisions locked in by this redesign:
+
+ 1. **TESSMAG source.** The DV XML carries no photometry; the SPOC
+    DVT FITS primary header does (``TESSMAG``).  Screening uses a
+    ~256 KB HTTP range read of the DVT (header only) so 1 300
+    targets' magnitudes cost ~300 MB, not ~100 GB; the final values
+    are re-read from the full staged DVT.
+ 2. **Pre-staged, identical seeds for both engines.**
+    `tests/agent/stage_products.py` stages the exact DV-XML +
+    federated DVT pair each engine will consume into one flat dir
+    (`--xml-dir`/`--fits-dir`, verified offline per row).  Rationale:
+    (a) the in-house wrapper's cold-cache MAST resolution is broken
+    via astroquery's `Observations.download_file` (deterministic
+    `FileNotFoundError` on this astroquery build — the search finds
+    the product, the local write path fails; the exact-name portal
+    download works); (b) the per-sector scan picks *different*
+    reprocessing runs per target (s0014-s0050/55/60/78/86 exist for
+    the same TCEs), so letting the two engines resolve independently
+    risks a parity comparison across different seeds.  Pre-staging
+    pins both engines to the same seed XML and DVT.
+
+  ### Parity results (2026-10-28)
+
+ Read-only rollup of the evidence this sample produced: `tests/agent/
+ strata_parity_summary.py` recomputes everything below from the staged
+ artifacts (no engine is re-run; the JSON lands at `<scratch>/
+ strata_parity_summary.json`; paths are overridable per `agent_env.py`).
+ All 27 *requested candidates* (25 distinct TCEs; 258827113 carries
+ p2/p3/p4) sort into four clean classes:
+
+ | Class | n | Meaning |
+ |---|---|---|
+ | **both paged the SAME candidate** | 10 (9×p1 + 18269802 p2) | direct parity; line-by-line comparable |
+ | **TEC chain not paged, in-house paged** | 11 (all p1) | the chain gave up on that target (multi-candidate `ses_mes` stall / flux-triage gate) — a **TEC pipeline issue, not a parity defect** (reported, not ported) |
+ | **candidate-gating** | 3 (258827113 p2, 286548040 p2, 287193769 p5) | the chain vetted the requested candidate out (`SecondaryOfPN_01` / `AltDetFail`) and paged the **primary (pn=1)**; in-house paged the requested one — a **triage-gating difference**, exactly what the p2+ stratum was meant to exercise |
+ | **neither paged** | 3 (258827113 p3, p4; 235679672 p1) | not paged by either engine |
+
+ **Direct parity (the 10 both-paged candidates).**  Nine of the ten agree
+ to about 1–8 % (worst 8.4 % on Sec) on both the median and
+ alternate-detrended pages; their remaining disagreements sit on statistics
+ already tracked as open items (**DMM** up to ~78 % on `53076211` med,
+ **TAT** up to ~23 % on `33530577` alt plus a zero-vs-nonzero edge on
+ `94119244`, **Pos** up to ~22 % on `85466025` alt) — i.e. the diverse
+ sample does **not** expose a new population-wide discrepancy on primary
+ candidates.
+
+ The **tenth** — `18269802` p2, the one row where both engines page a
+ co-detected secondary (a ~11.9-d dual; the two periods agree to ~0.1 %, so
+ it is the *same object*, not a candidate-matching artifact) — is the
+ **single worst row of the sample**: Pri/Sec/Ter differ by a factor of ~2
+ (the in-house alternate-page significance even sign-flips, e.g. alt Pri
+ TEC +15.3 vs in-house −1.1), and TAT / Shape / DMM diverge.  So
+ **co-detected p2+ candidates are where in-house parity is currently
+ weakest**, and this is a real fit/statistics divergence on a genuine
+ second planet — the top follow-up for this sample (deep-dive below).
+
+ The p2+ stratum therefore surfaces **both** phenomena: where the
+ candidate is a genuine co-detected planet it is paged by both engines
+ (18269802) and is the worst parity case; where the requested candidate is
+ vetted out as a secondary detection (the other p2+/p5 rows) the chain keeps
+ the primary, a **triage-gating difference** (the `SecondaryOfPN_*` /
+ `AltDetFail` codes in `inhouse/docs/tec_pipeline_issues.md`), not an
+ engine defect.  Core-statistics parity holds across the full phenomenology
+ exercised here (EB-like, blends, shallow, bright and faint).
+
+ **Reproducible deep-dive.**  Per-statistic engine fidelity at identical
+ seeds (in-house vs the as-is C++ `modshift` binary; the port-fidelity
+ residual `engine_gap` separated from fit-basin differences) lives in
+ `tests/agent/engine_check_all_15tce.py` (planet-aware; `EC_CHAIN` /
+ `EC_ARTS` / `EC_CSV` / `EC_OUT`), with the runbook in
+ `inhouse/docs/reproduce_evidence.md`.
+
+ ## Consequences / guardrails
 
 1. **Parity is a regression gate.** `tests/agent/tec_ref_compare_15tce.py`
    (seeded TEC batch vs 10‑16 TEC ref vs in-house) must be re-run after
@@ -242,3 +341,18 @@ explicitly flagged, never masked by float equality.
 - 15-TCE parity harness: `tests/agent/tec_ref_compare_15tce.py`
   (commit `4fd41a4`), summary JSON
   `/tmp/opencode/parity_15tce_seeded.json`.
+- Population-coverage sample v2 (this redesign): strata picker
+  `tests/agent/pick_s14_86_strata_v2.py`, product pre-stager
+  `tests/agent/stage_products.py`, planet-aware parity harness
+  `tests/agent/engine_check_all_15tce.py` (EC_CHAIN / EC_ARTS / EC_CSV /
+  EC_OUT env-parameterized, planet-2+ aware), and the read-only parity
+  rollup `tests/agent/strata_parity_summary.py` (paging matrix +
+  per-candidate classes + comparable parity; JSON at
+  `<scratch>/strata_parity_summary.json`).
+- Reproducibility: `inhouse/docs/reproduce_evidence.md` runbook +
+  `tests/agent/agent_env.py` (TEC_REPO / TEC_SCRATCH / EC_REF
+  indirection; evidence scripts carry no unoverridable node paths).
+- In-house wrapper cold-cache MAST resolution bug (astroquery
+  `Observations.download_file` local-write failure): §Population-
+  coverage sample v2, decision (2) — pre-staging is the mitigation; a
+  code fix in `inhouse/tec_page_wrapper.py` is tracked as follow-up.

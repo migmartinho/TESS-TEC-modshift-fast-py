@@ -8,9 +8,12 @@ Reproduces, for a given file and (P, To):
   * nintrans = count of points with tstart < phase < tend (full stride).
 
 Verified 1:1 against the as-is C++ binary (gate values to 1e-9):
-  347538174 alt  (6.802646186, 2698.971860576): gate [-0.061254594, +0.061469494]
-  38680052  alt  (0.674349706, 2036.439166500): gate [-0.020126758, +0.020126758] (mirror)
-  38680052  med  (0.674349682, 2036.444766000): gate [-0.025523640, +0.025523640] (mirror)
+  347538174 alt  (6.802646186, 2698.971860576):
+      gate [-0.061254594, +0.061469494]
+  38680052  alt  (0.674349706, 2036.439166500): gate
+      [-0.020126758, +0.020126758] (mirror)
+  38680052  med  (0.674349682, 2036.444766000): gate
+      [-0.025523640, +0.025523640] (mirror)
 
 Run directly for the parity diagnostic + invariance demo on 347538174
 (delete one far OOT base point -> the gate flips even though the transit
@@ -19,10 +22,15 @@ region is untouched; confirmed with the real C++ binary: pri
 """
 
 import os
+import sys
 
 import numpy as np
 
-REPO = "/nobackupp19/msaragoc/work_dir/TESS-ExoClass"
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import agent_env  # noqa: E402  (local tests/agent support module)
+
+REPO = agent_env.repo()
+SCRATCH = agent_env.scratch()
 ART = REPO + "/runs/tec_chain_15tce_seeded_2026-10-26"
 
 
@@ -130,10 +138,10 @@ def main() -> None:
               and r["nintrans_raw"] == nt_exp)
         print(f"{tic16[-6:]} f{idx}: sim gate "
               f"[{r['tstart']:.9f}, {r['tend']:.9f}] mirror={r['mirrored']} "
-              f"nintrans={r['nintrans_raw']}  first_dev@idx={r['first_dev_idx']} "
-              f"({r['tstart_par']})")
-        print(f"     C++ gate [{ts_exp:.9f}, {te_exp:.9f}] nintrans={nt_exp} "
-              f"-> {'REPRODUCED' if ok else 'MISMATCH (gate only counted raw)'}")
+              "nintrans=%d first_dev@idx=%d (%s)"
+              % (r['nintrans_raw'], r['first_dev_idx'], r['tstart_par']))
+        print(f"     C++ gate [{ts_exp:.9f}, {te_exp:.9f}] nintrans={nt_exp}")
+        print(f"     -> {'REPRODUCED' if ok else 'MISMATCH (gate only raw)'}")
         print(f"     in-house gate [{ts_ih:.9f}, {te_ih:.9f}]")
 
     print()
@@ -146,9 +154,10 @@ def main() -> None:
     _md = a[_order, 2]
     for target in (-0.062334134, -0.061254594, -0.060737690):
         k = int(np.argmin(np.abs(_ph - target)))
-        print(f"  phase ~{_ph[k]:+.9f} at sorted-index {k} "
-              f"({'EVEN -> seen by C++' if k % 2 == 0 else 'ODD   -> SKIPPED by C++'}), "
-              f"model={_md[k]:+.6f}")
+        print(f"  phase ~{_ph[k]:+.9f} at sorted-index {k}")
+        tag = ("EVEN -> seen by C++" if k % 2 == 0
+               else "ODD -> SKIPPED by C++")
+        print("    %s  model=%+.6f" % (tag, _md[k]))
 
     print()
     print("=== invariance demo: 347538174 alt, delete one OOT base point ===")
@@ -156,8 +165,8 @@ def main() -> None:
     p, to = 6.802646186, 2698.971860576
     phase = c_phase(a[:, 0], p, to)
     base = np.abs(a[:, 2]) <= 1e-12
-    # A base point that sorts BEFORE the leading-edge dev point (phase < -0.07):
-    # dropping it shifts the index parity of the whole dev region.
+    # A base point that sorts BEFORE the leading-edge dev point (phase <
+    # -0.07): dropping it shifts the index parity of the whole dev region.
     cands = np.where(base & (phase < -0.07))[0]
     idx = int(cands[len(cands) // 2])
     t_drop, ph_drop, m_drop = a[idx, 0], phase[idx], a[idx, 2]
@@ -169,8 +178,9 @@ def main() -> None:
           f"mirror={r2['mirrored']} nintrans={r2['nintrans_raw']}")
 
     # Variant file (same 6-dp format) for the real C++ binary.
-    out = "/tmp/opencode/parity_demo/tess_trpzdfit_0000000347538174_01_2_drop1.txt"
-    os.makedirs("/tmp/opencode/parity_demo", exist_ok=True)
+    out = os.path.join(SCRATCH, "parity_demo",
+                       "tess_trpzdfit_0000000347538174_01_2_drop1.txt")
+    os.makedirs(os.path.dirname(out), exist_ok=True)
     np.savetxt(out, a2, fmt="%.6f")
     print("WROTE", out)
 

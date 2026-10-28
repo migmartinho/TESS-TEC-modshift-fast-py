@@ -88,6 +88,18 @@ reference. Re‑production command:
 remains unseeded (AGENTS.md: report before changing; decision recorded in
 `CHANGELOG.md` Open items).
 
+**Extension (2026-10-27, out-of-batch S14-86):** the non-determinism is
+not confined to the trapezoid fit — a **flux-triage decision flipped
+between two full chain runs on identical inputs**: TIC 461498857 p1
+(8.4 ppm, 2 co-detected candidates) was `AltDetFail` in one run and
+`PASS` (paged) in a re-run an hour later — same seed XML (s0014-s0050,
+dvnum 00611), same DVT, same code, 12 then 4 workers
+(evidence: `/tmp/opencode/chain_s14_86_ext_20261027/0000000461498857_
+p1_S14-86_2min/spoc_fluxtriage_*.txt` [AltDetFail, wave 1] vs
+`/tmp/opencode/chain_s14_86_retry4/0000000461498857_p1_S14-86_2min/
+spoc_fluxtriage_*.txt` [PASS]). Root cause (upstream-step randomness vs
+triage's own stochasticity) not yet isolated.
+
 ## 2. Fit‑implementation weaknesses
 
 - **[BUG] Tolerances not applied.** `pgmcmc.py` L848–852 passes
@@ -225,6 +237,19 @@ remains unseeded (AGENTS.md: report before changing; decision recorded in
    line, no error in the usual sense) — any operator must set the step
    budget well above the observed maximum (the wrapper now exposes
    `--req-timeout`/`--opt-timeout` for exactly this).
+
+  9. **SES wall time, worse corner (2026-10-27, S14-86 out-batch)**:
+     multi-candidate targets with shallow signals push `ses_mes` *past a
+     full hour budget* -- TIC 219788862 (2 candidates, 25 ppm, 1.0 d) and
+     TIC 259002982 (4 candidates, P=98.9 d) exceeded the 3600 s request
+     timeout in **both consecutive waves** (48-67 min wall; empty
+     `ses_mes.log`; no triage output at all), while borderliner 461498857
+     (2 candidates, 8.4 ppm) passed only in the slower, less-contended
+     wave (see the 2026-10-27 extension in section 1). Pattern: `ses_mes` cost grows
+     with the number of co-detected candidates on a weak signal; the step is
+     serial and unlogged, so the stall cannot be attributed. Any run of a
+     multi-candidate TCC list must budget accordingly (or the step needs
+     per-visit logging upstream).
 
 ## 6. What we run locally (adaptations, all job‑scoped)
 
