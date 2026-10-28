@@ -434,6 +434,33 @@ accepted To-knife-edge class).  Use it whenever the chain jobdir is
 present and byte-parity on hard targets is the goal; `--dvt` remains
 the standalone-production path.
 
+## Configuration decision: transparent tunables in a shared YAML (2026-10-28)
+User request: the statistical-test thresholds, window parameters and
+other decision arguments must be **visible to the user** and come from a
+**configuration YAML that travels with the run outputs**.  Decision and
+scope:
+
+- **Single source of truth:** `inhouse/config.yaml` (documented,
+  commented, chain-parity knobs marked `(parity)`), loaded/validated by
+  `inhouse/config.py` whose `DEFAULTS` are the engine's shipped values.
+  Unknown keys and type errors are hard errors; partial override files
+  are supported (`--config`).
+- **Zero behaviour change by default:** with the bundled file (or none)
+  the engine is bit-identical to before — verified on `18269802` p2 and
+  the `64214215` anchor (every stat, flag and fit value; smthparm
+  byte-identical).  Changing a `(parity)`-marked knob moves the
+  in-house result away from the TEC oracle **by design** — such runs
+  are sensitivity studies, and the anchor parity gate will fail.
+- **Shared with outputs:** `<page-stem>.config.yaml` (resolved values +
+  provenance: source, git, target, timestamp) next to the PDFs and the
+  resolved config inside each `.stats.json` (`config`, `config_source`);
+  the batch wrapper records the config per job, and the stats CSV reads
+  each page's own `flag_dmm_max`/`flag_shape_max` when embedded.
+- Liveness proven (a threshold override flips the red flag without
+  moving stats; a window override moves 31/41 stats); regression suite
+  `tests/agent/test_config_parity.py`.  Docs:
+  `inhouse/docs/modshift_page.md` §14.  Branch `feature-config-yaml`.
+
 ## Related records
 
 - **TEC tstart/tend scan defect report (for forwarding upstream):**

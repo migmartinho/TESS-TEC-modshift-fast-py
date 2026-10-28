@@ -1,0 +1,254 @@
+# ============================================================================
+#  inhouse pipeline -- tunable configuration
+# ============================================================================
+#  Every decision the in-house modshift engine makes that is NOT forced by
+#  the input data lives in this file: the statistical-test thresholds, the
+#  window parameters, the detrending/conditioning arguments, the trapezoid
+#  fit settings, and the fallback model + page-rendering parameters.
+#
+#  HOW IT WORKS
+#  ------------
+#  * The driver (inhouse/modshift_tess.py) loads this file by default
+#    (override with `--config OTHER.yaml`).  Every value here is the value
+#    the engine actually applies -- nothing hidden in the code.
+#  * Defaults in the code (inhouse/config.py: DEFAULTS) are IDENTICAL to
+#    the values below: deleting a key (or the whole file) restores the
+#    parity-verified behaviour.  A partial file is fine -- absent keys take
+#    their default.
+#  * Unknown keys and type errors are HARD ERRORS (a silently-ignored
+#    typo would corrupt a parity run).
+#  * THE EFFECTIVE CONFIG OF A RUN IS COPIED TO THE RUN OUTPUTS:
+#      - every page gets a  <page-stem>.config.yaml  (resolved values +
+#        provenance: source file, git commit, target, timestamp)
+#      - every <page>.stats.json  carries the same resolved config under
+#        its "config" key.
+#  So a page, its statistics, and the exact knobs that produced them travel
+#  together into handoff.
+#
+#  UNITY / SEPARATION OF CONCERNS
+#  ------------------------------
+#  The values marked "(parity)" are the TEC chain's own constants
+#  (modshift.cpp / ses_mes_stats.py / fluxts_conditioning.py /
+#  modshift_test.py / pgmcmc.py).  Changing one of them moves the in-house
+#  result AWAY from the TEC chain -- do so only with intent (e.g. a
+#  sensitivity study); the parity gate on the anchor targets will then
+#  fail, by design.
+#
+#  Section index
+#  -------------
+#    conditioning          flux conditioning (smoothn detrend of PDCSAP;
+#                          the iteration-2 'alt' flux)
+#    median_conditioning   DV-median-filter flux emulation (the iteration-1
+#                          'med' flux on the --lc path)
+#    stats                 the model-shift statistics engine (Pri/Sec/Ter/Pos,
+#                          FA1/FA2, FRed, Odd-Evn, DMM, Shape, TAT + the
+#                          red-flag thresholds)
+#    fit                   the TEC trapezoid fit (To, depth, T14, T23)
+#    model                 fallback models (SPOC/TLS limb-darkened fit,
+#                          analytic trapezoid)
+#    page                  page rendering (binned curve, size, DPI)
+# ============================================================================
+
+# ----------------------------------------------------------------------------
+# 1. Flux conditioning -- the smoothn detrend of the SPOC PDCSAP light curve
+#    (inhouse/dvt_fluxes.py -> inhouse/tec_detrend.py, TEC's own smoothn).
+#    These are the chain's ses_mes_stats / fluxts_conditioning values (parity).
+# ----------------------------------------------------------------------------
+conditioning:
+  cad_per_hour: 6                  # cadences per hour for the transit-protect
+                                   # window sizing (TESS 2-min SPOC: 6; parity)
+  resamp: null                     # DVT resample factor (1 = native grid).
+                                   # null = auto-normalised to a ~10-minute
+                                   # point grid (the chain's 2-minute/20-min
+                                   # normalisation).  An int forces it.
+  median_filter_scale: 10          # initial median-filter window =
+                                   # durat * median_filter_scale cadences
+                                   # (durat = cad_per_hour x search duration);
+                                   # used only to estimate the smoothing
+                                   # strength (parity: medfiltScaleFac=10)
+  gap_threshold_cadences: 5        # valid-cadence gaps longer than this are
+                                   # smoothed as separate pieces (parity)
+  edge_examine_window_cadences: 8  # cadences at each piece edge examined for
+                                   # wild data (parity: edgeExamWindow=8)
+  edge_outlier_sigma: 6.0          # positive outlier (> this x local MAD in
+                                   # the edge window) that triggers edge fix
+                                   # (parity: edgeSig=6.0)
+  edge_min_cadences: 50            # pieces shorter than this skip edge fixing
+                                   # (parity: edgeMinCad=50)
+  fix_edge: true                   # apply the bad-edge correction at all
+                                   # (parity: fixEdge=True)
+  smoothing_circular_shift: 20     # circular shift in the smoothing-parameter
+                                   # scaling (parity: filterCircularShift=20)
+  edge_resmooth_divisor: 100.0     # edge re-smoothed with smthparm/divisor
+                                   # (parity: smthparm/100.0)
+  max_search_duration_hours: 15.0  # cap on the smoothing-window duration,
+                                   # searchDur = min(max(pulsedur, fitdur),
+                                   # this) (parity: 15.0 in ses_mes_stats)
+
+# ----------------------------------------------------------------------------
+# 2. DV-median-filter flux (--lc light-curve path only; the 'med' page when
+#    no DVT product exists).  Emulates the chain's DV median conditioning:
+#    isolated spikes (deviating from the local median) are replaced by the
+#    local median, transits protected.
+# ----------------------------------------------------------------------------
+median_conditioning:
+  window_half_points: 2            # local median taken over this many points
+                                   # on each side
+  outlier_sigma: 4.0               # replace points farther than this x local
+                                   # MAD from their local median
+  width_phase_dur_factor: 1.5      # transit width used for protection, in
+                                   # phase: 1.5 x (T14 / period)
+  protect_width_factor: 2.5        # protect points within this x that width
+                                   # of phase 0 (primary) and 0.5 (secondary)
+
+# ----------------------------------------------------------------------------
+# 3. Model-shift statistics engine (inhouse/modshift_page.py).
+#    The 17 reported statistics:  Pri, Sec, Ter, Pos, FA1, FA2, FRed,
+#    Pri-Ter, Pri-Pos, Sec-Ter, Sec-Pos, Odd-Evn, DMM, Shape, TAT.
+#    (Column meanings: inhouse/docs/stat_tests.md)
+# ----------------------------------------------------------------------------
+stats:
+  # -- DO_SHIFT outlier rejection (before the chi2 shift scan) --------------
+  outlier_rejection_window_days: 0.02043981   # +/- neighbourhood (DAYS) for the
+                                   # per-point local-median MAD rejection;
+                                   # the C++ "detrenddur" (parity: L602 FIXED)
+  # The rejection level itself is data-adaptive, NOT a knob: a point is
+  # rejected when |resid - local median| > sqrt(2)*inverfc(1/n) x sigma,
+  # the C++'s own formula (parity).
+  flat_model_gate: 1.0e-10         # in-transit model floor: below this the
+                                   # transit is "flat" and the statistics are
+                                   # undefined (parity: the C++ 1e-10 gate)
+  fallback_half_duration_days: 0.0208333      # geometry fallback half-duration
+                                   # (days, 30 min) when the model gives no
+                                   # in-transit width (parity: C++ half=0.0208333)
+
+  # -- event-finding bands in the chi2 shift scan ----------------------------
+  # A candidate phase is "inside the primary" when it falls in
+  #   [pri + f*tstart, pri + f*tend]  (also +/- one period copies);
+  #   tstart/tend = the reference transit's in-transit edges (days).
+  scan_pri_sec_width_fac: 4.0      # f for the primary and for the secondary
+                                   # band (parity: C++ wf=4.0)
+  scan_tertiary_width_fac: 4.0     # tertiary = best chi2 OUTSIDE these wider
+                                   # pri/sec bands (parity: C++ 4.0)
+  scan_positive_width_fac: 6.0     # positive peak = worst chi2 OUTSIDE these
+                                   # (parity: C++ 6.0)
+
+  # -- chi2med / FRed reference pool -----------------------------------------
+  pool_width_fac_start: 2.0        # pool = all phases outside the pri/sec
+                                   # bands widened by this x their width
+                                   # (parity: C++ starts widthfac=2.0)
+  pool_width_fac_step: 0.01        # if the pool is too small, widen by this
+                                   # per pass (parity: C++ -=0.01)
+  pool_min_data_fraction: 0.1      # widen until the pool holds at least this
+                                   # fraction of all points (parity: 0.1*N)
+
+  # -- false-alarm thresholds (FA1 / FA2) ------------------------------------
+  # FA1 = sqrt(2)*inverfc( T14 / (P x fa1_trials) )   (e.g. ~5.3 for P~10 d,
+  #     T14~1 h -- the in-transit trial count behind the per-transit tests)
+  # FA2 = sqrt(2)*inverfc( T14 / (P x fa2_trials) )   (e.g. ~3.1)
+  # They are the "how many sigma should a shift be" bars the flag rules
+  # below use (Pri/Sec/Ter/Pos, Odd-Evn, TAT and the cross-difference
+  # tests Pri-Ter/Pri-Pos/Sec-Ter/Sec-Pos).
+  fa1_trials: 20000                # trials underlying FA1 (~20,000-transit
+                                   # trial count; parity: C++ 20000.0)
+  fa2_trials: 1                    # trials underlying FA2 (single-transit;
+                                   # parity: C++ 1.0)
+
+  # -- DMM (depth mean/median per transit) -----------------------------------
+  dmm_width_dur_fac: 1.5           # per-event depth window = this x the
+                                   # transit width (parity: C++ 1.5*dur)
+  dmm_min_in_transit_points: 2     # an event counts only with at least this
+                                   # many in-transit model points (parity: j>1)
+
+  # -- RED-FLAG thresholds (the "fail" column of the page and of the stats CSV)
+  flag_dmm_max: 1.5                # flag DMM  when dmm  > 1.5  (parity: C++
+                                   # PLOT L984-1024)
+  flag_shape_max: 0.3              # flag Shape when shape > 0.3 (parity: ibid.)
+  # (The other flags use FA1/FA2 from above; e.g. flag Odd-Evn when
+  #  odd-even > FA1, flag TAT when TAT > FA1, flag Pri when pri/fred < FA1.)
+
+  # -- binned curve -----------------------------------------------------------
+  bin_min_width_phase: 1.0e-4      # floor on bin width (period units) for the
+                                   # binned light-curve rows (numeric guard)
+
+# ----------------------------------------------------------------------------
+# 4. Trapezoid fit (To, depth, T14, T23) -- the TEC chain's own minimiser
+#    (inhouse/trpz_fit.py; modshift_page.trpz_fit).  Everything here mirrors
+#    the chain's ioblk setup (parity); changing them moves the in-house fit
+#    away from the TEC oracle.
+# ----------------------------------------------------------------------------
+fit:
+  n_random_starts: 6               # multi-start Nelder-Mead (parity: 6)
+  rng_seed: 20261026               # RNG seed for the random starts.  PARITY:
+                                   # the chain re-seeds numpy with exactly
+                                   # this value before every fit (modshift_test
+                                   # L423-428), so both sides draw the same
+                                   # 6 starts.  Do not change for parity runs.
+  cadence_subsample: 15            # the in-transit model is evaluated at this
+                                   # many subsamples per cadence (parity: 15)
+  fit_region_dur_fac: 4.0          # chi2 is computed over |phase| <= this x
+                                   # (T14/P) -- the fit region (parity: 4.0)
+  subsample_window_dur_fac: 1.5    # only points within this x (T14/P) of a
+                                   # transit get the extra subsampling
+                                   # (parity: 1.5)
+  oot_exclude_phase: 0.25          # points beyond this phase distance from a
+                                   # transit (cycle units) are dropped from
+                                   # the chi2 (parity: the C++ 0.25 cut)
+  littleT_seed_frac: 0.3           # T23 seed = 0.3 x T14 seed (parity)
+  depth_seed_fallback_frac: 0.002  # depth seed (ratio) when the in-transit
+                                   # dip cannot be measured (parity: 2e-3)
+  depth_dip_half_width_dur_fac: 0.5  # "in transit" for the dip estimate:
+                                   # |phase| < 0.5 x (T14/P) (parity)
+  depth_oot_band_phase: [0.1, 0.25]  # "out of transit" band (|phase| cycles)
+                                   # for the dip estimate (parity)
+  min_points: 20                   # minimum (time,flux) points to attempt
+                                   # (parity guard in trpz_fit)
+  period_bound_days: 0.1           # period is FIXED, searched in seed +/- 0.1 d
+                                   # (parity: per +/- 0.1)
+  epoch_bound_dur_fac: 1.0         # To searched in seed +/- 1.0 x T14 seed
+                                   # (parity)
+  depth_bound_max_seed_fac: 10.0   # depth searched in [0, 10 x depth seed]
+                                   # (parity: d0*10.0)
+  bigT_bound_min_dur_fac: 0.1      # T14 searched in [0.1 x seed .. (below)]
+  bigT_bound_max_dur_fac: 3.0      #                        .. 3.0 x seed]
+                                   # (parity: durday*0.1 / durday*3.0)
+  minimizer_xtol: 1.0e-5           # Nelder-Mead tolerances (parity)
+  minimizer_ftol: 1.0e-5
+  minimizer_maxiter: 2000
+  minimizer_maxfev: 2000
+
+# ----------------------------------------------------------------------------
+# 5. Fallback models (used ONLY when the DV XML does not carry the SPOC shape
+#    -- the production --dvt/--chain-lc path uses the DV-XML b, rp, u, law).
+# ----------------------------------------------------------------------------
+model:
+  limb_u_default: [0.5, 0.35]      # limb-darkening coefficients when the DV
+                                   # XML gives none (generic TESS quadratic)
+  limb_law_default: quadratic      # limb-darkening law (unif/lin/quad/sqrt/
+                                   # log/exp/power2/nonlinear)
+  fit_window_half_dur_fac: 3.0     # where to fit (b, rp): near the primary,
+                                   # within this x half-transit width
+  fit_window_half_dur_fac_wide: 6.0  # retry with this wider window when the
+                                   # narrow one has too few points
+  fit_min_points: 8                # minimum points for the (b, rp) fit, else
+                                   # the analytic trapezoid fallback
+  b_range: [0.02, 1.6]             # search range for impact parameter b
+  rp_range: [0.01, 0.12]           # search range for radius ratio rp
+  starts_b_rp:                     # multi-start points (b, rp) for the fit
+    - [0.20, 0.030]
+    - [0.35, 0.040]
+    - [0.50, 0.045]
+    - [0.70, 0.050]
+    - [0.85, 0.055]
+  fit_xtol: 5.0e-4                 # (b, rp) Nelder-Mead tolerances
+  fit_fatol: 1.0e-9
+  fit_maxiter: 250
+  trapezoid_ingress_frac: 0.3      # analytic trapezoid: T23 = 0.3 x T14
+
+# ----------------------------------------------------------------------------
+# 6. Page rendering (cosmetic; no effect on the statistics)
+# ----------------------------------------------------------------------------
+page:
+  bins_per_transit: 10             # binned-curve bins per transit width
+  figsize: [8.5, 13.8]             # page size, inches
+  dpi: 150                         # raster resolution

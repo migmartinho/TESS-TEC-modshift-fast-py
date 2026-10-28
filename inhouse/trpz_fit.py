@@ -420,8 +420,17 @@ def pgmcmc_run_minimizer(
     ioblk: pgmcmc_ioblk,
     nIter: int,
     startLocs: np.ndarray | None = None,
+    xtol: float = 1e-5,
+    ftol: float = 1e-5,
+    maxiter: int = 2000,
+    maxfev: int = 2000,
 ) -> pgmcmc_ioblk:
-    """nIter random-start Nelder-Mead, keep best chi2 (L816-881, verbatim)."""
+    """nIter random-start Nelder-Mead, keep best chi2 (L816-881, verbatim).
+
+    The Nelder-Mead tolerances (``xtol``/``ftol``/``maxiter``/``maxfev``)
+    previously lived as hard-coded literals; they are now keyword
+    parameters with the chain's parity values as defaults.
+    """
     bestChi2s = np.zeros(nIter)
     bestParameters = np.zeros((ioblk.physvals.size, nIter))
     gdFits = np.zeros(nIter, dtype=np.bool_)
@@ -445,7 +454,7 @@ def pgmcmc_run_minimizer(
         ioblk, err = boundedvals(ioblk)
         startParameters = ioblk.boundedvals[ioblk.mcmc.paridx]
         usemethod = 'Nelder-Mead'
-        useoptions = {'xtol': 1e-5, 'ftol': 1e-5, 'maxiter': 2000, 'maxfev': 2000}
+        useoptions = {'xtol': xtol, 'ftol': ftol, 'maxiter': maxiter, 'maxfev': maxfev}
         allOutput = opt.minimize(minimizer_likehood, startParameters, args=(ioblk,),
                                  method=usemethod, options=useoptions)
         ioblk.boundedvals[ioblk.mcmc.paridx] = allOutput['x']

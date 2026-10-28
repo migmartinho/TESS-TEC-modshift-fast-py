@@ -59,6 +59,7 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 import tlc_model  # noqa: E402
+import config  # noqa: E402  (cfgget: read a config section with parity fallback)
 
 
 # ============================================================================
@@ -185,10 +186,15 @@ def _outlier_keep(resid: np.ndarray, phase: np.ndarray,
 #  Geometry (main L179-234).  All returned phase quantities are in DAYS.
 # ============================================================================
 def _center_and_geometry(t: np.ndarray, flux: np.ndarray, model: np.ndarray,
-                         period: float, epoch: float) -> dict[str, Any]:
+                         period: float, epoch: float,
+                         st: dict | None = None) -> dict[str, Any]:
     """Step the epoch back into the data span and derive the shared
     transit-geometry dict: relative flux/model arrays (C++ zero
     baseline), tstart/tend in days, duration, fullmoddepth and cadence.
+
+    `st` is the (optional) `stats` config section (inhouse/config.py); the
+    only key read here is `fallback_half_duration_days` (the geometry
+    fallback when the model has no in-transit width).
     """
     t = np.asarray(t, float)
     flux = np.asarray(flux, float)
@@ -240,7 +246,7 @@ def _center_and_geometry(t: np.ndarray, flux: np.ndarray, model: np.ndarray,
         # (all 30 anchored-batch pages; see tests/agent/gate_branch_probe.py).
         duration = tend - tstart
     else:                                                    # L224-228
-        half = 0.0208333
+        half = config.cfgget(st, "fallback_half_duration_days", 0.0208333)
         tstart, tend, duration = -half, half, 2 * half
 
     mid_all = int(np.argmin(np.abs(phase_d)))
@@ -256,10 +262,15 @@ def _center_and_geometry(t: np.ndarray, flux: np.ndarray, model: np.ndarray,
 #  DO_SHIFT (L529-897)
 # ============================================================================
 def _do_shift(t: np.ndarray, flux_rel: np.ndarray, model_rel: np.ndarray,
-              geom: dict[str, Any]) -> dict[str, Any]:
+              geom: dict[str, Any], st: dict | None = None) -> dict[str, Any]:
     """DO_SHIFT (modshift.cpp L529-897) port: MAD-reject outliers, scale the
     model, then scan all phase shifts for the best chi2 at the primary,
     secondary, tertiary and positive peak.
+
+    `st` is the (optional) `stats` config section (inhouse/config.py); the
+    keys read here are the outlier-rejection window, the no-signal gate,
+    the event-finding band width factors, the chi2med/FRed pool parameters
+    and the FA1/FA2 trial counts.  All fall back to the parity values.
 
     Returns a result dict (ok, kept arrays, sigpri/sigsec/sigter/sigpos,
     depfacs, event phase times, FRed, depsig, the convolved-depth profile
@@ -268,7 +279,7 @@ def _do_shift(t: np.ndarray, flux_rel: np.ndarray, model_rel: np.ndarray,
     period = geom["period"]
     epoch = geom["epoch"]
     dur = geom["duration"]
-    window = 0.02043981                                # C++ L602: FIXED detrenddur (days)
+    window = config.cfgget(st, "outlier_rejection_window_days", 0.02043981)  # C++ L602: FIXED detrenddur (days)
     R = {"ok": False}
     t = np.asarray(t, float)
     flux_rel = np.asarray(flux_rel, float)
@@ -285,7 +296,7 @@ def _do_shift(t: np.ndarray, flux_rel: np.ndarray, model_rel: np.ndarray,
     phase = phase[order]
 
     midti = int(np.argmin(np.abs(phase)))                    # L551-560
-    if not np.any(np.abs(model_rel) > 1e-10):                # L562-583 no in-transit model
+    if not np.any(np.abs(model_rel) > config.cfgget(st, "flat_model_gate", 1e-10)):    # L562-583 no in-transit model
         R.update(ok=True, kept_phase=phase, kept_flux=flux_rel, kept_model=model_rel)
         return R
 
@@ -391,7 +402,7 @@ def _do_shift(t: np.ndarray, flux_rel: np.ndarray, model_rel: np.ndarray,
     P = period
     tstart_p = geom["tstart"]
     tend_p = geom["tend"]
-    wf = 4.0
+    wf = config.cfgget(st, "scan_pri_sec_width_fac", 4.0)
 
     def inside(pr: float, a: float, b: float) -> bool:
         """True when pr lies inside band [a, b] within +/- one period."""
@@ -444,18 +455,20 @@ def _do_shift(t: np.ndarray, flux_rel: np.ndarray, model_rel: np.ndarray,
 
     terbest = BIG
     ter_ph = -2.0 * P                          # tertiary (L784-795)
+    termfac = config.cfgget(st, "scan_tertiary_width_fac", 4.0)
     for k in range(n):
         pr = shph[k]
-        if off_prisec(pr, 4.0) and chi2[k] < terbest:
+        if off_prisec(pr, termfac) and chi2[k] < terbest:
             terbest = chi2[k]
             ter_ph = pr
     chi2terlow = terbest
 
     chiouthigh = -BIG
     sechigh = -2.0 * P                     # positive peak (L798-809)
+    posfac = config.cfgget(st, "scan_positive_width_fac", 6.0)
     for k in range(n):
         pr = shph[k]
-        if off_prisec(pr, 6.0) and chi2[k] > chiouthigh:
+        if off_prisec(pr, posfac) and chi2[k] > chiouthigh:
             chiouthigh = chi2[k]
             sechigh = pr
 
@@ -494,11 +507,13 @@ def _do_shift(t: np.ndarray, flux_rel: np.ndarray, model_rel: np.ndarray,
                 ((shph < a2) | (shph > b2)) &
                 ((shph < a2 + P) | (shph > b2 + P)) &
                 ((shph < a2 - P) | (shph > b2 - P)))
-    wf0 = 2.0                                     # C++: widthfac = 2 at start
+    wf0 = config.cfgget(st, "pool_width_fac_start", 2.0)   # C++: widthfac = 2 at start
+    pool_step = config.cfgget(st, "pool_width_fac_step", 0.01)
+    pool_min_frac = config.cfgget(st, "pool_min_data_fraction", 0.1)
     pool = _pool_mask(wf0)
     ntmp = int(pool.sum())
-    while ntmp < 0.1 * n and wf0 > -1.0e3:        # C++ while; cap = safety
-        wf0 -= 0.01                               # once per pass (after the for)
+    while ntmp < pool_min_frac * n and wf0 > -1.0e3:        # C++ while; cap = safety
+        wf0 -= pool_step                              # once per pass (after the for)
         pool = _pool_mask(wf0)
         ntmp = int(pool.sum())
     if ntmp == 0:
@@ -526,8 +541,10 @@ def _do_shift(t: np.ndarray, flux_rel: np.ndarray, model_rel: np.ndarray,
     rmsmin = rms_oot                                      # C++ L842: overwritten
 
     # FA thresholds (L846-847)
-    sigfa1 = math.sqrt(2.0) * _inverfc(dur / (period * 20000.0))
-    sigfa2 = math.sqrt(2.0) * _inverfc(dur / period)
+    fa1_trials = config.cfgget(st, "fa1_trials", 20000.0)
+    fa2_trials = config.cfgget(st, "fa2_trials", 1.0)
+    sigfa1 = math.sqrt(2.0) * _inverfc(dur / (period * fa1_trials))
+    sigfa2 = math.sqrt(2.0) * _inverfc(dur / (period * fa2_trials))
 
     den = chi2inlow - chi2med
 
@@ -593,7 +610,7 @@ def _do_shift(t: np.ndarray, flux_rel: np.ndarray, model_rel: np.ndarray,
 #  TAT / OE / DMM
 # ============================================================================
 def _tat(t: np.ndarray, flux_rel: np.ndarray, model_rel: np.ndarray,
-         geom: dict[str, Any]) -> dict[str, Any]:
+         geom: dict[str, Any], st: dict | None = None) -> dict[str, Any]:
     """TAT (transit asymmetry test): compare the best-fit depths of the two
     halves of the phase curve (phase <= 0 vs 0 < phase <= 0.5).
 
@@ -604,8 +621,8 @@ def _tat(t: np.ndarray, flux_rel: np.ndarray, model_rel: np.ndarray,
     phase = _phase_c_unit(t, period, epoch)
     left = (phase <= 0.0) | (phase > 0.5)
     right = (phase > 0.0) & (phase <= 0.5)
-    L = _do_shift(t[left], flux_rel[left], model_rel[left], geom)
-    Rt = _do_shift(t[right], flux_rel[right], model_rel[right], geom)
+    L = _do_shift(t[left], flux_rel[left], model_rel[left], geom, st)
+    Rt = _do_shift(t[right], flux_rel[right], model_rel[right], geom, st)
     ld, le = L.get("tdepth_ppm", 0.0), L.get("depsig_ppm", 1e9)
     rd, re = Rt.get("tdepth_ppm", 0.0), Rt.get("depsig_ppm", 1e9)
     siglr = 0.0
@@ -615,7 +632,7 @@ def _tat(t: np.ndarray, flux_rel: np.ndarray, model_rel: np.ndarray,
 
 
 def _oe(t: np.ndarray, flux_rel: np.ndarray, model_rel: np.ndarray,
-        geom: dict[str, Any]) -> dict[str, Any]:
+        geom: dict[str, Any], st: dict | None = None) -> dict[str, Any]:
     """OE (odd/even test): compare the depths of consecutive transits via
     2-period sub-folding.
 
@@ -640,8 +657,8 @@ def _oe(t: np.ndarray, flux_rel: np.ndarray, model_rel: np.ndarray,
 
     to, fo, mo = subset(epoch)          # odd
     te, fe, me = subset(epoch - period)  # even
-    Odd = _do_shift(to, fo, mo, geom)
-    Evn = _do_shift(te, fe, me, geom)
+    Odd = _do_shift(to, fo, mo, geom, st)
+    Evn = _do_shift(te, fe, me, geom, st)
     od, og = Odd.get("tdepth_ppm", 0.0), Odd.get("depsig_ppm", 1e9)
     ed, eg = Evn.get("tdepth_ppm", 0.0), Evn.get("depsig_ppm", 1e9)
     sigoe = 0.0
@@ -652,9 +669,13 @@ def _oe(t: np.ndarray, flux_rel: np.ndarray, model_rel: np.ndarray,
 
 
 def _dmm(t: np.ndarray, flux_rel: np.ndarray, model_rel: np.ndarray,
-         geom: dict[str, Any]) -> float:
+         geom: dict[str, Any], st: dict | None = None) -> float:
     """DMM: mean / median of the per-event MODSCALE depths of the transits
-    after the epoch; 0.0 when no event has enough in-transit points."""
+    after the epoch; 0.0 when no event has enough in-transit points.
+
+    `st` is the (optional) `stats` config section; the keys read here are
+    `dmm_width_dur_fac` (per-event window) and `dmm_min_in_transit_points`.
+    """
     # C++ DMM() (modshift.cpp L269-327), transcribed exactly:
     #  * events at epoch + k*period (k = 0,1,2,...) while that event time is
     #    <= last data time;
@@ -668,7 +689,8 @@ def _dmm(t: np.ndarray, flux_rel: np.ndarray, model_rel: np.ndarray,
     #  * statistic = mean(indivdepths) / median(indivdepths) (0 when median is 0).
     period = geom["period"]
     epoch = geom["epoch"]
-    dmmwidth = 1.5 * geom["duration"]
+    dmmwidth = config.cfgget(st, "dmm_width_dur_fac", 1.5) * geom["duration"]
+    min_pts = int(config.cfgget(st, "dmm_min_in_transit_points", 2))
     fullmd = geom["fullmoddepth"]
     tmax = float(np.max(t))
     depths = []
@@ -678,7 +700,7 @@ def _dmm(t: np.ndarray, flux_rel: np.ndarray, model_rel: np.ndarray,
         w = (t > ev - dmmwidth) & (t < ev + dmmwidth)
         if w.any():
             j = int(np.sum(np.abs(model_rel[w]) > 1e-10))
-            if j > 1:
+            if j >= min_pts:
                 fw = flux_rel[w]
                 mw = model_rel[w]
                 s = float(np.dot(fw, mw)) / float(np.dot(mw, mw))
@@ -725,16 +747,17 @@ def make_modshift_page(time: np.ndarray, flux: np.ndarray,
                        depth_ppm: float | None = None,
                        duration_days: float | None = None,
                        shape: str = "trapezoid",
-                       ingress_frac: float = 0.3,
+                       ingress_frac: float | None = None,
                        label: str = "",
                        out_pdf: str = "modshift_page.pdf",
-                       bins_per_transit: int = 10,
-                       figsize: tuple[float, float] = (8.5, 13.8),
-                       dpi: int = 150,
+                       bins_per_transit: int | None = None,
+                       figsize: tuple[float, float] | None = None,
+                       dpi: int | None = None,
                        b: float | None = None,
                        rp: float | None = None,
                        u: Sequence[float] | None = None,
-                       law: str | None = None) -> dict[str, Any]:
+                       law: str | None = None,
+                       cfg: dict | None = None) -> dict[str, Any]:
     """Run the full model-shift engine and render the report page.
 
     Computes the DO_SHIFT stats (Pri/Sec/Ter/Pos, FA1/FA2, FRed, Pri-Ter,
@@ -742,12 +765,34 @@ def make_modshift_page(time: np.ndarray, flux: np.ndarray,
     writes the PDF page to out_pdf, and returns the complete statistics
     dict (with a 'pdf' key naming the written file).
 
+    ``cfg`` is the (optional) fully-resolved configuration from
+    ``inhouse.config.load_config`` (or None for pure builtins): its
+    ``stats`` / ``model`` / ``page`` sections supply the threshold and
+    window parameters; explicit keyword arguments (``ingress_frac``,
+    ``bins_per_transit``, ``figsize``, ``dpi``) win when set.
+
     Page layout (SME direction, 2026-10-27): the Primary/Odd/Even zoom
     panels share one common y-range; the ``Phase`` axis label is printed
     only on the bottom row and the ``Flux (ppm)`` label only on the
     leftmost panel of each zoom row; the freed label space is used to
     enlarge the two zoom rows.
     """
+    # ---- configuration sections (parity values are the fallbacks) ----
+    cfg = cfg or {}
+    st = cfg.get("stats")
+    mc = cfg.get("model")
+    pg = cfg.get("page")
+    if ingress_frac is None:
+        ingress_frac = float(config.cfgget(mc, "trapezoid_ingress_frac", 0.3))
+    if bins_per_transit is None:
+        bins_per_transit = int(config.cfgget(pg, "bins_per_transit", 10))
+    if figsize is None:
+        figsize = tuple(config.cfgget(pg, "figsize", [8.5, 13.8]))
+    if dpi is None:
+        dpi = int(config.cfgget(pg, "dpi", 150))
+    if law is None:
+        law = str(config.cfgget(mc, "limb_law_default", "quadratic"))
+
     time = np.asarray(time, float)
 
     if model is None:
@@ -758,24 +803,26 @@ def make_modshift_page(time: np.ndarray, flux: np.ndarray,
             # parameters (impact parameter b, radius ratio rp, limb darkening u)
             # read from the DV XML -- the same model TEC draws -- instead of
             # refitting a different (b, rp) to the noisy data.
-            um = tuple(float(x) for x in u) if u is not None else (0.5, 0.35)
-            lw = law if law is not None else "quadratic"
+            um = tuple(float(x) for x in u) if u is not None else \
+                tuple(config.cfgget(mc, "limb_u_default", [0.5, 0.35]))
             model = _tls_lightcurve(time, period, epoch, duration_days,
-                                    float(b), float(rp), um, lw)
+                                    float(b), float(rp), um, law)
         else:
             # No SPOC shape given: fit (b, rp) to the folded data (the class of
             # model TEC/TESS uses); fall back to the analytic trapezoid.
             try:
-                model, _lcp = _fit_limb(time, flux, period, epoch, duration_days)
+                model, _lcp = _fit_limb(time, flux, period, epoch, duration_days,
+                                        u=u, law=law, mc=mc)
             except Exception:
                 if depth_ppm is None:
                     raise ValueError("provide depth_ppm for the trapezoid fallback")
                 model = _trapezoid(time, period, epoch, duration_days, depth_ppm / 1e6,
                                    shape, ingress_frac)
 
-    g = _center_and_geometry(time, flux, model, period, epoch)
+    g = _center_and_geometry(time, flux, model, period, epoch, st)
     period, epoch = g["period"], g["epoch"]
-    binsize_unit = max(g["duration"] / period / bins_per_transit, 1e-4)   # in period units
+    binsize_unit = max(g["duration"] / period / bins_per_transit,
+                       float(config.cfgget(st, "bin_min_width_phase", 1e-4)))
 
     # Flat/zero-depth model: no in-transit signal -> every statistic is
     # undefined.  The C++ reference emits an all-zero stat line here and a
@@ -785,7 +832,7 @@ def make_modshift_page(time: np.ndarray, flux: np.ndarray,
     # and unreachable for real flux-triaged TCEs (the 1e-10 gate below
     # is the same "no in-transit model" test C++ L562-583 applies, i.e.
     # a 1e-4 ppm floor that no detected transit falls below).
-    if not np.any(np.abs(g["model_rel"]) > 1e-10):
+    if not np.any(np.abs(g["model_rel"]) > config.cfgget(st, "flat_model_gate", 1e-10)):
         raise ValueError(
             "flat/zero-depth model: no in-transit signal; modshift "
             "statistics are undefined (the C++ reference emits zeros "
@@ -796,7 +843,7 @@ def make_modshift_page(time: np.ndarray, flux: np.ndarray,
     # (the main DO_SHIFT runs FIRST: a degenerate main -- no in-transit
     # points for the fitted trapezoid -- implies degenerate halves too,
     # so one clean error is raised before any sub-test can KeyError)
-    M = _do_shift(g["t"], g["flux_rel"], g["model_rel"], g)
+    M = _do_shift(g["t"], g["flux_rel"], g["model_rel"], g, st)
     stat_keys = ("sigpri", "sigsec", "sigter", "sigpos", "sigfa1",
                  "sigfa2", "fred", "tdepth_ppm", "depsig_ppm", "conv_ppm")
     if not M.get("ok") or any(k not in M for k in stat_keys):
@@ -805,9 +852,9 @@ def make_modshift_page(time: np.ndarray, flux: np.ndarray,
             "trapezoid; statistics undefined (the C++ reference returns "
             "early here and its stat row is all-zero)")
 
-    Tat = _tat(g["t"], g["flux_rel"], g["model_rel"], g)
-    Oe = _oe(g["t"], g["flux_rel"], g["model_rel"], g)
-    dmm = _dmm(g["t"], g["flux_rel"], g["model_rel"], g)
+    Tat = _tat(g["t"], g["flux_rel"], g["model_rel"], g, st)
+    Oe = _oe(g["t"], g["flux_rel"], g["model_rel"], g, st)
+    dmm = _dmm(g["t"], g["flux_rel"], g["model_rel"], g, st)
 
     shape_metric = 0.0
     conv = M["conv_ppm"]
@@ -859,6 +906,7 @@ def make_modshift_page(time: np.ndarray, flux: np.ndarray,
     # (The header / stats "duration_days" stays the fitted T14.)
     full["_durophase"] = g["duration"] / period             # transit width in period units
     full["_tdepth_abs"] = abs(full["tdepth_ppm"])
+    full["_stats_cfg"] = st                                 # flag thresholds for _flags (render)
 
     _render(full, M, Tat, Oe, g, time, period, epoch, binsize_unit, label, out_pdf,
             figsize, dpi)
@@ -894,20 +942,27 @@ def _tls_lightcurve(t: np.ndarray, period: float, epoch: float,
 
 def _fit_limb(t: np.ndarray, flux: np.ndarray, period: float, epoch: float,
               duration_days: float, u: Sequence[float] | None = None,
-              law: str = "quadratic") -> tuple[np.ndarray, dict[str, Any]]:
+              law: str = "quadratic",
+              mc: dict | None = None) -> tuple[np.ndarray, dict[str, Any]]:
     """Fit (impact parameter b, radius ratio rp) of the TLS/SPOC limb-darkened
     transit to the folded data near the primary; return
     (model_flux_over_time, {params}).  Raises when there is not enough data
-    near the primary (the caller then falls back to the trapezoid)."""
+    near the primary (the caller then falls back to the trapezoid).
+
+    `mc` is the (optional) `model` config section (inhouse/config.py); the
+    window/point-count/range/start-point/tolerance knobs are read from it
+    and fall back to the parity values when absent.
+    """
     if u is None:
-        u = [0.5, 0.35]                    # generic TESS quadratic limb darkening
+        u = list(config.cfgget(mc, "limb_u_default", [0.5, 0.35]))
     T = duration_days
     half = 0.5 * T / period                # half 4th-4th duration, phase cycles
     ph = _phase_c_unit(t, period, epoch)
-    near = np.abs(ph) < 3.0 * half
-    if near.sum() < 8:
-        near = np.abs(ph) < 6.0 * half
-    if near.sum() < 8:
+    near = np.abs(ph) < config.cfgget(mc, "fit_window_half_dur_fac", 3.0) * half
+    min_pts = int(config.cfgget(mc, "fit_min_points", 8))
+    if near.sum() < min_pts:
+        near = np.abs(ph) < config.cfgget(mc, "fit_window_half_dur_fac_wide", 6.0) * half
+    if near.sum() < min_pts:
         raise RuntimeError("not enough data near the primary to fit the LC model")
     ff = np.asarray(flux[near], float)
     oot_in_win = ff[np.abs(ph[near]) > half]
@@ -929,15 +984,19 @@ def _fit_limb(t: np.ndarray, flux: np.ndarray, period: float, epoch: float,
         return float(np.mean((m - data_frac) ** 2))
 
     # b and rp are degenerate; multi-start Nelder-Mead and keep the best minimum.
-    starts = [(0.20, 0.030), (0.35, 0.040), (0.50, 0.045), (0.70, 0.050),
-              (0.85, 0.055)]
+    starts = [tuple(s) for s in
+              config.cfgget(mc, "starts_b_rp",
+                            [[0.20, 0.030], [0.35, 0.040], [0.50, 0.045],
+                             [0.70, 0.050], [0.85, 0.055]])]
     best = (np.inf, 0.5, 0.045)
     try:
         import scipy.optimize as _so
         for b0, rp0 in starts:
             res = _so.minimize(loss, np.array([b0, rp0]), method="Nelder-Mead",
-                               options={"xatol": 5e-4, "fatol": 1e-9,
-                                        "maxiter": 250, "adaptive": True})
+                               options={"xatol": config.cfgget(mc, "fit_xtol", 5e-4),
+                                        "fatol": config.cfgget(mc, "fit_fatol", 1e-9),
+                                        "maxiter": int(config.cfgget(mc, "fit_maxiter", 250)),
+                                        "adaptive": True})
             b = max(abs(float(res.x[0])), 1e-4)
             rp = max(abs(float(res.x[1])), 1e-4)
             if float(res.fun) < best[0]:
@@ -948,8 +1007,10 @@ def _fit_limb(t: np.ndarray, flux: np.ndarray, period: float, epoch: float,
                 L = loss([b0, rp0])
                 if L < best[0]:
                     best = (L, b0, rp0)
-    b = float(np.clip(best[1], 0.02, 1.6))
-    rp = float(np.clip(best[2], 0.01, 0.12))
+    b_rng = config.cfgget(mc, "b_range", [0.02, 1.6])
+    rp_rng = config.cfgget(mc, "rp_range", [0.01, 0.12])
+    b = float(np.clip(best[1], b_rng[0], b_rng[1]))
+    rp = float(np.clip(best[2], rp_rng[0], rp_rng[1]))
     model = _tls_lightcurve(t, period, epoch, T, b, rp, u, law)
     a, inc = tlc_model.solve_a_inc(rp, b, period, T)
     return model, dict(b=b, rp=rp, a=a, inc=inc, u=list(u), law=law)
@@ -975,7 +1036,8 @@ def _trapezoid(t: np.ndarray, period: float, epoch: float,
 
 def trpz_fit(time: np.ndarray, flux: np.ndarray, period: float,
              epoch_seed: float, dur_seed: float,
-             depth_seed_rel: float | None = None) -> dict[str, Any] | None:
+             depth_seed_rel: float | None = None,
+             fc: dict | None = None) -> dict[str, Any] | None:
     """Fit the TEC trapezoid model -- the exact model the TEC chain computes.
 
     Self-contained in-house port of the TEC chain's trapezoid minimiser
@@ -996,6 +1058,12 @@ def trpz_fit(time: np.ndarray, flux: np.ndarray, period: float,
     BigT 0.1..3*dur, and littleT/BigT in [0, 1] (the last is 1.0 in the
     chain's ``calcval_maxs[4]``).
 
+    ``fc`` is the (optional) ``fit`` config section (inhouse/config.py):
+    the multi-start count, determinism seed, subsampling, fit region,
+    oot exclusion, seeds/bounds and minimiser tolerances.  All fall back to
+    the parity (chain) values when absent; changing them moves the in-house
+    fit away from the TEC oracle (see the config file comments).
+
     Returns dict(epoch, depth, bigT, littleT, sigmadat, chi2, model) or None.
     ``depth`` = fitted depth ratio (x 1e6 = ppm); ``bigT`` / ``littleT`` =
     days; ``sigmadat`` = robust.mad of the fit flux; ``chi2`` = best chi2;
@@ -1012,7 +1080,8 @@ def trpz_fit(time: np.ndarray, flux: np.ndarray, period: float,
     t, y = t[ok], y[ok]
     per = float(period)
     durH = float(dur_seed) * 24.0
-    if t.size < 20 or not (np.isfinite(dur_seed) and dur_seed > 0.0) or per <= 0.0:
+    min_pts = int(config.cfgget(fc, "min_points", 20))
+    if t.size < min_pts or not (np.isfinite(dur_seed) and dur_seed > 0.0) or per <= 0.0:
         return None
 
     # seed depth (ratio): the TCE discovery value, else the dip at the seed epoch
@@ -1023,20 +1092,22 @@ def trpz_fit(time: np.ndarray, flux: np.ndarray, period: float,
         ph = np.mod(t - to, per) / per
         ph = np.where(ph > 0.5, ph - 1.0, ph)
         phabs = np.abs(ph)
-        s_in = phabs < 0.5 * durH / 24.0 / per
-        s_out = (phabs > 0.1) & (phabs < 0.25)
+        dip_hw = config.cfgget(fc, "depth_dip_half_width_dur_fac", 0.5)
+        s_in = phabs < dip_hw * durH / 24.0 / per
+        band = config.cfgget(fc, "depth_oot_band_phase", [0.1, 0.25])
+        s_out = (phabs > band[0]) & (phabs < band[1])
         d0 = (float(np.median(yr[s_out]) - np.median(yr[s_in]))
               if s_in.any() and s_out.any() else 0.0)
         if not np.isfinite(d0) or d0 < 1e-5:
-            d0 = 2e-3
+            d0 = config.cfgget(fc, "depth_seed_fallback_frac", 2e-3)
     else:
         d0 = float(depth_seed_rel)
 
     # ---- build the ioblk exactly as the chain does (modshift_test.py L421-486)
     bl = pgmcmc_ioblk()
-    bl.parm.samplen = 15
+    bl.parm.samplen = int(config.cfgget(fc, "cadence_subsample", 15))
     bl.parm.cadlen = float(np.abs(np.median(np.diff(t))))
-    bl.parm.fitregion = 4.0
+    bl.parm.fitregion = float(config.cfgget(fc, "fit_region_dur_fac", 4.0))
     bl.parm.debugLevel = 0
     bl.normlc = y
     bl.normes = robust.mad(y)
@@ -1048,16 +1119,23 @@ def trpz_fit(time: np.ndarray, flux: np.ndarray, period: float,
     phidur = durday / per
     seed_to = float(epoch_seed)
     phi = _mt.phaseData(bl.normts, per, seed_to)
-    bl.sampleit = np.where(np.abs(phi) < phidur * 1.5, bl.parm.samplen, 1)
+    sub_fac = float(config.cfgget(fc, "subsample_window_dur_fac", 1.5))
+    bl.sampleit = np.where(np.abs(phi) < phidur * sub_fac, bl.parm.samplen, 1)
     bl.fitdata = np.where(np.abs(phi) < phidur * bl.parm.fitregion, True, False)
-    bl.fitdata = np.where(np.abs(phi) > 0.25, False, bl.fitdata)
+    oot_cut = float(config.cfgget(fc, "oot_exclude_phase", 0.25))
+    bl.fitdata = np.where(np.abs(phi) > oot_cut, False, bl.fitdata)
     bl.physval_names = ['Per', 'To', 'Depth', 'BigT', 'littlet']
     bl.calcval_names = ['Per_c', 'To_c', 'Depth_c', 'BigT_c', 'lilBigRatio']
-    bl.origests = np.array([per, seed_to, d0, durday, durday * 0.3])
+    lil_frac = float(config.cfgget(fc, "littleT_seed_frac", 0.3))
+    bl.origests = np.array([per, seed_to, d0, durday, durday * lil_frac])
     bl.fixed = np.array([1, 0, 0, 0, 0])
-    delto = durday
-    bl.physval_mins = np.array([per - 0.1, seed_to - delto, 0.0, durday * 0.1, 0.0])
-    bl.physval_maxs = np.array([per + 0.1, seed_to + delto, d0 * 10.0, durday * 3.0, durday * 3.0])
+    per_b = float(config.cfgget(fc, "period_bound_days", 0.1))
+    to_b = durday * float(config.cfgget(fc, "epoch_bound_dur_fac", 1.0))
+    dep_b = d0 * float(config.cfgget(fc, "depth_bound_max_seed_fac", 10.0))
+    big_b_lo = durday * float(config.cfgget(fc, "bigT_bound_min_dur_fac", 0.1))
+    big_b_hi = durday * float(config.cfgget(fc, "bigT_bound_max_dur_fac", 3.0))
+    bl.physval_mins = np.array([per - per_b, seed_to - to_b, 0.0, big_b_lo, 0.0])
+    bl.physval_maxs = np.array([per + per_b, seed_to + to_b, dep_b, big_b_hi, big_b_hi])
     bl.calcval_mins = np.copy(bl.physval_mins)
     bl.calcval_maxs = np.copy(bl.physval_maxs)
     bl.calcval_maxs[4] = 1.0
@@ -1078,8 +1156,13 @@ def trpz_fit(time: np.ndarray, flux: np.ndarray, period: float,
     # start points.  (The older 20261016 seed drew different starts and, for
     # multi-minima chi2 landscapes such as TIC 347538174, settled in a
     # different local trapezoid fit -> different Pri/Sec stats.)
-    np.random.seed(20261026)
-    bl = pgmcmc_run_minimizer(bl, 6)
+    np.random.seed(int(config.cfgget(fc, "rng_seed", 20261026)))
+    bl = pgmcmc_run_minimizer(
+        bl, int(config.cfgget(fc, "n_random_starts", 6)),
+        xtol=float(config.cfgget(fc, "minimizer_xtol", 1e-5)),
+        ftol=float(config.cfgget(fc, "minimizer_ftol", 1e-5)),
+        maxiter=int(config.cfgget(fc, "minimizer_maxiter", 2000)),
+        maxfev=int(config.cfgget(fc, "minimizer_maxfev", 2000)))
     bl.physvals = np.copy(bl.bestphysvals)
     bl.calcvals = np.copy(bl.bestcalcvals)
     bl, err = _mt.pgmcmc_model(bl)
@@ -1097,8 +1180,18 @@ def trpz_fit(time: np.ndarray, flux: np.ndarray, period: float,
 # ============================================================================
 #  Table cell "flagged" rules (PLOT L984-1024)
 # ============================================================================
-def _flags(full: dict[str, Any]) -> dict[str, bool]:
-    """Per-cell "flagged" rules from TEC (PLOT L984-1024)."""
+def _flags(full: dict[str, Any], st: dict | None = None) -> dict[str, bool]:
+    """Per-cell "flagged" rules from TEC (PLOT L984-1024).
+
+    ``st`` is the (optional) ``stats`` config section; the DMM and Shape
+    thresholds are read from it (parity values are the fallbacks).  When
+    omitted, the section stored in ``full['_stats_cfg']`` (set by
+    ``make_modshift_page``) is used, so page rendering honours the run's
+    config.  The FA1/FA2 rules use the page's own FA thresholds
+    (data-derived).
+    """
+    if st is None:
+        st = full.get("_stats_cfg")
     f = {}
     f["Pri"] = full["sigpri"] / (full["fred"] or 1e-9) < full["sigfa1"]
     f["Sec"] = full["sigsec"] / (full["fred"] or 1e-9) > full["sigfa1"]
@@ -1109,8 +1202,8 @@ def _flags(full: dict[str, Any]) -> dict[str, bool]:
     f["Sec-Ter"] = full["sigsec_sigter"] > full["sigfa2"]
     f["Sec-Pos"] = full["sigsec_sigpos"] > full["sigfa2"]
     f["Odd-Evn"] = full["sigoe"] > full["sigfa1"]
-    f["DMM"] = full["dmm"] > 1.5
-    f["Shape"] = full["shape"] > 0.3
+    f["DMM"] = full["dmm"] > config.cfgget(st, "flag_dmm_max", 1.5)
+    f["Shape"] = full["shape"] > config.cfgget(st, "flag_shape_max", 0.3)
     f["TAT"] = full["siglr"] > full["sigfa1"]
     return f
 

@@ -57,6 +57,12 @@ import warnings
 import xml.etree.ElementTree as ET
 from typing import Any
 
+# The in-house modules (config, dvt_fluxes, modshift_page, ...) live in the
+# same directory as this driver.
+_HERE = os.path.dirname(os.path.abspath(__file__))
+if _HERE not in sys.path:
+    sys.path.insert(0, _HERE)
+import config  # noqa: E402
 import numpy as np
 
 NS = {"ns": "http://www.nasa.gov/2018/TESS/DV"}
@@ -325,7 +331,8 @@ def load_lightcurve_mast(name: str | None = None, tic: str | int | None = None,
 def _median_condition(time: np.ndarray, flux: np.ndarray,
                       period: float | None = None, epoch: float | None = None,
                       width_phase: float | None = None,
-                      half: int = 2, nsig: float = 4.0) -> np.ndarray:
+                      half: int = 2, nsig: float = 4.0,
+                      protect_fac: float = 2.5) -> np.ndarray:
     """The 'DV median filtered' flavor of the flux that TEC iteration 1 uses
     (modshift_test.py: iteration 1 = DV median detrended light curves).
     Emulation of the median conditioning: isolated single-point outliers
@@ -359,7 +366,7 @@ def _median_condition(time: np.ndarray, flux: np.ndarray,
         ph = np.where(ph > 0.5, ph - 1.0, ph)
         ap = np.abs(ph)
         ap = np.where(ap > 0.5, 1.0 - ap, ap)      # distance to nearest 0 or 0.5
-        prot_s = ap[order] < 2.5 * width_phase
+        prot_s = ap[order] < protect_fac * width_phase
     bad = bad & ~prot_s[mid:n - half]
     y2 = yf.copy()
     y2[mid:n - half] = np.where(bad, med, yf[mid:n - half])
@@ -373,15 +380,22 @@ def _median_condition(time: np.ndarray, flux: np.ndarray,
 # ============================================================================
 def _write_page_stats(out_pdf: str, period: float, epoch: float, time_ref: str,
                       label: str, fit: dict[str, Any] | None,
-                      full: dict[str, Any]) -> str:
+                      full: dict[str, Any],
+                      cfg: dict | None = None,
+                      cfg_source: str | None = None) -> str:
     """Write a machine-readable stats summary next to a rendered page.
 
     Every page gets a sibling ``<page-stem>.stats.json`` carrying the
-    ephemeris context, the trapezoid-fit parameters (when a fit was run) and
+    ephemeris context, the trapezoid-fit parameters (when a fit was run),
     the full model-shift result vector (sig*, FA1/FA2, FRed, DMM, Shape, TAT,
     odd/even and left/right class depths, feature phases in period units,
-    tdepth/depsig and the red-flag set).  Batch consumers (e.g.
-    ``tec_page_wrapper.py``) read these instead of parsing the console output.
+    tdepth/depsig and the red-flag set), and -- when a config was in effect
+    -- the fully-resolved configuration actually applied (``config``) plus
+    its source (``config_source``), so every page's numbers travel with the
+    knobs that produced them.
+
+    Batch consumers (e.g. ``tec_page_wrapper.py``) read these instead of
+    parsing the console output.
 
     Parameters
     ----------
@@ -439,6 +453,10 @@ def _write_page_stats(out_pdf: str, period: float, epoch: float, time_ref: str,
         "flags_red": {k: v for k, v in _flags_safe(full).items() if v},
         "pdf": out_pdf,
     }
+    if cfg is not None:
+        stats["config_source"] = (os.path.abspath(cfg_source) if cfg_source
+                                  else "built-in defaults")
+        stats["config"] = cfg
     if out_pdf.lower().endswith(".pdf"):
         path = out_pdf[:-4] + ".stats.json"
     else:
@@ -513,6 +531,12 @@ def main(argv: list[str] | None = None) -> int:
     # page
     ap.add_argument("--shape", choices=["trapezoid", "box"], default="trapezoid")
     ap.add_argument("--label", default="")
+    ap.add_argument("--config", default=None, metavar="YAML",
+                    help="tunable-parameter configuration (thresholds, windows, "
+                         "fit/conditioning settings).  Default: the bundled "
+                         "inhouse/config.yaml.  The resolved config of the run "
+                         "is written next to the output as <stem>.config.yaml "
+                         "and embedded in every page's .stats.json.")
     ap.add_argument("-o", "--out", default="modshift_tess.pdf",
                     help="output stem for the iteration-2 (alternate-detrend) page. "
                           "Convention: modshift_<tic_id>_<planet>_<sector_run>_<detrend>.pdf, "
@@ -561,6 +585,28 @@ def main(argv: list[str] | None = None) -> int:
     period = args.period if args.period is not None else ep["period"]
     duration_days = args.duration if args.duration is not None else ep["duration_days"]
     depth_ppm = args.depth if args.depth is not None else ep["depth_ppm"]
+
+    # ---- tunable configuration (thresholds, windows, fit/conditioning) ----
+    # Default source: the bundled inhouse/config.yaml (the documented knob set;
+    # its values equal the engine's parity defaults).  A --config file may
+    # override any subset of them (unknown keys / bad types are hard errors).
+    cfg_path = args.config
+    if cfg_path is None:
+        _bundled = os.path.join(_HERE, "config.yaml")
+        if os.path.isfile(_bundled):
+            cfg_path = _bundled
+    try:
+        cfg = config.load_config(cfg_path)
+    except config.ConfigError as e:
+        ap.error(str(e))
+    cfg_n_over = config.overrides_count(cfg)
+    print("config   : %s (%d override(s) vs the parity defaults)"
+          % (os.path.abspath(cfg_path) if cfg_path else "built-in defaults",
+             cfg_n_over))
+    cond_cfg = cfg["conditioning"]
+    med_cfg = cfg["median_conditioning"]
+    fit_cfg = cfg["fit"]
+    resamp_cfg = cond_cfg.get("resamp")
 
     # ---- light curve ----
     flux_med_dvt = None
@@ -619,13 +665,18 @@ def main(argv: list[str] | None = None) -> int:
         epoch_anchor = ((args.epoch - 2457000.0) if args.epoch is not None
                         else ep["epoch_reduced"])
         _t0 = _time.perf_counter()
+        # Conditioning knobs come from the config (conditioning.*), the
+        # parity values being the defaults; CLI --resamp still wins when set.
+        resamp_eff = args.resamp if args.resamp is not None else resamp_cfg
         dvt = dvtf.make_fluxes(args.dvt, period,
                                epoch_anchor,
                                duration_days * 24.0,
-                               resamp=args.resamp,
+                               resamp=resamp_eff,
+                               cadPerHr=int(cond_cfg.get("cad_per_hour", 6)),
                                dvxml=args.dvxml,
                                planet=args.planet,
-                               pulse_dur_hours=ep.get("pulse_dur_hours"))
+                               pulse_dur_hours=ep.get("pulse_dur_hours"),
+                               cond_cfg=cond_cfg)
         TIMING["stages"]["conditioning"] = _time.perf_counter() - _t0
         vd_ = dvt["vd"]
         time = dvt["time"][vd_]
@@ -715,11 +766,16 @@ def main(argv: list[str] | None = None) -> int:
 
     # the two input flux conditionings (iteration 2 = alternate; iteration 1 = DV median)
     flux_alt = flux
-    width_phase = (1.5 * duration_days / period) if (duration_days and period) else None
+    width_phase = (med_cfg.get("width_phase_dur_factor", 1.5) * duration_days / period) \
+        if (duration_days and period) else None
     if flux_med_dvt is not None:
         flux_med = flux_med_dvt
     else:
-        flux_med = _median_condition(time, flux_alt, period, epoch, width_phase)
+        flux_med = _median_condition(
+            time, flux_alt, period, epoch, width_phase,
+            half=int(med_cfg.get("window_half_points", 2)),
+            nsig=float(med_cfg.get("outlier_sigma", 4.0)),
+            protect_fac=float(med_cfg.get("protect_width_factor", 2.5)))
 
     def _one_page(fluxv: np.ndarray, anchor_epoch: float, out_pdf: str,
                   do_fit: bool) -> tuple[dict[str, Any], dict[str, Any] | None, float]:
@@ -733,7 +789,8 @@ def main(argv: list[str] | None = None) -> int:
             _tag = "page"
         if do_fit:
             _t0 = _time.perf_counter()
-            fit = ms.trpz_fit(time, fluxv, period, anchor_epoch, duration_days, depth_seed_rel)
+            fit = ms.trpz_fit(time, fluxv, period, anchor_epoch, duration_days,
+                              depth_seed_rel, fc=fit_cfg)
             TIMING["stages"]["fit_%s" % _tag] = _time.perf_counter() - _t0
         else:
             fit = None
@@ -755,12 +812,39 @@ def main(argv: list[str] | None = None) -> int:
             duration_days=(fit["bigT"] if fit is not None else duration_days),
             shape=args.shape, label=label, out_pdf=out_pdf,
             b=b, rp=rp_val, u=u, law=law,
+            cfg=cfg,
         )
-        _write_page_stats(out_pdf, period, ep_page, time_ref, label, fit, full)
+        _write_page_stats(out_pdf, period, ep_page, time_ref, label, fit, full,
+                          cfg=cfg, cfg_source=cfg_path)
         TIMING["stages"]["page_%s" % _tag] = _time.perf_counter() - _t0
         return full, fit, ep_page
 
     stem = args.out[:-4] if args.out.lower().endswith(".pdf") else args.out
+
+    # Write the effective configuration of this run next to the outputs so a
+    # page travels WITH the exact knobs that produced it (resolved values +
+    # provenance: source file, git commit, target, timestamp).
+    _git = None
+    try:
+        import subprocess
+        _git = subprocess.run(
+            ["git", "rev-parse", "--short", "HEAD"],
+            cwd=os.path.dirname(os.path.abspath(__file__)) or None,
+            capture_output=True, text=True, timeout=5).stdout.strip() or None
+    except Exception:
+        _git = None
+    cfg_snap = os.path.join(os.path.dirname(os.path.abspath(stem)) or ".",
+                            os.path.basename(stem) + ".config.yaml")
+    config.snapshot_config(cfg, cfg_snap, meta={
+        "source": (os.path.abspath(cfg_path) if cfg_path else "built-in defaults"),
+        "git_commit": _git,
+        "target_label": label,
+        "planet": args.planet,
+        "tic": tic,
+        "n_overrides_vs_defaults": cfg_n_over,
+        "timestamp_utc": _time.strftime("%Y-%m-%dT%H:%M:%SZ", _time.gmtime()),
+    })
+    print("config   : wrote %s" % cfg_snap)
 
     def _sibling(stem: str) -> str:
         """Sibling page stem with the detrend suffix swapped (med <-> alt)."""

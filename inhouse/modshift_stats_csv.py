@@ -144,7 +144,8 @@ _FAILURES_NONE = "PASS"
 # ---------------------------------------------------------------------------
 #  Fail-threshold rules (mirrored from TEC)
 # ---------------------------------------------------------------------------
-def flagged(v: Mapping[str, float]) -> List[str]:
+def flagged(v: Mapping[str, float], dmm_max: float = 1.5,
+            shape_max: float = 0.3) -> List[str]:
     """Names of the flagged tests, in page order, for one page's stats.
 
     Parameters
@@ -152,6 +153,14 @@ def flagged(v: Mapping[str, float]) -> List[str]:
     v : mapping
         Mapped by CSV column name (see ``STAT_COLUMNS``); must contain
         the 15 top-of-page statistics (``pri``, ``sec``, ..., ``tat``).
+    dmm_max : float
+        DMM red-flag threshold (``dmm > dmm_max`` flags).  The page's own
+        config (``stats.flag_dmm_max``) when the driver embedded one --
+        the parity default is 1.5.
+    shape_max : float
+        Shape red-flag threshold (``shape > shape_max`` flags).  The
+        page's own config (``stats.flag_shape_max``) when the driver
+        embedded one -- the parity default is 0.3.
 
     Returns
     -------
@@ -174,8 +183,8 @@ def flagged(v: Mapping[str, float]) -> List[str]:
         ("Sec-Ter", v["sec_ter"] > fa2),
         ("Sec-Pos", v["sec_pos"] > fa2),
         ("Odd-Evn", v["odd_evn"] > fa1),
-        ("DMM",     v["dmm"] > 1.5),
-        ("Shape",   v["shape"] > 0.3),
+        ("DMM",     v["dmm"] > dmm_max),
+        ("Shape",   v["shape"] > shape_max),
         ("TAT",     v["tat"] > fa1),
     )
     return [name for name, bad in checks if bad]
@@ -248,7 +257,14 @@ def rows_from_result(result: Mapping[str, Any]) -> List[Dict[str, Any]]:
                     for spec in STAT_COLUMNS}
             for spec in STAT_COLUMNS:
                 row["%s_%s" % (v, spec["name"])] = _fmt(vmap[spec["name"]])
-            flags_per_variant[v] = set(flagged(vmap))
+            # flag thresholds: the page's own config when the driver embedded
+            # one (stats.flag_dmm_max / stats.flag_shape_max); parity defaults
+            # otherwise (identical to the built-in rules).
+            pst = (doc.get("config") or {}).get("stats") or {}
+            flags_per_variant[v] = set(flagged(
+                vmap,
+                dmm_max=float(pst.get("flag_dmm_max", 1.5)),
+                shape_max=float(pst.get("flag_shape_max", 0.3))))
         else:
             for spec in STAT_COLUMNS:
                 row["%s_%s" % (v, spec["name"])] = ""
