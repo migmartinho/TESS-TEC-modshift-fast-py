@@ -335,6 +335,87 @@ explicitly flagged, never masked by float equality.
    versions (DV rev, `ses_mes_stats`, `pgmcmc`) are updated upstream,
    re-run the oracle batch before claiming parity.
 
+## Issue-2 resolution: candidate-specific DVT extensions (18269802) (2026-10-28)
+
+**Problem.**  On the six-candidate co-detected target `18269802` p2 the
+in-house alt/med pages diverged from the chain (sign-flipped
+Pri −1.05 vs +15.35; TAT 4.83 vs 1.975; FRed 0.31 vs 3.12 on alt),
+while the anchor-class targets all matched to ≤0.5 % (the TAT
+knife-edge being the only accepted residual).  The To-decomposition
+(see `Engine-parity adjudication`) showed the conditioning —
+in-house's own conditioned LC + valid mask — was the driver on this
+target, not the minimiser: fed the chain's LC, the in-house fit lands
+on the chain's clean model (To 1994.1325, depth 34 446 ppm, the
+depth-bound edge the chain also sits on).
+
+**Root cause (proven, byte-level).**  `inhouse/dvt_fluxes.py` read the
+candidate photometry extension **`TCE_1` for every candidate**.  The
+chain reads one extension per candidate — `code/dvts_bulk_resamp.py`:
+`for ii in range(nTces): extname = 'TCE_{ii+1}'` — so the chain's
+valid mask (finite-ness of the candidate's own `LC_INIT`) and the
+iteration-1 flux (the candidate's own `LC_DETREND`) come from
+**`TCE_pn`**.  Verified on S14-86 with the identical dvt.fits
+(md5 `a923d9eb…` on both sides):
+
+- finite-based valid set from `TCE_1` columns = **10 877** points —
+  exactly the in-house count; from `TCE_2` columns = **8 122** —
+  exactly the chain count, and the `TCE_2` set equals the chain's
+  sesmes `validData` set exactly (set equality), while the `TCE_1`
+  set does not;
+- in-transit `TCE_1` vs `TCE_2` `LC_DETREND` differ by a median of
+  ~7 752 ppm (max ~4.7e4 ppm) in the co-detected eclipse regions —
+  the candidate-1 and candidate-2 columns describe different
+  eclipse assignments there, so both the mask *and* the med/alt
+  values were affected;
+- the 2 755 extra in-house points sit across all four sectors and are
+  exactly the large-excursion (deep-eclipse) region — median raw
+  deviation 5.5 %, >5 % for 1 452 of them.
+
+For single-candidate TCEs `TCE_1` **is** `TCE_pn`, so no anchor-result
+could ever have shown this — consistent with every anchor-era parity
+result.
+
+**Fix (implemented + verified).**  `dvt_fluxes._per_visit(...,
+planet=1)` now reads `TCE_{planet}` (KeyError when the candidate is
+absent from the dvt), `make_fluxes(..., planet=1)` passes it
+through, and the driver passes `--planet`.  Standalone re-run
+(`--dvt` path) on `18269802` p2:
+
+- valid = **8 122, identical grid to the chain**;
+- **med page bit-identical** to the chain (max Δ 0.0 ppm over all
+  8 122 points — `1+LC_DETREND` is a pure column read);
+- **alt fit in the correct basin** (To 1994.1322, depth 34 446 ppm,
+  all stats correctly signed — the confusion is gone);
+- anchor `64214215` p1 (p1 → `TCE_1`, the already-correct
+  extension): standalone and chain-LC re-runs bit-identical to the
+  previous production run (Δ ≤ 0.05 % on 9/10 stats, the TAT
+  knife-edge unchanged at −8.2/−10.8 % oracle-relative).
+
+**Residual (standalone-only, scoped).**  With identical points +
+mask + PDCSAP inputs, in-house's smoothn port
+(`tec_detrend.detrend_with_smoothn_edgefix`) still differs from the
+chain's sesmes `altDetrend` by ~0.15–0.2 % (median |Δ| 1 492 ppm
+out-of-transit, 2 076 ppm in-transit).  On clean targets this is
+invisible (≤0.5 % on all stats; anchor unaffected); on this
+knife-edge target it shows as 5–20 % on several ALT stats
+(sec/ter/OE +15–21 %, TAT +15 %).  Follow-up scope: align the
+smoothn port (kernel/scale from `cadPerHr`, edge handling, in-transit
+weighting, `DEWEIGHTS` use) with the chain's smoothn call in
+`code/ses_mes_stats.py` so the standalone alt-page values match.
+
+**Parity mode (implemented + verified).**  Driver option
+`--chain-lc-dir` + `dvt_fluxes.make_fluxes_from_sesmes` consume the
+chain's own fit inputs — `tess_sesmes_{TIC}_{PN}.h5d`
+(`time`, `validData`, `altDetrend`) and sibling
+`tess_dvts_{TIC}_{PN}.h5d` (`lc_med_detrend`), exactly as
+`code/modshift_test.py` L407-441 — instead of re-deriving them.
+On `18269802` p2 this reproduces the oracle to **≤0.5 % on every
+ALT-page stat** (Pri 15.34/15.35, TAT 1.975/1.975) and 8/10 on MED
+(the residuals, DMM +2.0 vs −2.6 and TAT 0.99 vs 0.15, are the
+accepted To-knife-edge class).  Use it whenever the chain jobdir is
+present and byte-parity on hard targets is the goal; `--dvt` remains
+the standalone-production path.
+
 ## Related records
 
 - **TEC tstart/tend scan defect report (for forwarding upstream):**

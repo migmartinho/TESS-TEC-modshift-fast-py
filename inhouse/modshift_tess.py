@@ -486,6 +486,17 @@ def main(argv: list[str] | None = None) -> int:
                     "(default None = auto: normalised per file to the chain's "
                     "~10-minute point grid regardless of input cadence; pass 5 to "
                     "force the raw chain factor)")
+    ap.add_argument("--chain-lc-dir", default=None,
+                    help="directory holding the TEC chain's sesMes products for this "
+                         "TIC/planet (tess_sesmes_{TIC}_{PN}.h5d and the sibling "
+                         "tess_dvts_{TIC}_{PN}.h5d).  When given, those exact fit "
+                         "inputs (altDetrend / lc_med_detrend at validData) are "
+                         "consumed instead of the --dvt re-derivation -- the "
+                         "definitive parity source (see dvt_fluxes."
+                         "make_fluxes_from_sesmes); the chain's own sesMed products "
+                         "are the ones modshift_test.py feeds its fit, so hard "
+                         "multi-candidate targets (e.g. 18269802 p2) land in the "
+                         "reference basin.  --dvt/--lc remain the standalone path.")
     ap.add_argument("--model", help="optional 1-D model array file (overrides depth/duration fit)")
     # optional manual overrides (win over DV XML if given)
     ap.add_argument("--period", type=float, default=None, help="override period (days)")
@@ -546,9 +557,50 @@ def main(argv: list[str] | None = None) -> int:
     # ---- light curve ----
     flux_med_dvt = None
     seed_epoch_bjd = None
-    if args.dvt:
+    if args.chain_lc_dir:
+        # Parity flux source: consume the TEC chain's own fit inputs (the
+        # tess_sesmes / tess_dvts sesMes products that modshift_test.py reads,
+        # at its validData mask) instead of re-deriving both flux variants
+        # from the SPOC dvt product.  That re-derivation is a close but not
+        # exact emulation of the chain's sesMes stage -- on the S14-86 hard
+        # target 18269802 p2 it keeps 10877 valid points where the chain kept
+        # 8122 and sits ~0.4-0.5 % off in the in-transit region, which pushes
+        # the trapezoid fit into a confused basin (sign-flipped Pri, TAT 4.8).
+        # Fed the chain's exact (time, flux, mask), the same engine matches
+        # the TEC oracle to <=0.5 % on every alt-page stat.  The --dvt path
+        # remains the standalone-production fallback (chain artifacts absent).
+        import dvt_fluxes as dvtf
+
+        if not tic:
+            ap.error("--chain-lc-dir needs --tic (or --name) to build the "
+                     "product filenames")
+        tic_int = int(tic)
+        ses_h5d = os.path.join(args.chain_lc_dir,
+                               "tess_sesmes_%016d_%02d.h5d" % (tic_int, args.planet))
+        dvts_h5d = os.path.join(args.chain_lc_dir,
+                                "tess_dvts_%016d_%02d.h5d" % (tic_int, args.planet))
+        if not (os.path.isfile(ses_h5d) and os.path.isfile(dvts_h5d)):
+            ap.error("--chain-lc-dir %s does not contain "
+                     "tess_sesmes_%016d_%02d.h5d and tess_dvts_%016d_%02d.h5d"
+                     % (args.chain_lc_dir,
+                        tic_int, args.planet, tic_int, args.planet))
+        epoch_anchor = ((args.epoch - 2457000.0) if args.epoch is not None
+                        else ep["epoch_reduced"])
+        _t0 = _time.perf_counter()
+        dvt = dvtf.make_fluxes_from_sesmes(ses_h5d, dvts_h5d, period,
+                                           epoch_anchor)
+        TIMING["stages"]["conditioning"] = _time.perf_counter() - _t0
+        vd_ = dvt["vd"]
+        time = dvt["time"][vd_]
+        flux = dvt["flux_alt"][vd_]
+        flux_med_dvt = dvt["flux_med"][vd_]
+        model = None
+        print("  --chain-lc-dir: exact chain fit inputs, %d valid points kept"
+              % int(vd_.sum()))
+        seed_epoch_bjd = epoch_anchor
+    elif args.dvt:
         # The exact TEC pipeline fluxes from the SPOC DV time-series product:
-        #   iteration 1 ('_med'): 1 + LC_DETREND   (tess_dvts, dvts_bulk_resamp)
+        #   iteration 1 ('_med'): 1 + TCE_{planet}/LC_DETREND  (tess_dvts)
         #   iteration 2 (plain) : smoothn edge-detrend of PDCSAP (tess_sesmes)
         # Only VALID points are kept -- exactly what modshift_test feeds the fit
         # and the C++ tool (altDetrend[idxGd] / time[idxGd]).
@@ -563,7 +615,8 @@ def main(argv: list[str] | None = None) -> int:
                                epoch_anchor,
                                duration_days * 24.0,
                                resamp=args.resamp,
-                               dvxml=args.dvxml)
+                               dvxml=args.dvxml,
+                               planet=args.planet)
         TIMING["stages"]["conditioning"] = _time.perf_counter() - _t0
         vd_ = dvt["vd"]
         time = dvt["time"][vd_]
@@ -616,8 +669,8 @@ def main(argv: list[str] | None = None) -> int:
             flux = flux / med
 
     # ---- put the epoch in the light-curve time reference (BJD / reduced BJD / MJD) ----
-    if args.dvt:
-        # dvt times and the anchor are in the TEC native reference (BJD-2457000)
+    if args.chain_lc_dir or args.dvt:
+        # chain sesMes and dvt times are in the TEC native reference (BJD-2457000)
         epoch = seed_epoch_bjd
         time_ref = ("as given by --epoch" if args.epoch is not None
                     else "from DV XML") + " (TEC ref: BJD-2457000)"

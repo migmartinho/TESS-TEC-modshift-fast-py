@@ -4,8 +4,9 @@ Reproduce the TEC pipeline's two modshift input flux conditionings directly
 from the SPOC DV time-series file  (tess...-sNNNN-..._dvt.fits):
 
   iteration 1  (the TEC '_med' page)
-      tess_dvts  lc_med_detrend   =  LC_DETREND  column (+1.0)
-      built by  code/dvts_bulk_resamp.py  (dvts_resamp)
+      tess_dvts  lc_med_detrend   =  TCE_{pn} / LC_DETREND  column (+1.0)
+                                     (the CANDIDATE's own extension -- see below)
+      built by  code/dvts_bulk_resamp.py  (dvts_bulk_resamp)
 
   iteration 2  (the plain TEC page)
       tess_sesmes altDetrend      =  detrend_with_smoothn_edgefix(pdc_flux)
@@ -14,6 +15,21 @@ from the SPOC DV time-series file  (tess...-sNNNN-..._dvt.fits):
 So the only external input is the SPOC dvt.fits itself (the same product the
 pipeline's dvts_bulk_resamp stage reads from the SPOC data directory -- the
 MAST '_dvt.fits' release).
+
+Candidate-specific extensions
+-----------------------------
+The dvt carries one candidate photometry extension per TCE candidate
+(TCE_1 ... TCE_{n}); the candidate-N extension holds photometry folded at
+candidate N's ephemeris.  code/dvts_bulk_resamp.py loops
+``for ii in range(nTces): extname = 'TCE_{ii+1}'`` and builds one h5d per
+candidate, so the chain's valid mask and the iteration-1 flux for candidate
+pn come from TCE_pn.  We do the same (make_fluxes(..., planet=pn)).
+For single-candidate TCEs TCE_1 is the only extension and nothing changes;
+for multi-candidate TCEs the candidate's own columns differ from TCE_1's
+exactly where the other candidates' signal lives (on S14-86 18269802 p2
+this changed the valid set by 2755/10877 points and the in-transit
+LC_DETREND by up to ~4.7e4 ppm; the TCE_2 finite set reproduces the chain's
+validData set exactly).
 
 Deliberately NOT reproduced
 ---------------------------
@@ -282,12 +298,25 @@ def _secnum_for(cad: np.ndarray, time: np.ndarray, lc_init: np.ndarray,
 
 def _per_visit(file: str, period: float, epoch_reduced: float,
                duration_hours: float, resamp: int | None, cadPerHr: int,
-               sector_cadranges: SectorBlocks = ()) -> dict[str, Any]:
+               sector_cadranges: SectorBlocks = (),
+               planet: int = 1) -> dict[str, Any]:
     """One visit exactly as the pipeline does (dvts_bulk_resamp + ses_mes_stats).
 
     sector_cadranges : (sector, startCadence, endCadence) blocks from the run
     DV XML (see ``sector_cadranges_from_xml``); empty = single-group fallback
     (re-leveling is then exactly a no-op, as before for single-sector dvt).
+
+    planet : candidate number, selects the candidate-specific DVT extension
+    ``TCE_{planet}``.  code/dvts_bulk_resamp.py builds one h5d per candidate
+    (``for ii in range(nTces): extname = 'TCE_{ii+1}'``): the LC_INIT /
+    LC_DETREND / PHASE / MODEL columns are specific to that candidate's
+    ephemeris, and the chain's valid mask is the finite-ness of that
+    candidate's own columns.  For multi-candidate TCEs the candidate-1 and
+    candidate-N columns disagree exactly where the other candidates' eclipses
+    live (verified on 18269802 p2: in-transit TCE_1 vs TCE_2 LC_DETREND differ
+    by up to ~4.7e4 ppm; the TCE_2 finite-set matches the chain's validData
+    set exactly while the TCE_1 set does not).  Single-candidate runs see no
+    difference (TCE_1 == TCE_1).
 
     Note: the chain's skyline loud-cadence excision (ses_mes_stats L417-421)
     is deliberately NOT applied -- see the module docstring: for
@@ -298,7 +327,11 @@ def _per_visit(file: str, period: float, epoch_reduced: float,
     import tec_detrend as td
 
     h = fits.open(file)
-    t1 = h["TCE_1"].data
+    extname = "TCE_%d" % planet
+    if extname not in h:
+        raise KeyError("DVT file %s has no %s extension (candidate %d missing)"
+                       % (file, extname, planet))
+    t1 = h[extname].data
     st_ = h["Statistics"].data
 
     time = np.array(t1["TIME"], dtype=float)
@@ -396,14 +429,16 @@ def _auto_resamp(time: np.ndarray, target_min: float = 10.0) -> int:
 
 def make_fluxes(dvt_files: str | list[str], period: float, epoch_reduced: float,
                 duration_hours: float, resamp: int | None = None, cadPerHr: int = 6,
-                dvxml: str | None = None) -> dict[str, Any]:
+                dvxml: str | None = None,
+                planet: int = 1) -> dict[str, Any]:
     """Build the two TEC modshift flux variants from one or more SPOC
     _dvt.fits visits (multi-visit = the pipeline's federation mode, where
     each visit is conditioned separately and the timelines are concatenated).
 
     Parameters
     ----------
-    dvt_files       : SPOC DV time-series FITS (TCE_1 + Statistics extensions),
+    dvt_files       : SPOC DV time-series FITS (TCE_{planet} + Statistics extensions;
+                       the chain reads the candidate's own extension),
                       one path or a list (any order; concatenated chronologically)
     period          : period [d]
     epoch_reduced   : seed epoch in the SAME reference as the TCE TIME column
@@ -425,6 +460,19 @@ def make_fluxes(dvt_files: str | list[str], period: float, epoch_reduced: float,
                       loud-cadence excision (ses_mes_stats L417-421) is NOT
                       applied, with or without a DV XML -- see the module
                       docstring.
+    planet          : candidate number (default 1) -- selects the candidate-
+                      specific DVT extension TCE_{planet} whose LC_INIT /
+                      LC_DETREND columns feed the valid mask and the
+                      iteration-1 ('_med') flux.  The chain reads one extension
+                      per candidate (code/dvts_bulk_resamp.py: ``extname =
+                      'TCE_{ii+1}'``); previously we always read TCE_1, which is
+                      identical for single-candidate TCEs but disagrees with the
+                      candidate's own columns wherever the other candidates'
+                      signal lives.  On the S14-86 6-candidate target 18269802
+                      p2, TCE_1 vs TCE_2 changes the valid set by 2755 points
+                      (10877 vs the chain's 8122) and the in-transit LC_DETREND
+                      by up to ~4.7e4 ppm; reading TCE_2 reproduces the chain's
+                      valid set exactly.
 
     Returns
     -------
@@ -441,7 +489,7 @@ def make_fluxes(dvt_files: str | list[str], period: float, epoch_reduced: float,
               % ["s%d cad%d-%d" % b for b in blocks])
 
     parts = [_per_visit(f, period, epoch_reduced, duration_hours, resamp,
-                        cadPerHr, sector_cadranges=blocks)
+                        cadPerHr, sector_cadranges=blocks, planet=planet)
              for f in dvt_files]
     order = sorted(range(len(parts)), key=lambda i: float(parts[i]["time"][0]))
 
@@ -476,4 +524,70 @@ def make_fluxes(dvt_files: str | list[str], period: float, epoch_reduced: float,
         "flux_alt": flux_alt,
         "resamp": resamp,
         "n_visits": len(parts),
+    }
+
+
+def make_fluxes_from_sesmes(sesmes_h5d: str, dvts_h5d: str,
+                            period: float, epoch_reduced: float) -> dict[str, Any]:
+    """Consume the TEC chain's own sesMes products -- its exact fit inputs.
+
+    ``code/modshift_test.py`` (L407-441) reads, per candidate:
+
+        time         = tess_sesmes_{TIC}_{PN}.h5d['time']
+        validData    = tess_sesmes_{TIC}_{PN}.h5d['validData']
+        flux (alt)   = tess_sesmes_{TIC}_{PN}.h5d['altDetrend']
+        flux (med)   = tess_dvts_{TIC}_{PN}.h5d['lc_med_detrend'] + 1.0
+
+    and feeds its trapezoid fit ``altDetrend[idxGd]`` at ``time[idxGd]``,
+    ``idxGd = np.where(validData)``.  This function returns exactly that
+    (time, flux, mask) triple, wrapped in the same dict interface as
+    :func:`make_fluxes` so the driver (modshift_tess.py) can substitute the
+    two sources transparently.
+
+    When both products are available this is the definitive parity flux
+    source: on the S14-86 hard target 18269802 p2 the standalone re-derived
+    fluxes (this module's :func:`make_fluxes`) keep 10877 valid points and
+    sit ~0.4-0.5 % off in the in-transit region, which pushes the trapezoid
+    fit into a confused basin (sign-flipped Pri, TAT 4.8); fed here the same
+    engine reproduces the TEC oracle to <=0.5 % (15.34 vs 15.35 Pri, 1.975
+    vs 1.975 TAT).  The re-derivation remains the standalone-production
+    fallback for runs where the chain's jobdir artifacts are absent.
+    """
+    import h5py
+
+    with h5py.File(sesmes_h5d, "r") as f:
+        time = np.asarray(f["time"], dtype=float)
+        vd = np.asarray(f["validData"], dtype=bool)
+        flux_alt = np.asarray(f["altDetrend"], dtype=float)
+    with h5py.File(dvts_h5d, "r") as f:
+        flux_med = np.asarray(f["lc_med_detrend"], dtype=float) + 1.0
+
+    for nm, arr in (("altDetrend", flux_alt), ("lc_med_detrend", flux_med)):
+        if arr.shape != time.shape:
+            raise ValueError(
+                "column length mismatch (%s %s vs time %s)"
+                % (nm, arr.shape, time.shape))
+
+    n_valid = int(vd.sum())
+    span = float(time[-1] - time[0]) if time.size else float("nan")
+    print("dvt_fluxes: chain sesMes products -- %s / %s" % (sesmes_h5d, dvts_h5d))
+    print("dvt_fluxes: n=%d  span=%.3f d  valid=%d  (exact chain fit inputs)"
+          % (len(time), span, n_valid))
+    for nm, f in (("alt (altDetrend)", flux_alt), ("med (lc_med_detrend+1)", flux_med)):
+        gv = f[vd & np.isfinite(f)]
+        if len(gv):
+            print("dvt_fluxes: %-22s median=%.6g  MAD=%.4g"
+                  % (nm, float(np.median(gv)),
+                     1.4826 * float(np.median(np.abs(gv - np.median(gv))))))
+    # time is in the TEC native reference (BJD-2457000), same as make_fluxes.
+    # period / epoch_reduced are accepted for interface parity (unused: the
+    # chain's valid mask is the definition of the point set).
+    del period, epoch_reduced
+    return {
+        "time": time,
+        "vd": vd,
+        "flux_med": flux_med,
+        "flux_alt": flux_alt,
+        "resamp": 1,
+        "n_visits": 1,
     }

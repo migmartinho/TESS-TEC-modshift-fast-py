@@ -13,6 +13,30 @@ disallowed (AGENTS.md).
 
 ## 2026‑10‑28
 
+### Issue 2 resolved: in‑house read TCE_1 for every candidate; the chain reads TCE_pn
+Root cause of the `18269802` p2 co-detected divergence was found and
+fixed: `inhouse/dvt_fluxes.py` read the DVT extension **`TCE_1` for
+every candidate**, while `code/dvts_bulk_resamp.py` builds one h5d per
+candidate from **`TCE_{ii+1}`**.  Byte-level proof on S14-86 (identical
+dvt.fits): the `TCE_1` finite set = 10 877 (exactly the old in-house
+count), the `TCE_2` finite set = 8 122 = the chain's validData set (set
+equality), and in-transit `TCE_1` vs `TCE_2` `LC_DETREND` differ by up
+to ~4.7e4 ppm in the eclipse regions.  Fix: `_per_visit(..., planet=)`,
+`make_fluxes(..., planet=)`, driver passes `--planet`.  Verified:
+standalone `--dvt` on `18269802` p2 now keeps 8 122 points (exact),
+med page bit-identical to the chain, alt fit in the correct basin
+(To 1994.1322, depth 34 446 ppm, signs correct); anchor `64214215`
+unaffected (bit-identical re-runs — p1 already read the right
+extension).  Residual (standalone-only): the smoothn port differs from
+the chain's `altDetrend` by ~0.15–0.2 % (invisible on clean targets;
+5–20 % on a few ALT stats of this knife-edge target) — scoped as
+follow-up.  Also added a definitive parity mode: driver `--chain-lc-dir`
++ `dvt_fluxes.make_fluxes_from_sesmes` consume the chain's own
+`altDetrend`/`validData` (`modshift_test.py` L407-441); on `18269802`
+p2 the ALT page then matches the oracle to ≤0.5 % on all 10 stats.
+Recorded in `inhouse/docs/decision_inhouse_vs_tec.md` §Issue‑2
+resolution.
+
 ### Anchor TAT residual closed: 64214215
 The anchor `64214215` TAT (`siglr`) residual — in‑house alt 1.393 / med
 1.104 vs the TEC oracle alt 1.518 / med 1.238, with the other ten stats
