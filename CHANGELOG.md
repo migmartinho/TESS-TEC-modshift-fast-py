@@ -10,6 +10,33 @@ disallowed (AGENTS.md).
 
 ---
 
+
+## 2026‑10‑28
+
+### S14‑86 population‑coverage parity — finished report (strata v2)
+Close out the class-stratified sample (merge of `add-s14-86-strata-v2`):
+a read-only rollup `tests/agent/strata_parity_summary.py` classifies all
+27 requested candidates (25 distinct TCEs) against both engines' staged
+evidence (JSON `<scratch>/strata_parity_summary.json`):
+
+- **10 both paged the SAME candidate** (9×p1 + the `18269802` 11.9-d
+  co-detected p2): nine of the ten agree to ~1–8 % (residuals only on the
+  tracked DMM/TAT/Pos items); the co-detected `18269802` p2 (periods match to
+  ~0.1 %, i.e. the same object, not a matching artifact) is the sample's
+  **worst row** (Pri/Sec/Ter ~2×; TAT/Shape/DMM diverge; the in-house alt
+  significance sign-flips) — co-detected p2+ candidates are the weakest
+  parity spot and the top follow-up.
+- **11 chain-not-paged (all p1)**: TEC `ses_mes` stall / flux-triage gate
+  — a pipeline issue, reported and **not ported**.
+- **3 candidate-gating** (`258827113`/`286548040` p2, `287193769` p5): TEC
+  vetted the requested candidate out (`SecondaryOfPN_01` / `AltDetFail`) and
+  paged the primary — a triage-gating difference, not an engine defect.
+- **3 neither** (`258827113` p3/p4; `235679672` p1).
+
+Parity matrix + interpretation added to
+`inhouse/docs/decision_inhouse_vs_tec.md` §Parity results; deep-dive per
+`inhouse/docs/reproduce_evidence.md` and `tests/agent/engine_check_all_15tce.py`.
+
 ## 2026‑10‑27
 
 ### Hardening #4: evidence-chain reproducibility / portability
