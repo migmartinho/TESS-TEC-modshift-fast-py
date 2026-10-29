@@ -338,9 +338,9 @@ flux arrays for these mirror rows.
 |---|---|---|
 | `428735978` p1 | **`at_valid==0` gate** (same `modshift_test.py` input filter: `at_valid==1 & trp_valid==1 & efflux>0 & vet==1`) | DV TCE record: `at_valid=0`, `at_snr=−1.0` sentinel, depth **416,099 ppm** (41.6 %), period 1.36 d — non‑planetary/quasar‑like; flux triage itself PASSED (`428735978 1 1 PASS`), efflux 111,359 OK |
 | `230013820` ~~p1~~ → **p2** (batch row corrected by the user 2026‑10‑29) | TCE‑1 was a **batch‑list pick mistake** (user confirmed; intended object is **TCE‑2**, 0.839 d, 3230 ppm). TCE‑1 itself is the 581‑d EB‑like dip (implied companion Rp/Rs ≈ 0.21) that flux triage vetoes (`0 ses2MesFail`); TCE‑2 passed triage and is paged in both engines. In‑house TCE‑2 page + 30‑stat vector produced 2026‑10‑29 (`modshift_0000000230013820_02_*`); the TEC `p2` chain job (job dir `0000000230013820_p2_S14-86_2min`, page `spocvet/sector14-86/S-1/230013/tess_0000000230013820_02‑modshift.pdf`) created the matching per‑row job dir the same day. Head‑to‑head on TCE‑2: **27/30 stats within 0.8 %**; only DMM (12–15 %) and TAT (16–28 %) exceed tolerance, in both blocks (the §10.2 shape‑family signature). |
-| `63126950` p3 | **wall‑clock cap, not a gate** — required step `ses_mes` exceeded the 7200 s timeout (`rc=None`) | same TIC's p1 completed at ~2.1 h wall; retry in flight at 14400 s cap (`/tmp/opencode/sme_batch/tec_chain_retry_63126950p3.log`) |
+| `63126950` p3 | **wall‑clock cap, RESOLVED** — first attempt: required step `ses_mes` exceeded the 7200 s timeout (`rc=None`). Retry at the 14400 s cap **completed at 7681 s** (2026‑10‑29), paged (`tess_…03‑modshift.pdf` + med), TCE‑3 triage PASS, gates pass (efflux 158.9, `at_valid=1`). Head‑to‑head: **med block all 15 stats ≤0.35 %**; alt block pri/sec/ter/pos carry a uniform ~1.5–1.7 % in‑house offset (fa1/fa2/dmm/shape ≤0.15 %); plus the single OE parity‑boundary case (110.4‑d, 1–2 transits in window: in‑house `sigoe=0` vs TEC 0.38/0.14 σ) |
 
-All four in‑house pages + full 30‑stat vectors exist for these rows
-(in‑house has no such gate by design — §9 interpretation rule applies to
-the first two; `230013820` p1 is the one true flux‑triage failure in the
-batch; `63126950` p3 awaits the retry).
+All six in‑house pages + full 30‑stat vectors exist for these rows
+(in‑house has no gate by design — §9 interpretation rule applies to the
+efflux/at_valid cases; `230013820` TCE‑2 is the one true flux‑triage veto
+and is now handled as its own batch row; `63126950` p3 completed on retry).
