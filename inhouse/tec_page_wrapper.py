@@ -692,10 +692,14 @@ def xml_has_planet(path: str, planet: int) -> bool:
 
 
 def xml_observed_sectors(path: str) -> List[int]:
-    """Decode the DV XML root ``sectorsObserved`` bitmask into sectors.
+    """Decode the DV XML root ``sectorsObserved`` into the sectors observed.
 
-    SPOC stores the sectors the target was observed (for this product) as a
-    bit string of 0/1, bit ``i`` (from the right) = sector ``i``.
+    The attribute is a 0/1 string used as a **position lookup table**: the
+    character at index ``i`` (0-indexed from the *left*) is ``"1"`` iff sector
+    ``i`` has data.  It is NOT a binary integer -- the leftmost character is the
+    lowest sector (position 0 = sector 0), so ``int(sb, 2)`` (leftmost = highest
+    bit) decodes it the wrong way round.  Its bit count also equals the number
+    of differenceImageResults sectors (what TEC cross-checks).
 
     Parameters
     ----------
@@ -714,8 +718,59 @@ def xml_observed_sectors(path: str) -> List[int]:
     sb = root.get("sectorsObserved") or ""
     if not re.fullmatch(r"[01]+", sb):
         return []
-    n = int(sb, 2)
-    return [i for i in range(n.bit_length()) if (n >> i) & 1]
+    return [i for i, ch in enumerate(sb) if ch == "1"]
+
+
+def xml_planet_sectors(path: str, planet: int) -> List[int]:
+    """Return the TESS sectors carrying planet ``planet``'s difference-image
+    results, read from the DV XML (the TEC ground-truth source).
+
+    The authoritative per-planet sector list lives in
+    ``planetResults[@planetNumber=N]/differenceImageResults`` (each element
+    carries a ``sector`` attribute).  This is what :mod:`code.gather_tce_fromdvxml`
+    reads for the actual sectors.  The root ``sectorsObserved`` attribute is a
+    separate (position-lookup) encoding of the same observed-sector set --
+    character index ``i`` (0-indexed, from the left) = sector ``i`` -- and its
+    bit count equals the number of these differenceImageResults sectors; see
+    :func:`xml_observed_sectors`.  The two agreed on all 47 SME-batch rows, so
+    either may be used; the wrapper prefers the root bitmask (primary) and falls
+    back to this per-planet source.
+
+    Parameters
+    ----------
+    path : str
+        The DV XML file.
+    planet : int
+        The planet number (1-based) to extract sectors for.
+
+    Returns
+    -------
+    list of int
+        Ascending unique sector numbers (empty if the planet is absent or not
+        parseable, or if no valid sector is recorded).
+    """
+    try:
+        root = ET.parse(path).getroot()
+    except Exception:
+        return []
+    want = str(planet)
+    secs: set = set()
+    for el in root.iter():
+        if el.attrib.get("planetNumber") != want:
+            continue
+        for d in el:
+            if d.tag.split("}")[-1] != "differenceImageResults":
+                continue
+            raw = d.attrib.get("sector")
+            if raw is None:
+                continue
+            try:
+                iv = int(float(raw))
+            except (TypeError, ValueError):
+                continue
+            if iv >= 1:          # SPOC marks "no data" rows with sector <= 0
+                secs.add(iv)
+    return sorted(secs)
 
 
 # ----------------------------------------------------------------------------
@@ -854,7 +909,11 @@ def resolve_seed_xml(tic: str, planet: int, run_start: int, run_end: int,
                 got = find_file_in_dirs([cache_dir], tic16, s, (".xml",),
                                         family=family)
             if got is None and not local_only:
-                got = _mast_xml(tic16, s, cache_dir, family)
+                # MAST: key on the exact run (run_start, run_end) from the TCE
+                # table -- the newest SPOC reprocessing of THAT run, never a
+                # different run -- with per-sector paths as fallbacks.
+                got = _mast_xml(tic16, s, cache_dir, family,
+                                run_range=(run_start, run_end))
             if got is None:
                 continue
             if xml_has_planet(got, planet):
@@ -866,28 +925,36 @@ def resolve_seed_xml(tic: str, planet: int, run_start: int, run_end: int,
 
 def _mast_xml(tic16: str, sector: int, cache_dir: str,
               family: Optional[str] = None,
-              run_ts: Optional[str] = None) -> Optional[str]:
-    """Download one sector's ``…dvr.xml`` from MAST into the cache.
+              run_ts: Optional[str] = None,
+              run_range: Optional[Tuple[int, int]] = None) -> Optional[str]:
+    """Download the run's ``…dvr.xml`` from MAST into the cache.
 
-    Two mechanisms, tried in order:
+    Mechanisms, tried in order:
 
+    0. the EXACT run the TCE row specifies (``run_range`` = ``(run_start,
+       run_end)``): the newest SPOC reprocessing of that run -- this is the
+       authoritative selection rule ("follow the user's run; nothing more");
     1. the portal direct-download endpoint with derived name candidates --
        it works WITHOUT the MAST search index, whenever the run timestamp
        is known (or the FFI name, which is deterministic);
-    2. the classic astroquery search-based download.
+    2. a per-sector portal search (newest reprocessing carrying this sector);
+    3. the classic astroquery search-based download (last resort).
 
     Parameters
     ----------
     tic16 : str
         The 16-digit zero-padded TIC.
     sector : int
-        The sector.
+        A sector of the run (used by the per-sector fallbacks).
     cache_dir : str
         Cache directory (created if absent).
     family : str or None
         SPOC mode family to filter on (``"2min"``/``"ffi"``).
     run_ts : str or None
         SPOC run timestamp (11 digits) if known; enables the direct path.
+    run_range : tuple of int or None
+        ``(run_start, run_end)`` from the TCE table; when given, the exact-run
+        product is resolved first (selection is keyed on the run, not a sector).
 
     Returns
     -------
@@ -895,6 +962,19 @@ def _mast_xml(tic16: str, sector: int, cache_dir: str,
         The local path, or None if the product cannot be found/downloaded.
     """
     fam = family if family in ("2min", "ffi") else "2min"
+    # (0) authoritative: the exact run in the TCE table, newest reprocessing.
+    #     Never selects a different run, however new it is.
+    if run_range is not None:
+        try:
+            fn0 = tec_products.resolve_run_product(
+                tic16, run_range[0], run_range[1], "xml", family=fam)
+            if fn0:
+                os.makedirs(cache_dir, exist_ok=True)
+                got = tec_products.download_mast(fn0, cache_dir)
+                if got is not None:
+                    return got
+        except Exception:      # noqa: BLE001 - MAST down: fall through
+            pass
     names = tec_products.mast_name_candidates(tic16, sector, "xml",
                                               family=fam, run_ts=run_ts)
     if names:
@@ -902,10 +982,9 @@ def _mast_xml(tic16: str, sector: int, cache_dir: str,
         got = tec_products.download_mast_candidates(names, cache_dir)
         if got is not None:
             return got
-    # Robust cold-cache path (run_ts unknown, e.g. a totally empty cache):
-    # portal SEARCH for the newest SPOC run's dvr.xml in this sector, then an
-    # exact-name portal download.  Independent of astroquery's download_file
-    # (the flaky/"frozen" path) and always picks the newest reprocessing run.
+    # (2) robust cold-cache path: portal SEARCH for the newest reprocessing
+    #     carrying this sector, then an exact-name portal download.  Independent
+    #     of astroquery's download_file (the flaky/"frozen" path).
     try:
         fn = tec_products.mast_latest_product(tic16, "dvr.xml",
                                               sector=sector, family=fam)
@@ -1152,23 +1231,45 @@ def run_one_page(task: Dict) -> Dict:
         if seed_note:
             result["seed_note"] = seed_note
 
-        # 2) the data sectors: user override > DV XML sectorsObserved (within
-        #    the run range) > auto-discover within the run range.
+        # 2) the data sectors: user override > DV-XML sectorsObserved (primary,
+        #    position i == sector i) > per-planet differenceImageResults
+        #    (fallback) > local/MAST auto-discover (last resort).
         data_sectors: List[int] = []
+        sector_src: Optional[str] = None
         if task["sectors"]:
             data_sectors = sorted(set(int(s) for s in task["sectors"]))
+            sector_src = "user (--sectors)"
         else:
-            in_range = sorted(s for s in set(xml_secs) if run_start <= s <= run_end)
+            # (a) PRIMARY: the root sectorsObserved sector table (the character
+            #     at position i == sector i; decoded left-to-right)
+            in_range = sorted(set(xml_secs) & set(range(run_start, run_end + 1)))
             if in_range:
                 data_sectors = in_range
+                sector_src = "dv-xml sectorsObserved"
             else:
-                avail = _available_sectors_local(tic16, fits_dirs, cache_dir)
-                data_sectors = [s for s in avail if run_start <= s <= run_end]
-                if not data_sectors and not task["local_only"]:
-                    avail = discover_sectors(
-                        tic, os.path.join(cache_dir, "tess_phot_%s" % tic16))
+                # (b) fallback: this planet's differenceImageResults sectors
+                dif = sorted(s for s in xml_planet_sectors(xml_path, planet)
+                             if run_start <= s <= run_end)
+                if dif:
+                    data_sectors = dif
+                    sector_src = "dv-xml differenceImageResults"
+                    result.setdefault("notes", []).append(
+                        "sectors-from-differenceImageResults (bitmask empty)")
+                else:
+                    # (c) auto-discover within the run range: cheap local scan
+                    #     first, then MAST (cache + search) as a last resort.
+                    avail = _available_sectors_local(tic16, fits_dirs, cache_dir)
+                    if not [s for s in avail if run_start <= s <= run_end] \
+                            and not task["local_only"]:
+                        avail.extend(discover_sectors(
+                            tic, os.path.join(cache_dir, "tess_phot_%s" % tic16)))
                     data_sectors = [s for s in avail
                                     if run_start <= s <= run_end]
+                    sector_src = "auto-discovered"
+                    result.setdefault("notes", []).append(
+                        "sectors-auto-discovered (DV-XML gave none in range)")
+        if sector_src:
+            result["sector_source"] = sector_src
         if not data_sectors:
             raise RuntimeError(
                 "could not determine the data sectors for TIC %s in run %d-%d "

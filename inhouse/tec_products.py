@@ -517,6 +517,51 @@ def resolve_run_dvt(xml_path: str, user_dirs: Sequence[str], cache_dir: str,
 _TIC_OBS_CACHE: dict[str, list[dict[str, object]]] = {}
 
 
+def _portal_call(fn, *args, retries: int = 4, backoff: float = 4.0, **kwargs):
+    """Invoke a MAST portal call with bounded retries (transient-outage guard).
+
+    MAST's discovery/search endpoint intermittently returns a service error
+    ("Request failed … notify archive@stsci.edu").  A batch must not fail a job
+    because of a momentary blip, so we retry a few times with linear backoff
+    before giving up.  Data arguments go in ``*args``/``**kwargs``; ``retries``
+    and ``backoff`` are keyword-only, so they can never shadow a data argument.
+
+    Parameters
+    ----------
+    fn : callable
+        The bound portal method (e.g. ``Observations.query_criteria``).
+    *args, **kwargs
+        Forwarded to ``fn``.
+    retries : int
+        Maximum number of attempts (>= 1).
+    backoff : float
+        Base delay in seconds; the delay is ``backoff * attempt``.
+
+    Returns
+    -------
+    object
+        The portal result (on the first successful attempt).
+
+    Raises
+    ------
+    Exception
+        The last exception seen, when every attempt failed.
+    """
+    last: Exception | None = None
+    try:
+        n = max(1, int(retries))
+    except (TypeError, ValueError):
+        n = 1
+    for i in range(1, n + 1):
+        try:
+            return fn(*args, **kwargs)
+        except Exception as e:      # noqa: BLE001 - any MAST/astroquery failure
+            last = e
+            if i < n:
+                time.sleep(backoff * i)
+    raise last
+
+
 def mast_tic_observations(tic16: str) -> list[dict[str, object]]:
     """Portal search: all SPOC observations + products for one TIC.
 
@@ -536,28 +581,52 @@ def mast_tic_observations(tic16: str) -> list[dict[str, object]]:
         ``[{"obs_id": str, "products": [{"filename": str, "size": int}, ...]},
         ...]`` (cached per process).
 
-    Raises
-    ------
-    Exception
-        Any MAST/astroquery failure (callers decide the fallback).
+    Notes
+    -----
+    MAST's portal intermittently returns (a) hard errors
+    (``RemoteServiceError``) and (b) successful-but-EMPTY responses (zero
+    observations, or product lists whose ``productFilename`` is blank).  Both
+    are transient service states, not a code problem.  This function retries
+    until it obtains a result that carries at least one named product, or it
+    exhausts a small number of attempts (whichever comes first); a still-empty
+    result is then returned (and cached) so callers can apply their normal
+    fallbacks instead of hammering the portal.
     """
     bare = "%d" % int(tic16)
     if bare in _TIC_OBS_CACHE:
         return _TIC_OBS_CACHE[bare]
     from astroquery.mast import Observations
-    obs = Observations.query_criteria(target_name=bare, obs_collection="TESS")
     out: list[dict[str, object]] = []
-    for r in obs:
-        prods: list[dict[str, object]] = []
+    max_attempts = 5
+    for attempt in range(1, max_attempts + 1):
         try:
-            pl = Observations.get_product_list(r)
-        except Exception:      # noqa: BLE001 - a dead product list is non-fatal
-            pl = None
-        if pl is not None:
-            for p in pl:
-                prods.append({"filename": str(p.get("productFilename")),
-                              "size": int(p.get("size") or 0)})
-        out.append({"obs_id": str(r.get("obs_id")), "products": prods})
+            obs = _portal_call(Observations.query_criteria,
+                               target_name=bare, obs_collection="TESS",
+                               retries=2, backoff=3.0)
+        except Exception:      # noqa: BLE001 - a hard MAST error: retry below
+            if attempt >= max_attempts:
+                break
+            time.sleep(3.0 + 2.0 * attempt)
+            continue
+        out = []
+        for r in obs:
+            prods: list[dict[str, object]] = []
+            try:
+                pl = _portal_call(Observations.get_product_list, r,
+                                  retries=2, backoff=3.0)
+            except Exception:      # noqa: BLE001 - a dead product list is non-fatal
+                pl = None
+            if pl is not None:
+                for p in pl:
+                    prods.append({"filename": str(p.get("productFilename")),
+                                  "size": int(p.get("size") or 0)})
+            out.append({"obs_id": str(r.get("obs_id")), "products": prods})
+        # A transient "empty" response is useless: retry until populated.
+        n_named = sum(1 for o in out for p in o["products"] if p["filename"])
+        if n_named > 0 or attempt >= max_attempts:
+            _TIC_OBS_CACHE[bare] = out
+            return out
+        time.sleep(3.0 + 2.0 * attempt)
     _TIC_OBS_CACHE[bare] = out
     return out
 
@@ -672,6 +741,75 @@ def mast_latest_product(tic16: str, filename_sub: str,
                 best_key = key
                 best_name = str(p["filename"])
     return best_name
+
+
+def resolve_run_product(tic16: str, run_start: int, run_end: int, kind: str,
+                        family: str | None = None,
+                        prefer: str | None = None) -> str | None:
+    """Resolve the product for the EXACT run ``(run_start, run_end)`` that a TCE
+    row specifies, and return the newest SPOC reprocessing of that run.
+
+    This is the authoritative selection rule for the pipeline: the run is the
+    one the user gave in the TCE table (its sector range, e.g. ``14-86``), and
+    "newest" is used ONLY to disambiguate reprocessings of that very run.  A
+    DIFFERENT run (a different sector range) is never selected, however new it
+    is -- in contrast to :func:`mast_latest_product`, which keys on a single
+    sector.  Pure discovery (no download); pair with :func:`download_mast`.
+
+    A product matches the run iff its embedded sector tokens are exactly the
+    run's endpoints, i.e. ``name_sectors(fn) == {run_start, run_end}`` (a
+    single-sector run has one token).
+
+    Parameters
+    ----------
+    tic16 : str
+        16-digit zero-padded TIC.
+    run_start, run_end : int
+        The run's sector range from the TCE table (``run_start <= run_end``).
+    kind : str
+        ``"xml"`` (``…dvr.xml``) or ``"fits"`` (DV-TCE ``…vt/dvt.fits``).
+    family : str or None
+        SPOC family filter (``"2min"``/``"ffi"``) on the product filename.
+    prefer : str or None
+        If more than one suffix matches ``kind`` (e.g. ``dvt.fits`` and
+        ``vt.fits``), the basename containing ``prefer`` wins.
+
+    Returns
+    -------
+    str or None
+        The exact MAST product filename (newest reprocessing of the run), or
+        None when the run is not present in the TIC's portal product list.
+    """
+    def _is_kind(fn: str, k: str) -> bool:
+        low = fn.lower()
+        if k == "xml":
+            return low.endswith("dvr.xml")
+        # DV-TCE FITS (federated ``…_<num>_dvt.fits`` or ``…_<num>_vt.fits``);
+        # deliberately NOT ``_KIND_PATTERNS["fits"]`` (sector-style spelling)
+        # and never the ``…-s_lc.fits`` light curves.
+        return low.endswith("dvt.fits") or low.endswith("vt.fits")
+
+    tgt = {int(run_start), int(run_end)}
+    match_all: list[str] = []
+    match_pref: list[str] = []
+    for o in mast_tic_observations(tic16):
+        for p in o["products"]:
+            fn = str(p["filename"])
+            if family is not None and (family_of(fn) != family):
+                continue
+            if not _is_kind(fn, kind):
+                continue
+            if not name_matches_target(fn.lower(), tic16):
+                continue
+            if name_sectors(fn) != tgt:
+                continue
+            match_all.append(fn)
+            if prefer is not None and fn.lower().endswith(prefer.lower()):
+                match_pref.append(fn)
+    pool = match_pref if match_pref else match_all
+    if not pool:
+        return None
+    return max(pool, key=_prod_recency)
 
 
 def _http_get(name: str, dst: str, timeout: float, retries: int) -> str | None:
