@@ -11,6 +11,48 @@ disallowed (AGENTS.md).
 ---
 
 
+## 2026‑10‑29
+
+### TEC chain wrapper: relative `--workdir` path doubling + failed-step mislabel (fixed); in-house SME-50 complete (50/50)
+Two latent defects in `code/tec_chain_wrapper.py` were exposed when launching
+the 50-row SME `14-86` TEC comparison run — every job aborted at `gather`
+within ~3 s and was silently reported `ok-vetted-out` (a batch of 50 bogus
+"vetoed" results). Both are now fixed and regression-tested:
+
+* **Relative `--workdir` doubled the stage-script path.** Chain steps run with
+  `cwd=jobdir` while the script path is built as
+  `os.path.join(jobdir, "teccode", …)`, so a *relative* `--workdir`
+  (e.g. `runs/foo`) made the interpreter look for
+  `<jobdir>/<jobdir>/teccode/…` — not found, all jobs died at step 1.
+  `run_one_job` now always uses / records an **absolute** jobdir.
+* **Required-step failure mislabelled `ok-vetted-out`.** Job status was
+  classified purely by "does a page exist", so a *crashed* chain looked
+  identical to a legitimate TEC `flux_triage` veto (contradicting the
+  wrapper's own documented contract). A job with a FAILed **required** step is
+  now reported `error` with the failing step named; `ok-vetted-out` remains
+  only for a completed chain where TEC itself produced no page.
+* **Regression test** `tests/agent/test_tec_chain_relworkdir_and_status.py`
+  exercises `run_one_job` with a relative workdir and stubbed resolution /
+  single real chain step; verified to **fail on the pre-fix wrapper** and
+  pass post-fix.
+* **In-house batch status:** the SME `14-86` batch is now **50/50 complete**
+  (44 original rows + corrected TICs `380517859` / `3462120` replacing the
+  non-existent `830517859` / `346212068` — both the old and corrected TICs
+  verified against MAST — + added TCE `24059530`), each with a full finite
+  30-stat vector and both `_alt`/`_med` pages.
+
+### TEC ↔ in-house comparison tooling (validated)
+Two collectors under `tests/agent/` make the TEC chain's statistics
+directly comparable to the in-house table (identical 15-stat column order):
+
+* `tests/agent/tec_stats_table.py` — reads a `tec_chain_wrapper` run's job
+  artifacts (iteration-1 `spoc_modshift_med_*.txt` / iteration-2
+  `spoc_modshift_*.txt`, `code/modshift_test.py` row layout) and writes a
+  `tec_stats.csv` in the **same layout** as the in-house `modshift_stats.csv`.
+  Validated on a prior 15-tce TEC run (15/15 rows, anchor `64214215`).
+* `tests/agent/compare_inhouse_tec_stats.py` — row/stat-wise head-to-head diff
+  of the two tables (self-check PASS).
+
 ## 2026‑10‑28
 
 ### SME 14-86 batch at 47/49: MAST run-scoped selection + sector (bitmask) decode parity
