@@ -13,6 +13,47 @@ disallowed (AGENTS.md).
 
 ## 2026‑10‑28
 
+### SME 14-86 batch at 47/49: MAST run-scoped selection + sector (bitmask) decode parity
+The SME `14-86` sample batch (49 TCE rows) is now at **47/49 completed** with a
+full finite 30-stat vector each (the 2 remaining are the documented MAST data
+gaps `830517859` / `346212068`). Two correctness fixes bring the in-house
+selection/sector resolution to the TEC ground truth:
+
+* **Run-scoped MAST selection.** `tec_products.resolve_run_product` selects the
+  product of the *exact* `sector_run` (newest reprocessing only disambiguates
+  within that run), not the globally newest run, so the TCE table's `sector_run`
+  is always followed. Anchor `64214215` verified: `14-86 -> 00971`,
+  `14-78 -> 00929`, `82-82 -> 00919`; cross-run guard holds.
+* **Sector decode.** The DV-XML root `sectorsObserved` is a position-lookup
+  table: character index *i* (0-indexed, from the **left**) is `"1"` iff sector
+  *i* has data. `xml_observed_sectors` previously decoded it the wrong way
+  round (`int(sb, 2)` — leftmost char = most-significant bit), so e.g. a target
+  really on sectors `[70, 82]` read as `[0, 12]`. Fixed to the left index; the
+  wrapper now prefers the root bitmask (primary) with the per-planet
+  `differenceImageResults` (`xml_planet_sectors`) as fallback. The two encodings
+  agreed on all 47 completed rows, so every result is on the correct sectors.
+* **MAST robustness.** `_portal_call` transient-outage retry guard +
+  `mast_tic_observations` retry (MAST's search/discovery flaps empty/full at the
+  second-minute scale); the exact-name `download_mast` portal endpoint stays the
+  reliable path. `s3_uri` is not offered for these TESS SPOC DV products
+  (verified with `boto3` + cloud dataset enabled), so S3 is not an alternative.
+
+Commit `5cfec77` (code + `tests/agent/test_sector_resolution.py`).
+
+### Heavy-row "timeouts" = CPU starvation, not a fit defect (documented; no code change)
+The 5 "timeout" rows of the SME batch (`219099369` p1, `158387021` p1,
+`230088977` p1, `298787492` p1, `160618495` p2) hit the wrapper's `--timeout-s`
+(1800 s) wall cap under the batch's many concurrent workers — *not* the
+trapezoid fit. Re-run in isolation / at low parallelism they complete in
+**22.8–63.9 s** (e.g. `158387021` p1: 58 s total, fit stages 16.5 s alt +
+4.9 s med, chi2 4.23, converged; ~380 transits, 9–26 sectors, ~10-min resampled
+grid) and all five return a full finite 30-stat vector + both `_alt`/`_med`
+pages (5/5 ok). The trapezoid fit is a verbatim TEC port (6 seeded Nelder-Mead
+restarts, `xtol=ftol=1e-5`, `maxiter=maxfev=2000`, subsampled ×15 model over
+`|phase|<=0.25`) and is not the bottleneck. Remedy: give the heavy rows CPU
+time (`--nproc 1–2`) instead of raising the cap or changing the fit. Recorded in
+`inhouse/docs/reproduce_evidence.md` §3.
+
 ### Issue 2 resolved: in‑house read TCE_1 for every candidate; the chain reads TCE_pn
 Root cause of the `18269802` p2 co-detected divergence was found and
 fixed: `inhouse/dvt_fluxes.py` read the DVT extension **`TCE_1` for

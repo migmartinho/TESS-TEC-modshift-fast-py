@@ -179,6 +179,18 @@ EC_OUT=$TEC_SCRATCH/engine_check_s14_86_strata.json \
    Re-run the heavy rows at low parallelism before calling it an
    engine problem.  (Performance-known; code change held for the
    parity regression gate.)
+   **SME-batch confirmation (2026-10-28).** The five "timeout" rows of the
+   14-86 SME sample (219099369 p1, 158387021 p1, 230088977 p1,
+   298787492 p1, 160618495 p2) hit the wrapper's --timeout-s (1800 s) wall
+   cap under the batch's many concurrent workers, NOT the fit.  Re-run in
+   isolation / at low parallelism they complete in 22.8-63.9 s (e.g.
+   158387021 p1: 58 s total, fit stages 16.5 s alt + 4.9 s med, chi2 4.23,
+   converged; ~380 transits, 9-26 sectors, ~10-min resampled grid).  All five
+   then return a full finite 30-stat vector + both _alt/_med pages (5/5 ok).
+   The trapezoid fit (6 seeded Nelder-Mead restarts, xtol=ftol=1e-5,
+   maxiter=maxfev=2000, subsampled x15 model over |phase|<=0.25) is a verbatim
+   TEC port and is NOT the bottleneck; give those rows CPU time (--nproc 1-2)
+   instead of raising the cap or "fixing" the fit.
 4. **Node-local one-offs.** The historical debug scripts with frozen
    session paths (`b_decomp_*`, `*347538174.py`, `*38680052.py`,
    `pri_*/rej_*/pool_diff/frame_confirm/engine_split`) reference
