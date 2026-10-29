@@ -41,6 +41,18 @@ within ~3 s and was silently reported `ok-vetted-out` (a batch of 50 bogus
   verified against MAST — + added TCE `24059530`), each with a full finite
   30-stat vector and both `_alt`/`_med` pages.
 
+### TEC ↔ in-house comparison tooling (validated)
+Two collectors under `tests/agent/` make the TEC chain's statistics
+directly comparable to the in-house table (identical 15-stat column order):
+
+* `tests/agent/tec_stats_table.py` — reads a `tec_chain_wrapper` run's job
+  artifacts (iteration-1 `spoc_modshift_med_*.txt` / iteration-2
+  `spoc_modshift_*.txt`, `code/modshift_test.py` row layout) and writes a
+  `tec_stats.csv` in the **same layout** as the in-house `modshift_stats.csv`.
+  Validated on a prior 15-tce TEC run (15/15 rows, anchor `64214215`).
+* `tests/agent/compare_inhouse_tec_stats.py` — row/stat-wise head-to-head diff
+  of the two tables (self-check PASS).
+
 ## 2026‑10‑28
 
 ### SME 14-86 batch at 47/49: MAST run-scoped selection + sector (bitmask) decode parity
