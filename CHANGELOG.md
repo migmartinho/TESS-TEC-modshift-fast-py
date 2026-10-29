@@ -13,6 +13,34 @@ disallowed (AGENTS.md).
 
 ## 2026‑10‑29
 
+### SME‑50: `230013820` re‑targeted to TCE‑2 (user‑confirmed pick fix) — both engines paged it; head‑to‑head 27/30 matched
+The batch row for TIC `230013820` was pointing at **TCE‑1** (a 581‑d, 4.6 %
+dip whose implied eclipse companion is ~0.21 of the stellar radius — EB/quasar
+class, and the batch's only genuine flux‑triage failure `ses2MesFail`). The
+user confirmed the intended object is **TCE‑2** (0.839 d, 3230 ppm) and updated
+the input CSV to `230013820‑2‑S14‑86`.
+
+* In‑house TCE‑2 page + 30‑stat vector produced (94 s, `modshift_0000000230013820_02_*`).
+* TEC `p2` chain job launched for the corrected row (job dir
+  `0000000230013820_p2_S14-86_2min`, 1965 s, paged
+  `tess_…02-modshift.pdf`) so the batch comparison uses a proper per‑row TEC
+  job; 50‑job `summary.json` preserved (`summary_230013820_p2.json` holds the
+  single‑job record).
+* **Head‑to‑head on TCE‑2: 27/30 stats within 0.8 %** (pri 54.012 vs 54.031,
+  sec 1.674 vs 1.677, odd_evn 12.409 vs 12.412, fa1/fa2/fred ≤0.1 %,
+  …); only **DMM (12–15 %)** and **TAT (16–28 %)** exceed tolerance in both
+  blocks — the same "model‑shape" family as 230088977 / 219099369 /
+  298787492 (§10.2), not a new divergence class.
+* Full‑table audit (all 45 TICs × their complete DV TCE lists, planet number
+  vs period/depth/implied companion radius + siblings) found **230013820 as
+  the only mis‑pick** — no other batch row selected a TCE whose sibling is the
+  evidently intended object. Several other batch TCEs are deep‑dip/EB‑like
+  (implied companions 0.15–0.44 of the stellar radius: 428735978, 286380389,
+  427240420, 233719825, 63126950‑p1, 199710583, 89281405, 158316612) —
+  confirmed with the user as the intended comparison objects, with a note on
+  how to read their statistics.
+* `reproduce_evidence.md`: §10.2/§10.3 updated accordingly.
+
 ### SME‑50 parity tables: TEC stat‑row order corrected (was misread), comparison harness fixed, full classification recorded
 The first 50‑row in‑house‑vs‑TEC statistics comparison looked catastrophic
 (1212/1350 stat "diffs"), and the root cause was found in **our own
