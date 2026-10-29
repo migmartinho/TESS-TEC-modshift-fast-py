@@ -308,7 +308,9 @@ agree):**
   class. No verdict impact (all values far below the 4 σ FA threshold).
 - **TAT/DMM/FRed "model‑shape" family:** 230088977 (TAT 0.095 vs 0.460,
   DMM 1.253 vs 0.970, FRed 9.73 vs 10.04), 219099369, 298787492,
-  305160955 alt — 10‑80 % differences on these three secondary
+  305160955 alt, **230013820 p2** (TCE‑2, the user‑confirmed target:
+  27/30 stats ≤0.8 %; only DMM 12–15 % and TAT 16–28 % exceed
+  tolerance in both blocks) — 10‑80 % differences on these secondary
   statistics only; consistent with in‑transit window / per‑point
   binning sensitivity (AGENTS.md "known issue" family).
 - **305160955 med:** in‑house finds **no tertiary** (`ter=0`) vs TEC
@@ -335,7 +337,7 @@ flux arrays for these mirror rows.
 | row | mechanism | evidence |
 |---|---|---|
 | `428735978` p1 | **`at_valid==0` gate** (same `modshift_test.py` input filter: `at_valid==1 & trp_valid==1 & efflux>0 & vet==1`) | DV TCE record: `at_valid=0`, `at_snr=−1.0` sentinel, depth **416,099 ppm** (41.6 %), period 1.36 d — non‑planetary/quasar‑like; flux triage itself PASSED (`428735978 1 1 PASS`), efflux 111,359 OK |
-| `230013820` p1 | **genuine flux‑triage veto** `0 ses2MesFail` | `spoc_fluxtriage`: p1 `0 ses2MesFail`, p2 `1 PASS` (paged), p3 `0 AltDetFail`; p1 is a 581‑d dip on a 0.65 R☉ M dwarf (EB/quasar signature) |
+| `230013820` ~~p1~~ → **p2** (batch row corrected by the user 2026‑10‑29) | TCE‑1 was a **batch‑list pick mistake** (user confirmed; intended object is **TCE‑2**, 0.839 d, 3230 ppm). TCE‑1 itself is the 581‑d EB‑like dip (implied companion Rp/Rs ≈ 0.21) that flux triage vetoes (`0 ses2MesFail`); TCE‑2 passed triage and is paged in both engines. In‑house TCE‑2 page + 30‑stat vector produced 2026‑10‑29 (`modshift_0000000230013820_02_*`); the TEC `p2` chain job (job dir `0000000230013820_p2_S14-86_2min`, page `spocvet/sector14-86/S-1/230013/tess_0000000230013820_02‑modshift.pdf`) created the matching per‑row job dir the same day. Head‑to‑head on TCE‑2: **27/30 stats within 0.8 %**; only DMM (12–15 %) and TAT (16–28 %) exceed tolerance, in both blocks (the §10.2 shape‑family signature). |
 | `63126950` p3 | **wall‑clock cap, not a gate** — required step `ses_mes` exceeded the 7200 s timeout (`rc=None`) | same TIC's p1 completed at ~2.1 h wall; retry in flight at 14400 s cap (`/tmp/opencode/sme_batch/tec_chain_retry_63126950p3.log`) |
 
 All four in‑house pages + full 30‑stat vectors exist for these rows
