@@ -40,6 +40,14 @@ within ~3 s and was silently reported `ok-vetted-out` (a batch of 50 bogus
   non-existent `830517859` / `346212068` — both the old and corrected TICs
   verified against MAST — + added TCE `24059530`), each with a full finite
   30-stat vector and both `_alt`/`_med` pages.
+* **Progress bar.** The batch console now prints a live progress line after
+  every job — `progress |████░░| 23/50 46.0%  ok=…  vet=…  skip=…  err=…
+  elapsed=…  eta~…` — with both the single-worker and the pool path updating
+  the same state. `tests/agent/test_tec_chain_progress_bar.py` covers the
+  status buckets and the render (counts, pct, ETA wording).
+* `tests/agent/inhouse_batch_stats_csv.py` — re-emits the whole-batch in-house
+  stats CSV from the job dirs (the per-launch `summary.json` only covers the
+  last launch; the batch accumulated over several launches).
 
 ### TEC ↔ in-house comparison tooling (validated)
 Two collectors under `tests/agent/` make the TEC chain's statistics

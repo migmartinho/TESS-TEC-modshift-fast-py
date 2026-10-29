@@ -64,7 +64,7 @@ import sys
 import time
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 CODE_DIR = str(Path(__file__).resolve().parent)
 if CODE_DIR not in sys.path:
@@ -584,13 +584,68 @@ def run_one_job(task: Dict) -> Dict:
     return res
 
 
+# Progress state (module-level so both the single-worker and pool paths
+# update the SAME bar; reset per process).
+_PROGRESS: Dict[str, Any] = {"rows": [], "workers": 1, "t0": None}
+_BAR_WIDTH = 30
+
+
+def _status_class(r: Dict) -> str:
+    """Progress bucket for one job: ok / vet / skip / error."""
+    s = r.get("status", "")
+    if s == "ok":
+        return "ok"
+    if s == "ok-vetted-out":
+        return "vet"
+    if s.startswith("skip"):
+        return "skip"
+    return "error"
+
+
+def _progress_note(r: Dict) -> None:
+    """Record one finished job in the module-level progress state."""
+    if _PROGRESS["t0"] is None:
+        _PROGRESS["t0"] = time.time()
+    _PROGRESS["rows"].append((float(r.get("wall_s") or 0.0), _status_class(r)))
+
+
+def _progress_eta(done: int, n: int) -> str:
+    """Rough ETA: mean per-job wall x jobs left, divided by workers."""
+    if done >= n:
+        return "eta=done"
+    walls = [w for w, _c in _PROGRESS["rows"]]
+    if not walls:
+        return "eta=n/a"
+    secs = (sum(walls) / len(walls)) * (n - done) / max(1, _PROGRESS["workers"])
+    return "eta~%dm%02ds" % (int(secs // 60), int(secs % 60))
+
+
+def _progress_render(n: int) -> str:
+    """The ``progress |...|`` line (counts, pct, elapsed, ETA)."""
+    done = len(_PROGRESS["rows"])
+    pct = (100.0 * done / n) if n else 0.0
+    fill = int(round(_BAR_WIDTH * done / n)) if n else 0
+    bar = "█" * fill + "░" * (_BAR_WIDTH - fill)
+    counts = {"ok": 0, "vet": 0, "skip": 0, "error": 0}
+    for _w, c in _PROGRESS["rows"]:
+        counts[c] += 1
+    t0 = _PROGRESS["t0"]
+    elapsed = int((time.time() - t0) // 60) if t0 else 0
+    return ("progress |%s| %d/%d %5.1f%%  ok=%-2d vet=%-2d skip=%-2d err=%-2d"
+            "  elapsed=%dm  %s"
+            % (bar, done, n, pct, counts["ok"], counts["vet"],
+               counts["skip"], counts["error"], elapsed, _progress_eta(done, n)))
+
+
 def _report_one(i: int, n: int, r: Dict) -> None:
-    """Print one batch row in the in-house wrapper's console style."""
+    """Print one batch row (in-house wrapper's console style) + progress."""
     print("[%d/%d] %-6s TIC%s  p%-2d S%-4s %-5s %7.1fs  %s"
           % (i, n, r["status"].split("-")[0].upper(), r["tic"], r["planet"],
              r["run_label"], r["mode"], r["wall_s"],
              (r.get("pages") or [""])[:1][0] if r.get("pages")
              else (r.get("reason") or "")[:96]), flush=True)
+    _progress_note(r)
+    print(_progress_render(n), flush=True)
 
 
 def build_tasks(rows: List[TceRow], workdir: str, cache_dir: str,
@@ -734,6 +789,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         return 0
 
     n = len(tasks)
+    _PROGRESS["workers"] = max(1, args.nproc or 1)
     print("Running %d TEC-chain job(s) with %d worker(s) ..." % (n, args.nproc),
           flush=True)
     results: List[Dict] = [None] * n      # type: ignore[list-item]
