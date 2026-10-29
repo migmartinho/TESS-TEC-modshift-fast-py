@@ -13,6 +13,28 @@ disallowed (AGENTS.md).
 
 ## 2026‑10‑29
 
+### SME‑50 complete: `63126950 p3` (TCE‑3) landed on retry; final tally 47/50 TEC stats paged
+The single outstanding row is resolved. The first `63126950 p3` attempt died
+when `ses_mes` exceeded the 7200 s step cap (`rc=None`); the retry at the
+14400 s cap **completed at 7681 s** and paged both TCE‑1 and TCE‑3 of that
+TIC (TCE‑2 is triage‑dropped there as `SecondaryOfPN_01`). TCE‑3 (the batch
+row: 110.41 d, 575 ppm) passed triage and all gates (efflux 158.9,
+`at_valid=1`) and got alt+med stats rows.
+
+* **Head‑to‑head (TCE‑3):** med block — all 15 stats ≤0.35 % (full parity);
+  alt block — pri/sec/ter/pos carry a uniform ~1.5–1.7 % in‑house offset
+  (fa1/fa2/dmm/shape ≤0.15 %), plus the OE parity‑boundary case (1–2
+  transits in window; in‑house `sigoe=0` vs TEC 0.38/0.14 σ).
+* **Final SME‑50 tally: 47/50 rows have TEC stats** (45 original + TCE‑2
+  re‑target + TCE‑3 retry); the 3 remaining rows are documented pipeline
+  policy, not parity gaps: `89281405` + `24059530` (DV efflux gate, §9,
+  TEV‑verified) and `428735978` (DV `at_valid=0` gate — 41.6 % eclipse,
+  non‑planetary). `reproduce_evidence.md` §10.3 + comparison bundle
+  refreshed (404 real stat diffs across the 47 joined rows; 230013820 TCE‑1
+  retained only as an in‑house reference row).
+* Bookkeeping: 50‑job `summary.json` preserved; per‑row re‑run summaries kept
+  as `summary_230013820_p2.json` / `summary_63126950_p3_retry.json`.
+
 ### SME‑50: `230013820` re‑targeted to TCE‑2 (user‑confirmed pick fix) — both engines paged it; head‑to‑head 27/30 matched
 The batch row for TIC `230013820` was pointing at **TCE‑1** (a 581‑d, 4.6 %
 dip whose implied eclipse companion is ~0.21 of the stellar radius — EB/quasar
