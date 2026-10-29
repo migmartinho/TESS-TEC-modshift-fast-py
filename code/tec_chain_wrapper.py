@@ -524,7 +524,12 @@ def run_one_job(task: Dict) -> Dict:
         res["wall_s"] = round(time.time() - t0, 2)
         return res
 
-    jobdir = os.path.join(task["workdir"], task["folder"])
+    # MUST be absolute: every chain step runs with ``cwd=jobdir`` while the
+    # stage-script path is built as ``os.path.join(jobdir, "teccode", ...)`` --
+    # a relative jobdir would be re-interpreted against ``cwd=jobdir`` and the
+    # path would double up (all jobs then fail at the first step, silently
+    # mislabelled ``ok-vetted-out``; see the tests-agent regression test).
+    jobdir = os.path.abspath(os.path.join(task["workdir"], task["folder"]))
     try:
         products, notes = resolve_job_products(
             tic16, task["run_start"], task["run_end"], task["planet"],
@@ -554,8 +559,18 @@ def run_one_job(task: Dict) -> Dict:
         out = collect_outcomes(jobdir, tic16)
         res["pages"], res["vet"], res["spocvet_artifacts"] = (
             out["pages"], out["vet"], out["spocvet_artifacts"])
+        failed = [rec for rec in log if rec.get("status") == "FAIL"]
         if out["pages"]:
             res["status"] = "ok"
+        elif failed:
+            # A REQUIRED step failed -> the chain aborted, this is a pipeline
+            # failure, NOT a legitimate TEC veto (keep "no page" from ever
+            # being confused with "pipeline broke" -- see module docstring).
+            res["status"] = "error"
+            res["reason"] = "required chain step(s) FAILED: %s" % "; ".join(
+                "%s: %s" % (rec["step"], (rec.get("tail") or "").strip()[:120]
+                                or ("rc=%s" % rec.get("rc")))
+                for rec in failed)
         else:
             res["status"] = "ok-vetted-out"
             res["reason"] = "chain completed; no TCE reached a page (flux-triage: %s)" % (
