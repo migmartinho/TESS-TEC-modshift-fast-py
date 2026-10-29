@@ -45,6 +45,14 @@ within ~3 s and was silently reported `ok-vetted-out` (a batch of 50 bogus
   elapsed=…  eta~…` — with both the single-worker and the pool path updating
   the same state. `tests/agent/test_tec_chain_progress_bar.py` covers the
   status buckets and the render (counts, pct, ETA wording).
+* **Documented the efflux-gate pipeline difference.** `inhouse/docs/
+  reproduce_evidence.md` new §9: the TEC modshift input gate
+  (`at_effflux>0`) drops TCEs whose DV reports `effectiveStellarFlux`
+  `0.0 / unc −1.0` (a post-triage completeness guard the in-house page-only
+  port intentionally does not implement). SME-batch rows `89281405` p1 and
+  `24059530` p1 are affected — verified to match production TEC (TEV shows
+  no modshift page for either), with an interpretation rule for parity
+  tables (expected difference, not a parity bug).
 * `tests/agent/inhouse_batch_stats_csv.py` — re-emits the whole-batch in-house
   stats CSV from the job dirs (the per-launch `summary.json` only covers the
   last launch; the batch accumulated over several launches).

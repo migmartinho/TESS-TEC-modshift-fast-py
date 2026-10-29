@@ -197,3 +197,50 @@ EC_OUT=$TEC_SCRATCH/engine_check_s14_86_strata.json \
    evidence dirs that no longer move; they are archived evidence, not
    part of the reproducible chain, and were left unparameterized on
    purpose.
+
+## 9. Known pipeline difference: TEC modshift input gate (efflux>0) — documented, NOT ported
+
+**The gate (TEC side, `modshift_test.py`).** The modshift stage builds its
+input list as
+
+    at_valid==1  &  trp_valid==1  &  at_effflux>0  &  vet==1   (flux-triaged pass)
+
+and if no TCE survives, it processes **0** TCEs: no `spoc_modshift*.txt`
+statistics and no page. The drop therefore happens *after* flux triage (the
+TCE is still listed `PASS` in `spoc_fluxtriage_*.txt`) — it is **not** a
+flux-triage veto.
+
+**What `at_effflux` is.** `gather_tce_fromdvxml.py` fills it from the
+federated DV XML `modelParameter[@name='effectiveStellarFlux']` (default
+0.0). It is `fitted="false"`: the star's brightness in the TESS bandpass
+(catalog/estimator-derived, counts/s scale — not a transit-fit parameter).
+DV writes the sentinel `value="0.0" uncertainty="-1.0"` when it could not
+estimate it (typically very-faint / field-edge stars). Note the *page math
+itself never uses it* — `modshift.cpp` has zero efflux references; the
+`>0` requirement is a pipeline policy. Downstream vet scripts
+(`sweet_test.py`, `rank_tces.py`) do read `at_effflux` from the TCE h5, so
+the gate also guards their inputs.
+
+**In-house side.** No in-house code implements this gate (verified: no
+`effflux` / `effectiveStellarFlux` reference in `inhouse/`). The in-house
+engine emits both pages + the full 30-stat vector whenever the light curve
+and transit model are present — including TCEs the TEC chain declines to
+page. This is by design (page-only port), not a mismatch.
+
+**SME 14-86 50-row batch (2026-10-28/29).** Two rows hit the gate —
+`89281405` p1 and `24059530` (p1; p2 also `effflux=0`; all fits, all
+planets). For both, the MAST DV XML (`…-00971_dvr.xml`) reports
+`effectiveStellarFlux 0.0 / unc −1.0`. Locally the TEC chain produced no
+page/stats for them — **and production TEC agrees: TEV shows no modshift
+page for either** (verified against the TEC results). In-house has full
+finite statistics for both.
+
+**Interpretation rule for parity tables (keep this when reading
+in-house-vs-TEC stat diffs):**
+
+> TEC has no stats AND in-house has a full finite vector AND the DV XML
+> reports `effectiveStellarFlux = 0 / uncertainty −1`
+> ⇒ EXPECTED pipeline difference (TEC efflux input gate), NOT a parity bug;
+> the in-house numbers for that row are computed on identical inputs and
+> math (the gate is policy, not a numeric dependency).
+
