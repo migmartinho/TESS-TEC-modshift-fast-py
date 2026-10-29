@@ -244,3 +244,101 @@ in-house-vs-TEC stat diffs):**
 > the in-house numbers for that row are computed on identical inputs and
 > math (the gate is policy, not a numeric dependency).
 
+
+## 10. TEC stat‑row order — authoritative layout (2026-10-29 correction) + SME‑50 parity classification
+
+### 10.1 The stat‑row float order is NOT the in‑house 15‑stat order
+
+The TEC per‑TCE stat rows written by `modshift_test.py` (staged
+`teccode/modshift_test.py` L557‑574, the `sysreturn` parse) contain
+**17 floats** in this order:
+
+```
+ 0 primsig      (Pri)     6 shptest      (Shape)   12 secphi
+ 1 secsig       (Sec)     7 asymtest     (TAT)     13 terphi
+ 2 tersig       (Ter)     8 threshany    (FA1)     14 posphi
+ 3 possig       (Pos)     9 threshdiff   (FA2)     15 secdep
+ 4 oesig        (Odd-Evn) 10 fred        (FRed)    16 secdeperr
+ 5 depmnmedtest (DMM)
+```
+
+followed by 6 `i4` flags and 2 trailing floats. Two consequences:
+
+1. **The four difference statistics** (Pri−Ter, Pri−Pos, Sec−Ter,
+   Sec−Pos) are **derived**, not row columns: `sigpri−sigter` etc.
+   (`inhouse/docs/stat_tests.md`: "SigPrim − SigTea" …). They must be
+   computed from the stored sigs.
+2. An earlier workspace note ("first 15 floats = the 15 stats in in‑house
+   order") was **wrong**. Evidence: exact value agreement on row
+   `380517859` — TEC row positions 4–10 equal the in‑house
+   `odd_evn / dmm / shape / tat / fa1 / fa2 / fred` values to 3‑4
+   significant figures (e.g. row[4]=5.07327 vs in‑house odd_evn=5.07366;
+   row[7]=0.30121 vs in‑house TAT=0.301065), while the in‑house
+   fa1/fa2/fred sit in row positions 8‑10.
+
+**Fix (this commit):** `tests/agent/tec_stats_table.py` now maps via
+`TEC_INDEX` (positions 0‑10) and derives the four difference stats in
+`TEC_DERIVED`; `tests/agent/compare_inhouse_tec_stats.py` `_load` now
+skips the in‑house table's `#` comment header block (previously the first
+comment line was taken as the CSV header and the whole table failed to
+load). Before the fix, the SME‑50 comparison showed 1212/1350 "diffs" —
+of which ~760 were pure reading artifacts; after the fix 452 real
+remaining differences.
+
+### 10.2 SME‑50 head‑to‑head classification (after the mapping fix)
+
+Tables: `runs/tec_chain_sme50_20261029/comparison/` (in‑house 50‑row
+table, TEC 50‑row table, full per‑stat diff listing).
+
+**Perfect parity — all 30 stats within tolerance (15‑stat × alt+med):**
+154304816, 158316612, 158489095, 162179096, 198384864 p1, 199162630,
+199710583, 229713401, 233409941, 233719825, 237101326, 336006777,
+346302587, **380517859**, 417604820. This is direct evidence that the
+core machinery (shift search, all sigs, FA thresholds, DMM/Shape/TAT)
+agrees to <1 % when both engines consume the same inputs.
+
+**Localized small differences (2‑5 stats, pri/sec/ter/pos & FA1/FA2
+agree):**
+- **Odd‑even parity‑convention boundary case:** 289451806, 298290403 —
+  in‑house `sigoe` is exactly **0** while TEC reports 0.12‑1.58 σ.
+  Both rows are **single‑transit‑in‑window** TCEs (periods 410.9 d /
+  223.0 d inside the ~46‑day S14‑86 window); all in‑transit points fall
+  in one parity class under our indexing (`odddepth=0`, `evndepth=
+  tdepth`) while TEC's index origin puts the lone transit in the other
+  class. No verdict impact (all values far below the 4 σ FA threshold).
+- **TAT/DMM/FRed "model‑shape" family:** 230088977 (TAT 0.095 vs 0.460,
+  DMM 1.253 vs 0.970, FRed 9.73 vs 10.04), 219099369, 298787492,
+  305160955 alt — 10‑80 % differences on these three secondary
+  statistics only; consistent with in‑transit window / per‑point
+  binning sensitivity (AGENTS.md "known issue" family).
+- **305160955 med:** in‑house finds **no tertiary** (`ter=0`) vs TEC
+  `ter=2.67 σ` — a fit‑level branch difference (med conditioning).
+
+**Wide branch‑specific divergences** (pri‑/sec/ter/pos sigs shift
+10‑40 %, so derived stats follow):
+- alt‑wide: 198281011 (11/15 alt stats), 187685079 (13/15),
+  427240420 (10/15), 459873029 (11/15), 171201989, 198384864 p2.
+- med‑wide: 63126950 p1 (alt block PERFECT, med 11/15 off), 441808642
+  (alt perfect, med 14/15 off), 399787571, 298783705, 160618495 p1,
+  389765689.
+
+The mirror‑image pair is the key diagnostic: for 63126950 p1 the **alt**
+branch agrees fully while **med** diverges, and for 198281011 the
+**med** branch agrees fully while **alt** diverges. Same core machinery,
+same outputs in one branch ⇒ the divergence is in the **per‑branch
+conditioned input** (median‑conditioned vs alt‑detrended flux), not in
+the χ²/statistics engine. Next step: diff the two engines' conditioned
+flux arrays for these mirror rows.
+
+### 10.3 Remaining no‑page TEC rows (beyond §9's efflux gate)
+
+| row | mechanism | evidence |
+|---|---|---|
+| `428735978` p1 | **`at_valid==0` gate** (same `modshift_test.py` input filter: `at_valid==1 & trp_valid==1 & efflux>0 & vet==1`) | DV TCE record: `at_valid=0`, `at_snr=−1.0` sentinel, depth **416,099 ppm** (41.6 %), period 1.36 d — non‑planetary/quasar‑like; flux triage itself PASSED (`428735978 1 1 PASS`), efflux 111,359 OK |
+| `230013820` p1 | **genuine flux‑triage veto** `0 ses2MesFail` | `spoc_fluxtriage`: p1 `0 ses2MesFail`, p2 `1 PASS` (paged), p3 `0 AltDetFail`; p1 is a 581‑d dip on a 0.65 R☉ M dwarf (EB/quasar signature) |
+| `63126950` p3 | **wall‑clock cap, not a gate** — required step `ses_mes` exceeded the 7200 s timeout (`rc=None`) | same TIC's p1 completed at ~2.1 h wall; retry in flight at 14400 s cap (`/tmp/opencode/sme_batch/tec_chain_retry_63126950p3.log`) |
+
+All four in‑house pages + full 30‑stat vectors exist for these rows
+(in‑house has no such gate by design — §9 interpretation rule applies to
+the first two; `230013820` p1 is the one true flux‑triage failure in the
+batch; `63126950` p3 awaits the retry).

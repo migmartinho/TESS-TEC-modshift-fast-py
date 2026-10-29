@@ -13,6 +13,42 @@ disallowed (AGENTS.md).
 
 ## 2026‑10‑29
 
+### SME‑50 parity tables: TEC stat‑row order corrected (was misread), comparison harness fixed, full classification recorded
+The first 50‑row in‑house‑vs‑TEC statistics comparison looked catastrophic
+(1212/1350 stat "diffs"), and the root cause was found in **our own
+comparators**, not the engine — now fixed and the real picture recorded in
+`inhouse/docs/reproduce_evidence.md` §10:
+
+* **TEC stat rows were misread.** `tests/agent/tec_stats_table.py` assumed
+  "the first 15 floats are the 15 stats in in‑house order". The authoritative
+  writer (`modshift_test.py` `sysreturn` parse) puts them as
+  `Pri, Sec, Ter, Pos, Odd-Evn, DMM, Shape, TAT, FA1, FA2, FRed, phi×4,
+  secdep(+err)` (17 floats), and the four difference stats (Pri−Ter, Pri−Pos,
+  Sec−Ter, Sec−Pos) are **derived** (`sigpri−sigter` …, per
+  `inhouse/docs/stat_tests.md`) — they are not row columns. Proven by exact
+  value agreement on row `380517859`. The collector now maps via
+  `TEC_INDEX` + `TEC_DERIVED`.
+* **Comparator load bug.** `compare_inhouse_tec_stats.py` treated the
+  in‑house table's leading `#` comment block as the CSV header, loading zero
+  real rows (join then degenerated). `_load` now skips comment lines.
+* **After the fix (452 real diffs / 1350):** 15 rows match all 30 stats
+  (within tolerance) — direct parity evidence for the core machinery.
+  Remaining differences are localized and classified: odd‑even
+  parity‑convention boundary cases (single‑transit‑in‑window TCEs
+  `289451806`, `298290403`: in‑house `sigoe=0` vs TEC 0.1–1.6 σ, no verdict
+  impact), TAT/DMM/FRed "model‑shape" families (10–80 % on those three
+  secondary stats only), and **mirror‑image branch‑specific divergences**
+  (63126950 p1: alt perfect / med off; 198281011: med perfect / alt off)
+  pointing at per‑branch **conditioned‑input** differences as the next
+  diagnostic target. Comparison bundle saved to
+  `runs/tec_chain_sme50_20261029/comparison/`.
+* **Two more no‑page TEC rows root‑caused** (§10.3): `428735978` p1 hits
+  the same pre‑modshift input gate at `at_valid==0` (DV fit invalid:
+  416,099 ppm depth, `at_snr=−1` sentinel — non‑planetary); `230013820` p1
+  is the batch's one **true flux‑triage veto** (`0 ses2MesFail`, while p2 of
+  the same TIC passed and paged). `63126950` p3 is not a gate — `ses_mes`
+  exceeded the 7200 s step cap; retry in flight at 14400 s.
+
 ### TEC chain wrapper: relative `--workdir` path doubling + failed-step mislabel (fixed); in-house SME-50 complete (50/50)
 Two latent defects in `code/tec_chain_wrapper.py` were exposed when launching
 the 50-row SME `14-86` TEC comparison run — every job aborted at `gather`
