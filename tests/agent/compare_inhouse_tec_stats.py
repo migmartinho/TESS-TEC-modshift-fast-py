@@ -25,8 +25,17 @@ from typing import Dict, List, Optional, Tuple
 
 
 def _load(path: str) -> Dict[Tuple[str, str], Dict[str, str]]:
+    """Load a stats table keyed by (16-digit tic, 2-digit planet).
+
+    The in-house writer prepends a ``#``-comment header block (metadata);
+    ``csv.DictReader`` would otherwise take the first comment line as the
+    column names and load nothing.  Comment lines are skipped here so both
+    table styles (with/without the block) load identically.
+    """
+    with open(path) as fh:
+        lines = [ln for ln in fh if not ln.lstrip().startswith("#")]
     out: Dict[Tuple[str, str], Dict[str, str]] = {}
-    for r in csv.DictReader(open(path)):
+    for r in csv.DictReader(lines):
         tic = (r.get("tic") or "").zfill(16)
         plan = (r.get("planet") or "1").zfill(2)
         if tic:

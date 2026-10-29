@@ -7,17 +7,26 @@ production modshift statistic tables in ``artifacts/``:
 * ``spoc_modshift_med_<tecfile>.txt``  -- iteration 1, DV-median flux (MED page)
 * ``spoc_modshift_<tecfile>.txt``      -- iteration 2, alt-detrended flux (ALT page)
 
-Each row is ``tic pn <17 stats floats> <6 int flags> <2 float extras>``
+Each row is ``tic pn <17 stat floats> <6 int flags> <2 float extras>``
 (column layout from ``code/modshift_test.py``: ``['i4','i4'] + 17*f8 + 6*i4
-+ 2*f8``).  The FIRST 15 stat floats are, in order (verified on the 64214215
-anchor against ``inhouse/docs/stat_tests.md``):
++ 2*f8``).  The 17 floats are, in order (authoritative: the ``sysreturn``
+parse in ``code/modshift_test.py`` L557-574):
 
-    Pri, Sec, Ter, Pos, FA1, FA2, FRed,
-    Pri-Ter, Pri-Pos, Sec-Ter, Sec-Pos, Odd-Evn, DMM, Shape, TAT
+    0 primsig(Pri)  1 secsig(Sec)  2 tersig(Ter)  3 possig(Pos)
+    4 oesig(Odd-Evn)  5 depmnmedtest(DMM)  6 shptest(Shape)  7 asymtest(TAT)
+    8 threshany(FA1)  9 threshdiff(FA2)  10 fred(FRed)
+    11 primphi  12 secphi  13 terphi  14 posphi  15 secdep  16 secdeperr
 
-which is exactly the in-house ``modshift_stats.csv`` 15-stat block (names
-``pri, sec, ter, pos, fa1, fa2, fred, pri_ter, pri_pos, sec_ter, sec_pos,
-odd_evn, dmm, shape, tat``), so both tables line up column-for-column.
+The 15 page statistics therefore map with the four difference statistics
+(Pri-Ter, Pri-Pos, Sec-Ter, Sec-Pos) DERIVED as sig differences
+(``inhouse/docs/stat_tests.md``: ``sigpri-sigter`` etc.) — they are not row
+columns.  NOTE (2026-10-29): an earlier reading assumed the first 15 floats
+were already in in-house order (Pri, Sec, Ter, Pos, FA1, FA2, FRed,
+Pri-Ter, …); that was wrong and produced a spurious ~90 % "stat diff"
+signature on the SME-50 comparison.  Verified here by exact value agreement
+against the in-house stats (e.g. 380517859: row[4..10] === in-house
+odd_evn/dmm/shape/tat/fa1/fa2/fred) and against the C++ writer's field
+names.
 
 This script builds a ``tec_stats.csv`` with the SAME identity columns and
 ``alt_*``/``med_*`` stat blocks as the in-house ``modshift_stats.csv`` (minus
@@ -44,12 +53,24 @@ import re
 import sys
 from typing import Dict, List, Optional, Sequence
 
-# The 15 statistics, in the shared table order (TEC float order == in-house).
+# The 15 statistics, in the shared (in-house) table order.
 STATS: List[str] = [
     "pri", "sec", "ter", "pos", "fa1", "fa2", "fred",
     "pri_ter", "pri_pos", "sec_ter", "sec_pos",
     "odd_evn", "dmm", "shape", "tat",
 ]
+
+# Index of each stored statistic in the 17-float TEC stat row (see docstring).
+TEC_INDEX: Dict[str, int] = {
+    "pri": 0, "sec": 1, "ter": 2, "pos": 3,
+    "odd_evn": 4, "dmm": 5, "shape": 6, "tat": 7,
+    "fa1": 8, "fa2": 9, "fred": 10,
+}
+# The four difference statistics are DERIVED, not row columns
+# (inhouse/docs/stat_tests.md): name -> (base index, subtracted index).
+TEC_DERIVED: Dict[str, tuple] = {
+    "pri_ter": (0, 2), "pri_pos": (0, 3), "sec_ter": (1, 2), "sec_pos": (1, 3),
+}
 
 TEC_ROW_RE = re.compile(r"^\s*(\d{6,16})\s+(\d+)\s+(-?\S+)\s+")
 
@@ -83,7 +104,7 @@ def _find_alt_and_med(jobdir: str) -> Dict[str, Optional[str]]:
 
 
 def _extract_stat_row(path: Optional[str], tic: int, planet: int) -> Optional[List[str]]:
-    """Return the 15 stat tokens for (tic, planet) from one stat-table file."""
+    """Return the 17 stat-float tokens for (tic, planet) from one stat file."""
     if not path or not os.path.isfile(path):
         return None
     try:
@@ -99,11 +120,25 @@ def _extract_stat_row(path: Optional[str], tic: int, planet: int) -> Optional[Li
         row_pn = int(m.group(2))
         if row_tic == target and row_pn == planet:
             toks = line.split()
-            # toks[0]=tic, toks[1]=pn, toks[2:17]=the 15 stats
-            if len(toks) >= 17:
-                return toks[2:17]
+            # toks[0]=tic, toks[1]=pn, toks[2:19]=the 17 stat floats
+            if len(toks) >= 19:
+                return toks[2:19]
             return None
     return None
+
+
+def _map_row_floats(vals: List[str]) -> Dict[str, str]:
+    """Map the 17 TEC row floats onto the 15 statistics (table order).
+
+    Stored values keep their full source precision; the four difference
+    statistics are computed as ``base - other`` at ``%.10g`` (the same
+    working precision the in-house table uses).
+    """
+    v = [float(t) for t in vals[:17]]
+    out: Dict[str, str] = {name: vals[i] for name, i in TEC_INDEX.items()}
+    for name, (a, b) in TEC_DERIVED.items():
+        out[name] = "%.10g" % (v[a] - v[b])
+    return out
 
 
 def _collect_row(tec_workdir: str, tic: int, planet: int,
@@ -146,8 +181,9 @@ def _collect_row(tec_workdir: str, tic: int, planet: int,
     for blk in ("alt", "med"):
         stats = _extract_stat_row(fm[blk], tic, planet)
         if stats:
-            for name, val in zip(STATS, stats):
-                row[f"{blk}_{name}"] = val
+            mapped = _map_row_floats(stats)
+            for name in STATS:
+                row[f"{blk}_{name}"] = mapped[name]
         else:
             if status == "ok":
                 status = "vetted-out" if vet else "missing-stats"
