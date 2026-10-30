@@ -344,3 +344,64 @@ All six in‑house pages + full 30‑stat vectors exist for these rows
 (in‑house has no gate by design — §9 interpretation rule applies to the
 efflux/at_valid cases; `230013820` TCE‑2 is the one true flux‑triage veto
 and is now handled as its own batch row; `63126950` p3 completed on retry).
+
+### 10.4 Root‑cause diagnosis of the branch‑specific divergences (2026‑10‑29)
+
+Driver: `tests/agent/branch_flux_diff.py` (re‑derives the in‑house
+med/alt flux through `dvt_fluxes.make_fluxes` with the wrapper's exact
+arguments and diffs element‑by‑element against the TEC chain's own fit
+inputs, preserved as `modshift_{1,2}_runstart.pkl`
+(`pgmcmc_ioblk.normts/normlc/normes`; iter 1 = med, iter 2 = alt).
+
+**1. The conditioned flux arrays are identical — to float precision.**
+For both mirror TCEs and *both* branches (29117 pts / 58288 pts each):
+
+| check | med | alt |
+|---|---|---|
+| point count (ih vs TEC) | equal | equal |
+| time grid | exact (max\|dt\| = 0) | exact (max\|dt\| = 0) |
+| flux, max rel. diff | ≤ 8e‑8 | ≤ 2e‑7 |
+| noise scale (TEC err / ih MAD) | 1.0001 | 0.9998–1.0000 |
+
+→ The "wide‑branch" divergences are **not** a conditioning difference.
+
+**2. They correlate 1:1 with the trapezoid‑fit basin each engine lands in**
+(from the TEC `tess_trpzdfit_*.txt` model column vs the in‑house run
+logs; To values folded to the same transit):
+
+| branch | | To | depth | T14 | T23 | stats verdict |
+|---|---|---|---|---|---|---|
+| 198281011 med | TEC | 1693.983 | 653 ppm | 6.83 h | 4.67 h | **matched** |
+| 198281011 med | ih | 1693.987 | 652.5 ppm | 7.07 h | 4.74 h | |
+| 198281011 **alt** | TEC | 1693.983 | **611 ppm** | 6.83 h | 4.67 h | **diverged** |
+| 198281011 **alt** | ih | 1693.948 | **505.9 ppm** | 8.17 h | 8.16 h (box) | |
+| 63126950‑3 med | TEC | (1751.03) | 693 ppm | 5.83 h | 1.67 h | **matched** |
+| 63126950‑3 med | ih | 1751.053 | 693.5 ppm | 6.03 h | 1.49 h | |
+| 63126950‑3 alt | TEC | 1751.029 | 606 ppm | 4.67 h | 2.50 h | **1.5‑1.7 % off** |
+| 63126950‑3 alt | ih | 1751.032 | 606.2 ppm | 4.87 h | 2.39 h | |
+
+Same input + same basin ⇒ stats agree; same input + different basin
+(in‑house `scipy` fell into a shallow **box** solution on 198281011 alt)
+⇒ every model‑dependent stat (pri/sec/ter/pos shifts, OE, DMM, TAT)
+follows the model and diverges. This is precisely the AGENTS.md
+"known issue" (chi‑square fit to secondary/terciary/positive data).
+
+**3. Mechanism.** `modshift_test.py` L466/L528: TEC seeds the trapezoid
+minimiser from the DV ephemeris (`origests = [Per, To, depth, T14, 0.3 T14]`),
+runs it with a fixed random seed (`np.random.seed(20261026)`,
+maxstps 50000) and hands (Per, To) to the C++ `modshift` tool. The
+in‑house engine fits the same (To, depth, T14, T23) problem with `scipy
+minimize` in `trpz_fit.py`, also seeded from the DV XML. On shallow,
+few‑transit signals the two optimizers settle in different local minima.
+
+**Follow‑ups.**
+* Aligning the in‑house fit basin selection with TEC's (same seed
+  handling / objective / constraints, or multi‑start preferring the DV
+  basin) is the expected fix for the "wide" and shape families.
+* χ² bookkeeping anomaly to reconcile: the in‑house run log reports
+  per‑point χ² ≈ 2.7 while the TEC pkl `chi2min/N` ≈ 0.0094 **on the same
+  matched med branch** — the statistic agreement shows this does not
+  alter the verdicts, but the two χ² quantities are not the same number
+  and the normalization should be documented.
+* Artifacts: `tests/agent/branch_flux_diff.py`; per‑branch (t, flux) of
+  both engines saved at `/tmp/opencode/sme_batch/branch_diff/*.npz`.

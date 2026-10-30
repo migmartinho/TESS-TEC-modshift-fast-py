@@ -13,6 +13,36 @@ disallowed (AGENTS.md).
 
 ## 2026‑10‑29
 
+### SME‑50 root‑cause diagnosis: branch‑specific divergences = trapezoid‑fit basin selection, NOT flux conditioning
+New driver `tests/agent/branch_flux_diff.py` diffs the in‑house
+med/alt conditioned flux (via `dvt_fluxes.make_fluxes`, the wrapper's
+exact call) element‑by‑element against the TEC chain's own fit inputs
+(`modshift_{1,2}_runstart.pkl` → `pgmcmc_ioblk.normts/normlc/normes`;
+iter 1 = med, iter 2 = alt) for the two mirror TCEs (`63126950 p3`,
+`198281011 p1`).
+
+* **Conditioned flux arrays are identical** at float precision on all
+  four branches (equal counts, exact time grids, max rel. diff ≤ 2e‑7,
+  noise‑scale ratios 0.9998–1.0001).  Per‑branch (t, flux) dumps:
+  `/tmp/opencode/sme_batch/branch_diff/*.npz`.
+* The divergent branches correlate 1:1 with the **trapezoid‑fit basin**:
+  198281011 alt — in‑house `scipy` fell into a shallow box solution
+  (505.9 ppm, 8.17 h, littlet/BigT 0.999) vs TEC's trapezoid (611 ppm,
+  6.83 h/4.67 h); on the matched med branches both land in the same
+  basin (653 vs 652.5 ppm) and the stats agree.  Model‑dependent stats
+  (pri/sec/ter/pos, OE, DMM, TAT) follow the basin; flux‑based stats
+  (FA1/FA2) agree throughout.
+* Mechanism: `modshift_test.py` L466/L528 — TEC seeds from the DV
+  ephemeris, fixed random seed (`np.random.seed(20261026)`), 50 000
+  steps, C++ `modshift` tool; in‑house fits the same parameters with
+  `scipy minimize` (`trpz_fit.py`).  Same inputs, different optimizers,
+  different local minima on shallow few‑transit signals.  This is the
+  "known issue" family (chi‑square fit to sec/ter/pos).
+* Flagged follow‑up: in‑house log per‑point χ² ≈ 2.7 vs TEC pkl
+  `chi2min/N` ≈ 0.0094 on the same matched med branch — different
+  quantities; to document (does not affect verdicts).
+* `reproduce_evidence.md` §10.4 records all of the above.
+
 ### SME‑50 complete: `63126950 p3` (TCE‑3) landed on retry; final tally 47/50 TEC stats paged
 The single outstanding row is resolved. The first `63126950 p3` attempt died
 when `ses_mes` exceeded the 7200 s step cap (`rc=None`); the retry at the
