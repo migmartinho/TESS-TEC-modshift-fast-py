@@ -41,6 +41,12 @@ Key facts for the decision:
 5. A small cluster of rows where **TEC's own stat is degenerate (0.0)** while the
    in‑house value is finite (TAT=0, DMM=0, OE=0 boundary conventions). Per project
    policy these are reported as TEC‑side behavior, not ported.
+6. **In‑house is ~67× faster per TCE** (median ~14 s of compute vs ~1529 s of TEC
+   core work) and faster on 48 of 50 rows, with the advantage growing with target
+   size (up to ~700× on the largest). In‑house time is nearly flat per row; TEC's
+   cost is dominated by a `ses_mes` detrend that scales with light‑curve length.
+   Two few‑sector rows invert (in‑house conditioning outliers) — see the
+   time‑comparison section.
 
 **Recommendation (§7):** the in‑house engine is ready to replace TEC for the
 modshift statistics on standard single‑dip SPOC systems (the clean 36 % are
@@ -116,6 +122,54 @@ handling.
 
 (Per‑row detail for the 29 divergent rows: `comparison/sme50_full_comparison.txt`;
 context metadata: `comparison/sme50_metadata.csv`.)
+
+---
+
+## Time and resource comparison (per TCE)
+
+*Question: for a similar amount of resources, how much time does each pipeline
+take to produce the modshift page and its results, per TCE?*
+
+**Method.** In-house: wall time of the single per-row job (one conditioning pass
+covering both the alt and med branches + two trapezoid fits + two modshift
+pages/stats), reading from a warm local MAST cache. TEC: sum of the *required*
+chain steps that actually produce the page + results (`gather, dvts, ses_mes,
+flux_triage, modshift1, modshift2`) from the chain wrapper's per-step wall time;
+"full job" additionally includes product resolution/staging and the optional
+federation/report steps. Sectors observed per target are the DV-XML sector
+blocks (the same input both engines consume). Per-TCE wall time is independent
+of batch parallelism, so the two are like-for-like on that axis; absolute
+seconds are machine-specific.
+
+**Headline (50 rows).**
+
+| metric                                  | in-house | TEC (core) | TEC (full job) |
+|-----------------------------------------|---------:|-----------:|---------------:|
+| mean                                    | 24.6 s   | 2031 s     | 2272 s         |
+| median                                  | **14.0 s** | 1529 s  | 1741 s         |
+| range                                   | 4-97 s   | 26-7229 s  | 45-7540 s      |
+| median speedup (TEC / in-house)         | -        | **~67x**   | -              |
+| median per observed sector              | 1.9 s    | 123 s      | -              |
+
+**Findings.**
+
+1. **In-house time is essentially flat per TCE** (median ~14 s, range 4-97 s) -
+   it is dominated by a fixed per-row cost (interpreter start + one conditioning
+   pass + two fits + two pages), not by the amount of data.
+2. **TEC time scales strongly with light-curve length/density.** The dominant
+   step is `ses_mes` (the median detrend): ~18-26 s on the two shortest targets,
+   ~800 s on a typical mid-size target, and up to ~1466 s on the longest. The
+   trapezoid fit + C++ stats + page (`modshift1/2`) are a minor part (~10-90 s).
+3. **In-house is faster on 48 of 50 rows**, ~67x at the median and 100-700x on
+   the larger multi-sector targets (e.g. 63126950 p1/p3: ~7200 s TEC core vs
+   10-12 s in-house).
+4. **Two few-sector / short-span targets invert** (in-house ~71-73 s vs TEC core
+   ~31-40 s): `305160955` and `380517859`. On these TEC's `ses_mes` is cheap
+   while the in-house *conditioning* step is an outlier (~39 s vs ~5 s typical) -
+   an in-house-side follow-up, not a measurement or parity issue.
+
+Per-TCE table: `comparison/sme50_time_comparison.csv` (in-house s, TEC core s,
+TEC full s, sectors observed, span, per-sector values, speedup).
 
 ---
 
