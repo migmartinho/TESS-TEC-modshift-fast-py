@@ -19,7 +19,10 @@ Line references of the source of each copied object (verbatim unless noted):
   pgmcmc_mcmc         code/pgmcmc.py        L610-639
   pgmcmc_pt           code/pgmcmc.py        L641-680
   pgmcmc_ioblk        code/pgmcmc.py        L13-63
-  pgmcmc_setup        code/pgmcmc.py        L472-515 (trimmed; see docstring)
+   pgmcmc_one_mcmc_step code/pgmcmc.py       L65-120 (RNG-consuming test step)
+   pgmcmc_setup         code/pgmcmc.py        L472-572 (incl. the setup test block
+                                       L548-560 that consumes RNG; only
+                                       pgmcmc_save_state omitted)
   boundedvals         code/pgmcmc.py        L775-793
   unboundedvals       code/pgmcmc.py        L795-814
   pgmcmc_run_minimizer code/pgmcmc.py       L816-881
@@ -165,16 +168,86 @@ class pgmcmc_ioblk:
         self.axhandle = []
 
 
-def pgmcmc_setup(ioblk: pgmcmc_ioblk) -> pgmcmc_ioblk:
-    """Populate the state the minimiser reads (L472-515 of pgmcmc.py).
+def pgmcmc_one_mcmc_step(ioblk: pgmcmc_ioblk) -> pgmcmc_ioblk:
+    """One iteration through all free parameters (L65-120 of pgmcmc.py).
 
-    This is the chain's ``pgmcmc_setup`` minus the parallel-tempering block,
-    the debug figures, the prior/likelihood/mcmc-step tests, and the
-    ``pgmcmc_save_state`` call -- none of which ``pgmcmc_run_minimizer`` uses
-    (it re-seeds ``calcvals`` with random starts and computes its own chi2).
-    The state it does set -- ``physvals/calcvals``, ``*valsavs``,
-    ``mcmc.paridx/pars/pos``, ``chi2min``/``expchi2``/``likenorm``, ``scls``
-    -- is copied verbatim.
+    Ported VERBATIM -- this step is RNG-consuming (``np.random.randn`` per
+    free parameter, plus a conditional ``np.random.rand`` on the
+    Metropolis test), and the chain executes it as the "test mcmc step"
+    inside ``pgmcmc_setup`` (pgmcmc.py L560) AFTER seeding ``np.random``
+    (modshift_test.py L428) and BEFORE the 6-start minimizer
+    (modshift_test.py L497).  The minimizer's random starts therefore
+    depend on exactly how many draws this step made (which depends on
+    which proposals were accepted, i.e. on the data).  Replaying it --
+    with the same ``func_prior``/``func_likehood``/acceptance arithmetic
+    -- is what keeps the in-house starts (and hence the basin selected)
+    identical to the TEC oracle's.
+    """
+    curp = np.copy(ioblk.calcvals[ioblk.mcmc.paridx])
+    sigs = ioblk.scls[ioblk.mcmc.paridx]
+    curchi2 = np.copy(ioblk.mcmc.like)
+    curprior = np.copy(ioblk.mcmc.prior)
+    nexp = np.copy(curp)
+    tempfactor = 1.0
+    if ioblk.parm.dopartemp:
+        tempfactor = ioblk.pt.curtemp
+
+    # iterate through each free to vary parameter
+    for ip in np.arange(curp.size):
+        ioblk.mcmc.attempts[ip] += 1
+        ioblk.mcmc.curpar = ioblk.mcmc.paridx[ip]
+        gdstp = 0
+        # Jump in this parameter only
+        nexp[ip] = np.random.randn() * sigs[ip] + curp[ip]
+        ioblk.mcmc.pars = np.copy(nexp)
+        # Check prior for new set of parameters
+        ioblk, err = ioblk.func_prior(ioblk)
+        if err == 0:
+            # Passes prior now calculate likelihood of new parameters
+            ioblk, err = ioblk.func_likehood(ioblk)
+            ioblk.mcmc.like *= tempfactor
+            nexchi2 = np.copy(ioblk.mcmc.like)
+            nexprior = np.copy(ioblk.mcmc.prior)
+            rat = nexprior - curprior + nexchi2 - curchi2
+            if (rat >= 0.0):  # Pass by large margin
+                curp = nexp
+                ioblk.mcmc.accepts[ip] += 1
+                gdstp = 1
+            elif (np.log(np.random.rand()) < rat):  # check if randomly passes
+                curp = nexp
+                ioblk.mcmc.accepts[ip] += 1
+                gdstp = 1
+            else:  # Did not pass repeat previous parameter values
+                nexchi2 = curchi2
+                nexprior = curprior
+                nexp = curp
+        else:  # Did not pass prior or prior failed repeat previous parameters
+            nexchi2 = curchi2
+            nexprior = curprior
+            nexp = curp
+        curchi2 = np.copy(nexchi2)
+        curprior = np.copy(nexprior)
+        curp = np.copy(nexp)
+    if gdstp == 0:  # That last parameter did not pass. update ioblk
+        ioblk.mcmc.like = np.copy(curchi2)
+        ioblk.mcmc.prior = np.copy(curprior)
+        ioblk.mcmc.pars = np.copy(curp)
+        ioblk.calcvals[ioblk.mcmc.paridx] = np.copy(curp)
+        ioblk, err = ioblk.func_physvals(ioblk)
+    return ioblk
+
+
+def pgmcmc_setup(ioblk: pgmcmc_ioblk) -> pgmcmc_ioblk:
+    """Populate the state the minimiser reads (L472-572 of pgmcmc.py).
+
+    Faithful to the chain's ``pgmcmc_setup`` INCLUDING the tail of the
+    parallel-tempering init, the prior/likelihood tests and the one
+    "test mcmc step" (L520-560): that step consumes RNG, and it runs
+    between the chain's ``np.random.seed`` and the 6-start minimizer, so
+    the minimizer's random starts (and the basin it selects) depend on
+    replaying it with identical proposal/acceptance arithmetic.  The
+    only omission is the ``pgmcmc_save_state('runstart')`` call (L570),
+    which merely writes the state pickle.
     """
     ioblk.physvals = np.copy(ioblk.origests)
     ioblk.calcvals = np.copy(ioblk.origests)
@@ -209,6 +282,56 @@ def pgmcmc_setup(ioblk: pgmcmc_ioblk) -> pgmcmc_ioblk:
     # If scls is not the right length (minimizer-only) set it to ones
     if not len(ioblk.scls) == ioblk.nparm:
         ioblk.scls = np.ones_like(ioblk.origests)
+
+    # ---- the chain's setup tail (pgmcmc.py L519-560), replayed verbatim ----
+    # The parallel-tempering init (harmless: dopartemp is False) and,
+    # crucially, the "Test prior" / "Test likelihood" / "Test mcmc step"
+    # block (L548-560).  The test mcmc step consumes RNG (randn per free
+    # parameter, plus a conditional rand on the Metropolis test), and it
+    # runs in the chain between the np.random.seed (modshift_test.py L428)
+    # and the 6-start minimizer (L495-497).  The minimizer's starts -- and
+    # therefore the trapezoid basin it selects on multi-minima landscapes
+    # (e.g. 198281011 alt: 611 ppm trapezoid) -- depend on the exact draw
+    # count of this step, so it must be replayed with identical proposal /
+    # acceptance arithmetic.  (The chain's pgmcmc_save_state('runstart')
+    # call at L570 is omitted: it only writes the state pickle.)
+    if not ioblk.parm.dopartemp:
+        ioblk.pt.temps = np.array([1.0])
+    ioblk.pt.curtempidx = 0
+    ioblk.pt.curtemp = ioblk.pt.temps[0]
+    ioblk.pt.ntemp = ioblk.pt.temps.size
+    ioblk.pt.swapat = np.zeros((np.floor(ioblk.parm.maxstps / 2).astype(int),))
+    ioblk.pt.swapgd = np.copy(ioblk.pt.swapat)
+    ioblk.pt.swaptemp = np.copy(ioblk.pt.swapat)
+    ioblk.pt.swapattempts = np.zeros_like(ioblk.pt.temps)
+    ioblk.pt.swapaccepts = np.zeros_like(ioblk.pt.temps)
+    ioblk.pt.allphysval = np.tile(ioblk.physvals.reshape(ioblk.nparm, 1),
+                                  (1, ioblk.pt.ntemp))
+    ioblk.pt.allcalcval = np.tile(ioblk.calcvals.reshape(ioblk.nparm, 1),
+                                  (1, ioblk.pt.ntemp))
+    ioblk.pt.allscls = np.tile(ioblk.scls.reshape(ioblk.nparm, 1),
+                               (1, ioblk.pt.ntemp))
+    ioblk.pt.alllike = np.ones_like(ioblk.pt.temps) * ioblk.mcmc.like
+    ioblk.pt.allprior = np.ones_like(ioblk.pt.temps) * ioblk.mcmc.prior
+    ioblk.pt.allattempts = np.zeros((ioblk.mcmc.nfreepar, ioblk.pt.ntemp))
+    ioblk.pt.allaccepts = np.zeros((ioblk.mcmc.nfreepar, ioblk.pt.ntemp))
+
+    # Test prior
+    ioblk, err = ioblk.func_prior(ioblk)
+    # Test likelihood
+    ioblk, err = ioblk.func_likehood(ioblk)
+    ioblk.mcmc.like = ioblk.mcmc.like * ioblk.pt.curtemp
+    ioblk.mcmc.pos = 1  # Suppress plotting temporarily
+    # Test mcmc step  (RNG-consuming -- see the note above)
+    ioblk = pgmcmc_one_mcmc_step(ioblk)
+
+    # Refill data for all temps
+    ioblk.pt.allphysval = np.tile(ioblk.physvals.reshape(ioblk.nparm, 1),
+                                  (1, ioblk.pt.ntemp))
+    ioblk.pt.allcalcval = np.tile(ioblk.calcvals.reshape(ioblk.nparm, 1),
+                                  (1, ioblk.pt.ntemp))
+    ioblk.pt.alllike = np.ones_like(ioblk.pt.temps) * ioblk.mcmc.like
+    ioblk.pt.allprior = np.ones_like(ioblk.pt.temps) * ioblk.mcmc.prior
 
     return ioblk
 

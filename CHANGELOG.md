@@ -11,6 +11,61 @@ disallowed (AGENTS.md).
 ---
 
 
+## 2026‑10‑31
+
+### SME‑50 fit‑basin fix landed; full re‑run; SME parity report issued
+Follow‑up on the 2026‑10‑29 root‑cause diagnosis (branch divergences =
+trapezoid‑fit basin selection):
+
+* **Root cause pinned + fixed (in‑house).** The chain's `pgmcmc_setup`
+  (teccode `pgmcmc.py`) runs a "test mcmc step"
+  (`pgmcmc_one_mcmc_step`, L65‑120, called at L560) **between the
+  `np.random.seed(20261026)` (modshift_test.py L428) and the 6‑start
+  minimizer (L497)**; that step consumes RNG (a `randn` per free parameter + a
+  conditional `rand` on the Metropolis test, acceptance data‑dependent). The
+  in‑house port had trimmed it out of `pgmcmc_setup`, so every random start was
+  shifted and the multi‑start best‑selector flipped the basin on flat,
+  few‑transit landscapes (`198281011` alt: 505.9 ppm box vs the production
+  611 ppm trapezoid). Fix: `pgmcmc_one_mcmc_step` ported verbatim into
+  `inhouse/trpz_fit.py`, the setup tail (L520‑560: pt init, Test prior,
+  Test likelihood, Test mcmc step) replayed verbatim (only the chain's
+  `pgmcmc_save_state` omitted), and the in‑house seed moved to **before**
+  `pgmcmc_setup` in `modshift_page.trpz_fit` (chain order: seed → setup →
+  minimizer).
+* **Verified.** `198281011` re‑paged with the fix: depth 611.26 vs 611 ppm,
+  true χ² 544.0 vs 543.76 (0.05 %), **all 30 stats within 0.42 %** (was the
+  worst divergent row). The flagged χ² "anomaly" is explained: the in‑house
+  log's `chi2 = 2.73` is `allOutput['fun']` = log₁₀(χ²) (true χ² ≈ 544 over
+  the 510‑point `fitdata` window, ≈ 1.07/point); the pkl stores the true χ² —
+  no scale mismatch, nothing to reconcile.
+* **Full 50‑row in‑house re‑run (2026‑10‑31, 50/50 ok)** after the system
+  reboot of 10‑29/31 wiped `/tmp` (workdir + product cache rebuilt from MAST;
+  TEC job dirs under `runs/` unaffected). Comparison: **stat‑level diffs
+  404 → 206; 18/50 rows now full parity** (10 rows moved from divergent to
+  clean incl. `417604820`, `199162630`, `63126950 p1`, `399787571`,
+  `459873029`). Residuals classified: (a) **systematic DMM‑up / TAT‑down bias**
+  (23/25 DMM diffs in‑house‑higher, 16/27 TAT in‑house‑lower) concentrated in
+  off‑anchor / multi‑dip / EB‑like systems where the C++ `main` geometry
+  (epoch‑adjust L161, `tstart/tend` mirror L219‑231, event anchoring at
+  `epoch+k·P`) differs from the in‑house fitted‑trapezoid geometry — worked
+  example `160618495 p1` (0.76 d off‑center dips → C++ DMM window ± 342 h vs
+  in‑house ± 4 h; both DMM values are geometry artifacts); (b) Odd‑Even
+  boundary rows (in‑house OE = 0; `63126950 p3`, `289451806`, `298290403`,
+  `389765689`); (c) multi‑stat EB‑like clusters (3462120, 427240420,
+  441808642, 171201989, 137205922×2, 160618495 p2, 219777401, 417663178,
+  305160955); (d) 3 TEC gate rows (efflux × 2, at_valid × 1 — policy, not
+  parity); (e) TEC‑degenerate 0.0 stats (reported, not ported, AGENTS.md).
+* **SME report issued:** `inhouse/docs/sme50_modshift_parity_report.md`
+  (tally, fix + verification, residual‑cluster characterization, DMM/TAT
+  evidence, recommendation, next steps).
+* **New tools:** `tests/agent/fit_basin_diff.py` (chain‑vs‑in‑house minimizer
+  basin comparison, the decisive diagnostic),
+  `tests/agent/sme50_row_metadata.py` (per‑row target context from the TEC
+  job dirs).
+* Evidence bundle: `runs/tec_chain_sme50_20261029/comparison/`
+  (`inhouse_50_stats.csv`, `tec_stats_50.csv`, `sme50_full_comparison.txt`,
+  `sme50_metadata.csv`; pre‑fix snapshots kept as `*_prefitfix.*`).
+
 ## 2026‑10‑29
 
 ### SME‑50 root‑cause diagnosis: branch‑specific divergences = trapezoid‑fit basin selection, NOT flux conditioning
