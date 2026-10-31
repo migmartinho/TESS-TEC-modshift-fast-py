@@ -394,14 +394,50 @@ in‑house engine fits the same (To, depth, T14, T23) problem with `scipy
 minimize` in `trpz_fit.py`, also seeded from the DV XML. On shallow,
 few‑transit signals the two optimizers settle in different local minima.
 
-**Follow‑ups.**
-* Aligning the in‑house fit basin selection with TEC's (same seed
-  handling / objective / constraints, or multi‑start preferring the DV
-  basin) is the expected fix for the "wide" and shape families.
-* χ² bookkeeping anomaly to reconcile: the in‑house run log reports
-  per‑point χ² ≈ 2.7 while the TEC pkl `chi2min/N` ≈ 0.0094 **on the same
-  matched med branch** — the statistic agreement shows this does not
-  alter the verdicts, but the two χ² quantities are not the same number
-  and the normalization should be documented.
-* Artifacts: `tests/agent/branch_flux_diff.py`; per‑branch (t, flux) of
-  both engines saved at `/tmp/opencode/sme_batch/branch_diff/*.npz`.
+**RESOLVED (2026‑10‑30) — root cause found, fixed, verified.**
+* **Root cause.** The in‑house `pgmcmc_setup` port had dropped the
+  chain's "Test mcmc step" (`pgmcmc.py` L560,
+  `pgmcmc_one_mcmc_step`), which **consumes RNG** (a `randn` per free
+  parameter plus a conditional `rand` on the Metropolis test).  In the
+  chain that step runs between `np.random.seed(20261026)` (L428) and the
+  6‑start Nelder‑Mead (L497), so the minimizer's starts — and hence
+  the basin selected on flat multi‑minima landscapes — depend on it.
+  Omitting it shifted every in‑house start: e.g. 198281011 alt landed
+  in a 505.9 ppm **box** instead of the production **611 ppm trapezoid**.
+  (Same seed 20261026, same ioblk, same minimizer — only the draw
+  position differed; float32/float64 of the flux was tested and is
+  *not* the discriminator.)
+* **Fix (in‑house, `trpz_fit.py` + `modshift_page.py`).** Ported
+  `pgmcmc_one_mcmc_step` verbatim; replayed the setup tail (pt init,
+  "Test prior", "Test likelihood", "Test mcmc step" — everything except
+  the chain's `pgmcmc_save_state`); moved the in‑house seed to
+  *before* `pgmcmc_setup`, matching the chain's seed → setup →
+  minimizer order.
+* **Verified on the worst row.** 198281011 re‑paged with the fix: fit
+  now lands in the production basin (611.26 vs 611 ppm; true χ² 544.0
+  vs 543.76, 0.05 % apart) and **all 30 stats match TEC within 0.42 %**
+  (before: whole alt block divergent).
+* **χ² "anomaly" explained.** The in‑house log's `chi2 = 2.73` is
+  `allOutput['fun']` = **log₁₀(χ²)** — true χ² ≈ 544 summed over
+  the 510 `fitdata` points (≈ 1.07 per point, healthy).  The pkl's
+  `chi2min` is the true χ² (543–546); the earlier "0.0094" came
+  from normalizing by the 58 288 full‑array points instead of the 510
+  fit window.  No scale mismatch, nothing to reconcile.
+* **Batch re‑run with the fix** completed for all 50 rows
+  (2026‑10‑31, after the system reboot wiped `/tmp` — workdir and
+  product cache rebuilt from MAST; TEC job dirs under `runs/` were
+  unaffected), **50/50 ok**.
+* **Final parity tally.** Stat‑level differences dropped **404 → 206**;
+  **18/50 rows now full parity** (all 30 stats within |Δ|≤0.05 σ or ≤1 %).
+  10 rows moved from divergent to clean (incl. 417604820, 199162630, 63126950 p1,
+  399787571, 459873029); 3 rows are TEC gate rows (no TEC stats, policy — §9);
+  the 29 residual rows are characterized in
+  `inhouse/docs/sme50_modshift_parity_report.md` §5–§6 (systematic
+  DMM‑up/TAT‑down bias in off‑anchor/multi‑dip systems; OE boundary;
+  EB‑like multi‑stat clusters; TEC‑degenerate 0.0 stats). Evidence bundle:
+  `runs/tec_chain_sme50_20261029/comparison/` (post‑fix stats tables + full
+  comparison; `*_prefitfix.*` snapshots kept for before/after).
+* Artifacts: `tests/agent/branch_flux_diff.py` (flux‑array diff) and
+  `tests/agent/fit_basin_diff.py` (chain‑vs‑in‑house minimizer
+  comparison); the `/tmp/opencode/sme_batch/branch_diff/*.npz` dumps were
+  lost in the reboot and are regeneratable from the first driver.

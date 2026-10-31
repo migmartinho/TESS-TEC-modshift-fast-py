@@ -1148,15 +1148,19 @@ def trpz_fit(time: np.ndarray, flux: np.ndarray, period: float,
     bl.parm.outPrefix = 'modshift_2'
     bl.likecount = 0
 
-    bl = pgmcmc_setup(bl)
-    # Deterministic RNG so the multi-start result is reproducible AND identical
-    # to the seeded TEC oracle: the chain re-seeds with 20261026 before EVERY
-    # fit (code/modshift_test.py L423-428, user-approved, commit 0cec43e), so
-    # we seed with the SAME value here and both sides draw the identical 6
-    # start points.  (The older 20261016 seed drew different starts and, for
-    # multi-minima chi2 landscapes such as TIC 347538174, settled in a
-    # different local trapezoid fit -> different Pri/Sec stats.)
+    # Deterministic RNG, seeded BEFORE pgmcmc_setup: the chain's order is
+    # seed -> ioblk -> pgmcmc_setup (whose "test mcmc step" consumes
+    # RNG) -> 6-start minimizer (modshift_test.py L428/L495/L497; the seed
+    # was added by user-approved commit 0cec43e).  The minimizer's 6
+    # starts come from the random stream AFTER the setup's test step, so
+    # the seed must be set before the setup -- and the setup must replay
+    # that step (see trpz_fit.pgmcmc_setup) -- for both sides to draw the
+    # same starts and select the same trapezoid basin.  (Skipping the
+    # test step -- as this driver briefly did -- shifts every start and
+    # flips the basin on multi-minima landscapes, e.g. 198281011 alt:
+    # 611 ppm trapezoid in the TEC oracle vs a 506 ppm box.)
     np.random.seed(int(config.cfgget(fc, "rng_seed", 20261026)))
+    bl = pgmcmc_setup(bl)
     bl = pgmcmc_run_minimizer(
         bl, int(config.cfgget(fc, "n_random_starts", 6)),
         xtol=float(config.cfgget(fc, "minimizer_xtol", 1e-5)),
