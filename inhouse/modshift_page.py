@@ -686,12 +686,17 @@ def _dmm(t: np.ndarray, flux_rel: np.ndarray, model_rel: np.ndarray,
     #    is the (unweighted) RMS-minimizing scale of model onto flux = the
     #    closed form dot(flux,model)/dot(model,model) over the raw window --
     #    NOT the full shifted-chi2 depth (no MAD rejection on this path);
+    #    the per-event depth keeps the SIGN of the scale (C++ L316:
+    #    `indivdepths[nindb] = tmpdob1*results.fullmoddepth` with
+    #    fullmoddepth = fabs(...)) -- an event whose flux is anti-correlated
+    #    with the model (negative scale) contributes a NEGATIVE depth, which
+    #    is what the C++ mean/median over the signed array sees;
     #  * statistic = mean(indivdepths) / median(indivdepths) (0 when median is 0).
     period = geom["period"]
     epoch = geom["epoch"]
     dmmwidth = config.cfgget(st, "dmm_width_dur_fac", 1.5) * geom["duration"]
     min_pts = int(config.cfgget(st, "dmm_min_in_transit_points", 2))
-    fullmd = geom["fullmoddepth"]
+    fullmd = abs(float(geom["fullmoddepth"]))          # C++ L234 uses fabs
     tmax = float(np.max(t))
     depths = []
     ninda = 0
@@ -704,7 +709,7 @@ def _dmm(t: np.ndarray, flux_rel: np.ndarray, model_rel: np.ndarray,
                 fw = flux_rel[w]
                 mw = model_rel[w]
                 s = float(np.dot(fw, mw)) / float(np.dot(mw, mw))
-                depths.append(abs(s * fullmd))
+                depths.append(s * fullmd)               # SIGNED, as in C++
         ninda += 1
     if depths:
         med = float(np.median(depths))

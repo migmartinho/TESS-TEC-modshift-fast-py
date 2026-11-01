@@ -441,3 +441,64 @@ few‑transit signals the two optimizers settle in different local minima.
   `tests/agent/fit_basin_diff.py` (chain‑vs‑in‑house minimizer
   comparison); the `/tmp/opencode/sme_batch/branch_diff/*.npz` dumps were
   lost in the reboot and are regeneratable from the first driver.
+
+
+## 11. SME-50 residual round 2: DMM per-event sign fix (in-house) + TAT/OE pinned to the C++ stale-state edge defect (2026-10-31)
+
+Method: the production artifacts on the node are ground truth. (a) The
+production `modshift` binary (compiled per-jobdir by the wrapper) was run
+directly on each row's `tess_trpzdfit` files with the driver CLI args —
+reproducing the TEC page statistics bit-for-bit on the verified rows (e.g.
+`427240420` DMM `0.8626422738` to 10 decimals); (b) a debug-instrumented
+local recompile (`/tmp/opencode/dbg/ms_dbg`, prints only, no engine change)
+exposed the C++ internal DO_SHIFT states.
+
+* **DMM: genuine in-house deviation, fixed.** C++ L316 keeps
+  `indivdepths = MODSCALE * fabs(model-baseflux)` — the per-event depth is
+  SIGNED (a negative window scale, i.e. flux anti-correlated with the model,
+  contributes negatively to the mean/median). In-house `_dmm` had
+  `depths.append(abs(s*fullmd))`. Where all window scales are positive both
+  agree (`427240420`: both `0.8626422738`); where not, `abs` silently
+  changes the ratio (`3462120`: in-house 1.22794 vs C++ 0.9300325468).
+  Fixed (`inhouse/modshift_page.py` L694-707): `fullmd = abs(fullmoddepth)`
+  (C++ L234 `fabs`) and signed `depths.append(s*fullmd)`. Verified on-file:
+  `3462120` alt/med -> 0.9300326 / 0.8310170 (TEC 0.930033 / 0.831017);
+  `427240420` unchanged. 50-row in-house re-run: **only the 30 dmm cells and
+  the consequent flag strings changed** (spot: `417663178` med DMM
+  1.0439971 -> 2.1332308 crosses the DMM gate, `DMM-MED` flag added —
+  legitimate). Full re-tally (50-row re-run, 2026-10-31): DMM diffs 25 -> 2
+  (survivors: `160618495 p2` med 0.640 vs 0.910, and the TEC-degenerate
+  `441808642` med 1 vs 0.0); total stat diffs 206 -> 183; full parity 18 ->
+  21 rows (recovered `187685079 p1`, `198384864 p3`, `298783705 p1`);
+  residual 29 -> 26 rows. Comparator outputs:
+  `runs/tec_chain_sme50_20261029/comparison/` (`sme50_full_comparison.txt`
+  post-fix, `*(_predmmfix.*` snapshots, post-fix `inhouse_50_stats.csv`; the
+  `*_predmmfix.csv` CSVs were also retained in `/tmp/opencode/sme_batch`).
+* **TAT (e.g. `427240420` p1, TEC siglr = 0.0 vs in-house 190): C++ stale
+  `midti` after MAD compaction — defect, reported NOT ported.**
+  Instrumented C++ on the TEC file: `TAT-left tdepth=0` (ndat=14962) while
+  `TAT-right tdepth=-0.0509` and the left depsig is 7.2379e-05 = the in-house
+  left-half fit sigma (72.373 ppm) — i.e. the C++ left-half fit is good but
+  `results.tdepth = data[midti].model` (L667) reads the PRE-rejection `midti`
+  after the array was compacted (`ndat=m`, L650); for the left half
+  (midti = array tail, phase 0 is the half's upper boundary) any rejected
+  point shifts that slot out of the live range -> stale/OOB read -> tdepth
+  0 -> `siglr` guard -> 0. In-house recomputes `midti` after rejection
+  (L313) and fits the left half at -72.9 ppm / 72.4 ppm — the well-posed
+  value. Same defect family as §6 (TAT right-half OOB) and the edge-behavior
+  audit (decision_inhouse_vs_tec.md).
+* **OE (rows `289451806`, `298290403`, `389765689`, `63126950` p3: TEC
+  sigoe 0.03-20 vs in-house 0.0): C++ stale `results.tdepth` leak through
+  the `j==0` early return — defect, reported NOT ported.** The dip sits in
+  the EVEN parity class (in-house agrees: odd class early-returns with no
+  in-transit model, even fits at -698.5 ppm ≈ C++ even -0.000698). C++
+  `j==0` early return (L584) does NOT reset `results.tdepth`, so
+  `results.odddepth = results.tdepth` copies the PREVIOUS (TAT-right) depth:
+  instrumented C++ shows OE-odd tdepth = -0.000668233511 = bit-identical to
+  the immediately preceding TAT-right tdepth, producing a non-zero `sigoe`
+  from stale state. In-house guards `sigoe -> 0` (well-posed: one parity
+  class has no in-transit signal).
+* Artifacts: `tests/agent/sme50_dmm_geometry_probe.py` (C++-exact DMM
+  reproduction + attribution per row), `tests/agent/
+  sme50_residual_rootcause.py` (dip-structure classification),
+  `/tmp/opencode/dbg/ms_dbg` + `ms.cpp` (instrumented build).
