@@ -3,7 +3,7 @@
 Date: 2026‑10‑31
 Scope: 50‑row SME comparison batch, TESS SPOC 2‑min, sectors 14‑86 federate, DV 00971
 Batch list: `data/tec_run_sample-spoc-s14s86-from-tev_10-28-2026_0955.csv`
-Status: **head‑to‑head complete; parity quantified; one class of divergence root‑caused and fixed; residual clusters characterized**
+Status: **head‑to‑head complete; parity quantified; two classes of divergence root‑caused (one in‑house bug fixed, one C++ stale‑state defect documented); residual clusters characterized**
 
 ---
 
@@ -15,32 +15,42 @@ statistics per row; tolerance |Δ| ≤ 0.05 σ *or* ≤ 1 % relative):
 
 | Outcome | Rows | Share |
 |---|---|---|
-| **Full parity — all 30 stats within tolerance** | **18** | 36 % |
+| **Full parity — all 30 stats within tolerance** | **21** | 42 % |
 | **TEC gate row — TEC produces no modshift stats** (by pipeline policy; in‑house does) | **3** | 6 % |
-| Residual divergences, characterized (see §5–§6) | 29 | 58 % |
+| Residual divergences, characterized (see §5–§6) | 26 | 52 % |
+
+(stat‑level differences excluding the 3 gate rows: **183**; before the §5 DMM fix it
+was 206.)
 
 Key facts for the decision:
 
 1. **The engine's statistics machinery reproduces TEC's to < 1 % whenever the two
-   engines are comparing like‑for‑like** — 18/50 rows are fully clean, and the worst
-   previously divergent row (`198281011`, the box‑vs‑trapezoid case) now agrees on
-   all 30 stats within 0.42 % after the fit fix in §4.
+   engines are comparing like‑for‑like** — 21/50 rows are fully clean (up from 18
+   after the §5 DMM fix), and the worst previously divergent row (`198281011`, the
+   box‑vs‑trapezoid case) now agrees on all 30 stats within 0.42 % after the fit
+   fix in §4.
 2. **The flux conditioning is provably identical** to the TEC chain's fit inputs
    (element‑wise ≤ 2e‑7 on direct comparison; see §4), so divergences are not data
    artifacts.
-3. The residual divergences fall into **three characterized clusters** (§5–§6),
-   dominated by a **systematic DMM upward / TAT downward bias** (23 of 25 DMM
-   differences are in‑house > TEC; 16 of 27 TAT differences in‑house < TEC), which is
-   concentrated in systems whose dipping structure does not coincide with the
-   anchor‑epoch period grid (EB‑like / multi‑dip / off‑center targets). This is an
-   engine‑level parity gap, identified and bounded, not random noise.
+3. **The former systematic DMM bias is root‑caused and fixed.** The in‑house DMM
+   was taking the absolute value of each per‑event scale; the C++ keeps the sign
+   (a negative MODSCALE — event flux anti‑correlated with the model — contributes
+   negatively to the mean/median). Verified against the production binary run on
+   the same `tess_trpzdfit` files: `3462120` in‑house 1.22794 → 0.93009/0.83127 (alt/med) vs TEC 0.93003/0.83102 — from a 24 % alt diff to
+   ≤ 0.03 % on both branches; `427240420` unchanged (0.862642, both).
+   DMM diffs across the batch: **25 → 2** (both survivors on the §6.1 EB cluster
+   rows). No other statistic moved.
 4. Three rows have **no TEC statistics at all** because TEC's own gate policy
    withholds the page (DV efflux × 2, `at_valid=0` × 1). These are legitimate
    pipeline‑policy differences (cross‑verified against TEV), not mismatches; the
    in‑house engine reports them by design (no such gate).
-5. A small cluster of rows where **TEC's own stat is degenerate (0.0)** while the
-   in‑house value is finite (TAT=0, DMM=0, OE=0 boundary conventions). Per project
-   policy these are reported as TEC‑side behavior, not ported.
+5. A cluster of **TAT = 0 / OE = 0 boundary rows is a C++ stale‑state defect**
+   (measured with an instrumented build of the production `modshift.cpp`): when a
+   DO_SHIFT subset has no in‑transit model, C++'s early return leaves a **stale
+   `tdepth`/`midti`** from the previous call, so `TAT`/`OE` are computed from
+   garbage (measured bit‑identical leak on `289451806`/`427240420`); the in‑house
+   values are the well‑posed ones. Per AGENTS.md these are **reported, not
+   ported** (§5.2, §6.2).
 6. **In‑house is ~67× faster per TCE** (median ~14 s of compute vs ~1529 s of TEC
    core work) and faster on 48 of 50 rows, with the advantage growing with target
    size (up to ~700× on the largest). In‑house time is nearly flat per row; TEC's
@@ -49,12 +59,13 @@ Key facts for the decision:
    time‑comparison section.
 
 **Recommendation (§7):** the in‑house engine is ready to replace TEC for the
-modshift statistics on standard single‑dip SPOC systems (the clean 36 % are
-essentially exact; the fixed `198281011` class is now clean too). For EB‑like /
-multi‑dip / off‑anchor systems the two engines implement the per‑event statistics
-(DMM, TAT) on different effective geometries; until the DMM/TAT cluster is
-re‑derived against the C++ geometry, treat in‑house DMM/TAT on those systems as
-provisional.
+modshift statistics on standard single‑dip SPOC systems (42 % of the batch is
+essentially exact; the fixed `198281011` class and the §5 DMM class are now
+clean). The remaining 26 rows are characterized (§5–§6): the TAT=0 / OE=0
+boundary rows are C++ stale‑state behavior (in‑house is the well‑posed value),
+and the rest are multi‑dip / EB‑like systems with fit‑level residuals in the
+per‑event and secondary detections. Until a geometry/feature‑pairing decision is
+made for that class, annotate those rows with "engine‑differences pending".
 
 ---
 
@@ -91,37 +102,58 @@ provisional.
 
 ---
 
-## 3. Result tally (after the §4 fix)
+## 3. Result tally (after the §4 fit fix and the §5 DMM fix)
 
 ```
 rows joined 50/50
-  full parity (30/30 stats within tolerance)     18
+  full parity (30/30 stats within tolerance)     21
   TEC gate rows (no TEC stats; policy)            3
-  residual divergences (≥1 stat out of tolerance) 29
-stat‑level differences (excl. gate rows)         206
+  residual divergences (≥1 stat out of tolerance) 26
+stat‑level differences (excl. gate rows)         183   (was 206 pre-DMM-fix)
 worst row overall         427240420 p1 (EB-like; 20 stats, up to 154 %)
 ```
 
-Stat‑level frequency (all rows except the gate rows):
-`TAT 27, DMM 25, Sec 18, FRed 17, Sec‑Ter 17, Sec‑Pos 17, Pri‑Ter 16, Ter 15,
-Pri‑Pos 14, Pri 13, Odd‑Evn 12, Pos 11, FA2 2, FA1 1, Shape 1` — i.e. **DMM+TAT
-account for 52 of 206 (25 %) of all differing stats**, matching the systematic
-bias of §5. FA1/FA2/Shape are effectively exact (3/206), confirming the flux
-handling.
+Stat‑level frequency post-DMM-fix (all rows except the gate rows; the direction
+columns are among the differing cells):
 
-### Full‑parity rows (18)
+| stat    | diffs | ih > TEC | ih < TEC |
+|---|---|---|---|
+| TAT     | 27   | 11     | **16** |
+| Sec     | 18   | 10     | 8 |
+| FRed    | 17   | 11     | 6 |
+| Sec‑Ter | 17   | 8      | 9 |
+| Sec‑Pos | 17   | 7      | 10 |
+| Pri‑Ter | 16   | 11     | 5 |
+| Ter     | 15   | 9      | 6 |
+| Pri‑Pos | 14   | 10     | 4 |
+| Pri     | 13   | 9      | 4 |
+| Odd‑Evn | 12   | 3      | **9** (7 of these are the §5.2/§6.2 zero-side cells) |
+| Pos     | 11   | 6      | 5 |
+| **DMM** | **2**| 1      | 1  (was 25 — see §5.1) |
+| FA2     | 2    | 2      | 0 |
+| FA1     | 1    | 1      | 0 |
+| Shape   | 1    | 1      | 0 |
+
+FA1/FA2/Shape remain effectively exact (4/183), confirming the flux handling.
+
+### Full‑parity rows (21)
 
 ```
-0000000006312695 p01   0000000019916263 p01   0000000041760482 p01
-0000000154304816 p01   0000000158316612 p01   0000000158489095 p01
-0000000162179096 p01   0000000198281011 p01   0000000198384864 p01
-0000000199710583 p01   0000000229713401 p01   0000000233409941 p01
-0000000233719825 p01   0000000237101326 p01   0000000336006777 p01
-0000000380517859 p01   0000000399787571 p01   0000000459873029 p01
+0000000006312695 p01   00000000187685079 p01  00000000198384864 p01
+00000000198384864 p03   0000000019916263 p01   00000000298783705 p01
+0000000041760482 p01    0000000154304816 p01   0000000158316612 p01
+0000000158489095 p01    0000000162179096 p01   0000000198281011 p01
+0000000199710583 p01    0000000229713401 p01   0000000233409941 p01
+0000000233719825 p01    0000000237101326 p01   0000000336006777 p01
+0000000380517859 p01    0000000399787571 p01   0000000459873029 p01
 ```
 
-(Per‑row detail for the 29 divergent rows: `comparison/sme50_full_comparison.txt`;
-context metadata: `comparison/sme50_metadata.csv`.)
+(`187685079`, `198384864 p3`, `298783705` are the three rows the §5 DMM fix moved
+from divergent to full parity.)
+
+(Per‑row detail for the 26 divergent rows: `comparison/sme50_full_comparison.txt`;
+pre‑fix snapshot: `comparison/sme50_full_comparison_predmmfix.txt`; context
+metadata: `comparison/sme50_metadata.csv`.)
 
 ---
 
@@ -233,41 +265,85 @@ different basin on flat, few‑transit landscapes.
 
 ---
 
-## 5. Residual cluster A — systematic DMM / TAT bias
+## 5. Residual cluster A — DMM (root‑caused, fixed) and TAT/OE (C++ stale‑state, documented)
 
-Across all non‑gate rows, the **direction** of the per‑stat differences is not
-random:
+### 5.1 DMM — root cause found in the in‑house engine; fixed and verified
 
-| stat  | diffs | in‑house > TEC | in‑house < TEC |
-|---|---|---|---|
-| DMM   | 25 | **23** | 2 |
-| TAT   | 27 | 11 | **16** |
-| FRed  | 17 | 11 | 6 (≈ random) |
-| Odd‑Evn | 12 | 3 | 9 (≈ boundary family, §6.2) |
+The pre‑fix direction pattern (23 of 25 DMM diffs in‑house > TEC, two‑sided
+binomial P ≈ 1e‑4) was a **systematic in‑house deviation**, not a geometry
+difference:
 
-A two‑sided binomial gives P ≈ 1e‑4 for the DMM pattern — this is a **systematic
-bias**, not fit noise.
+* C++ (`modshift.cpp` L316) stores each event depth as
+  `indivdepths = MODSCALE(flux,model) * results.fullmoddepth` with
+  `fullmoddepth = fabs(model−baseflux)` — the per‑event depth is **signed**, and
+  an event whose window flux is *anti‑correlated* with the model (negative
+  MODSCALE) contributes **negatively** to the mean/median.
+* In‑house `_dmm` had `depths.append(abs(s*fullmd))` — silently flipping those
+  events and changing the ratio wherever at least one scale is negative.
 
-**Characterization (worked example, `160618495 p1`):** the DV ephemeris anchor
-epoch falls **0.76 d from the data's dipping feature** (a multi‑dip, EB‑like
-structure with ~90 dips at ~4.3 d spacing). On the folded phase grid the first
-deviation from baseline sits 4.75 d away from phase 0, so the C++ tool's own
-geometry (`main` L219‑231) mirror‑stretches its internal `duration` to 9.5 days
-and its DMM event windows (1.5 × that) to **± 342 h around `epoch + k·P` grid
-points that are not at the dip centers** — while the in‑house engine windows the
-same events at 1.5 × the fitted trapezoid width (± 4 h). Both DMM values are then
-functions of **different effective geometries**, and the ratio (0.80 TEC vs
-1.03 in‑house) is not a measurement of depth inconsistency at all. The single‑dip
-rows in §3 show DMM agreeing when the geometry is well‑posed (e.g. `380517859`,
-`198384864 p1`).
+**Verification against the production binary** (run directly on each row's
+`tess_trpzdfit` files with the driver CLI args, `tests/agent/
+sme50_dmm_geometry_probe.py`): `427240420` p1 DMM `0.8626422738` reproduced to
+10 decimals (in‑house and C++ agree — all scales positive there, `abs` is a
+no‑op); `3462120` p1 binary `0.9300325…` vs in‑house pre‑fix `1.22794` (24 %
+diff); after the fix in‑house `0.930091` alt / `0.831273` med vs TEC `0.930033 /
+0.831017` (≤ 0.03 %).
 
-**Impact:** DMM/TAT on off‑anchor / multi‑dip systems currently differ between
-the two engines in a reproducible, direction‑consistent way. This is the top
-candidate for follow‑up re‑derivation (re‑base our per‑event statistics on the
-C++ `main` geometry: adjusted epoch, `tstart/tend` mirror rule, event anchoring at
-`epoch + k·P`). No verdict‑level statistic among the 15 is DMM/TAT‑only: the
-modshift decision stats (Pri/Sec/Ter/Pos/FA1/FA2) on these same rows are mostly
-within or near tolerance.
+**Fix:** `inhouse/modshift_page.py` `_dmm` — `fullmd = abs(fullmoddepth)` (C++
+L234 `fabs` on the model depth) and signed `depths.append(s*fullmd)`.
+
+**Result (50‑row re‑run 2026‑10‑31):** DMM diffs **25 → 2** (both survivors on
+the §6.1 EB cluster: `160618495 p2` med 0.640 vs 0.910, and `441808642` med
+1 vs TEC 0.0 — the latter a TEC‑degenerate cell, §6.4); 3 rows recovered to full
+parity (`187685079`, `198384864 p3`, `298783705`); **no other statistic moved**
+(full regression scan of the 50‑row stats CSV: only the 30 `*_dmm` cells plus one
+legitimate flag flip on `417663178`, whose med DMM crossed the DMM gate).
+
+*(The earlier "±342 h off‑anchor window" worked example for `160618495 p1` is
+retired: a C++‑exact transcription (first deviant segment + mirror + signed
+depths) reproduces the TEC binary's DMM to < 1e‑5 on the checked rows, so the
+geometry as implemented was not the DMM divergent mechanism.)*
+
+### 5.2 TAT — two distinct mechanisms
+
+**(a) TEC TAT = 0.0 with in‑house finite — C++ stale‑state defect (measured).**
+`427240420` p1 (alt 189.96 / med 169.88 vs 0), `286380389` p1 (alt 112.53 vs 0).
+Instrumented build of the production `modshift.cpp` on the batch files
+(`/tmp/opencode/dbg/`, prints only — no engine change): for `427240420`,
+`TAT‑left tdepth = 0` while `TAT‑right tdepth = −0.0509` and the **left‑half
+depsig is 7.2379e‑05 = the in‑house left‑half fit sigma (72.373 ppm)** — i.e.
+the C++ left‑half *fit* is good but `results.tdepth = data[midti].model`
+(`modshift.cpp` L667) is read with the **pre‑rejection `midti`** after the data
+array was compacted by MAD rejection (`ndat = m`, L650). For the left half the
+mid‑index sits at the array tail (phase 0 is the half's upper boundary), so any
+rejected point shifts that slot out of the live range → stale/OOB read →
+`tdepth = 0` → the `leftdepth != 0 && rightdepth != 0` guard zeroes `siglr`.
+In‑house recomputes `midti` after rejection (`modshift_page.py` L313) and fits
+the left half at −72.9 ppm / σ 72.4 ppm — the well‑posed value. Same defect class
+as §6.4; **reported, not ported**.
+
+**(b) Both sides finite (24 cells, 3–99 %) — fit‑level residuals, dominated by
+in‑house < TEC (16 of 27 directionally).** `160618495 p2` (98.8 %/69 %,
+in‑house near a gate: 0.0024/0.049 vs 0.19/0.16), `230088977` (79 %/27 %),
+`219099369` alt (49 %), `198384864 p2` alt (38 %), `230013820 p2` (28 %/16 %),
+plus ~5–13 % cells on `3462120`, `149235282`, `158387021`, `171201989`,
+`137205922 p2`, `302386283`, `346302587`, `305160955`, `417663178` (ih > TEC).
+These all sit on the §6.1 multi‑dip / EB‑like rows, where TAT compares the two
+half‑phase subsets and the two engines' DO_SHIFT secondary fits land on
+slightly different feature pairings at the phase‑0 boundary. This is the
+remaining **geometry/feature‑pairing decision** to make for that class (see §7).
+
+### 5.3 Odd‑Evn — zero‑side cells are C++ stale state (measured) (see §6.2)
+
+Seven OE cells (4 rows) have in‑house 0 vs TEC finite. Measured cause: the dip
+sits in the **even** parity class (in‑house agrees — its odd class early‑returns
+with no in‑transit model and correctly guards `sigoe → 0`). C++'s `j == 0` early
+return (`modshift.cpp` L584) does **not** reset `results.tdepth`, so
+`results.odddepth = results.tdepth` copies the **stale TAT‑right depth**:
+instrumented C++ on `289451806` shows OE‑odd `tdepth = −0.000668233511`,
+**bit‑identical** to the immediately preceding TAT‑right `tdepth` — a non‑zero
+sigoe (0.03–20) computed from stale state. In‑house `sigoe = 0` is the
+well‑posed value; **reported, not ported** (§6.2).
 
 ---
 
@@ -275,24 +351,51 @@ within or near tolerance.
 
 ### 6.1 Multi‑dip / EB‑like systems (multi‑stat, larger amplitude)
 
-`3462120` (~4 % depth, 1.11 d), `427240420` (41.6 %), `441808642` (8.9 %),
-`171201989`, `137205922` p1/p2, `160618495 p2`, `219777401`, `417663178`,
-`305160955` — 8–20 stats each out, up to ~150 % on some Sec/Ter/Pri combinations,
-including a few sign flips (`Sec‑Ter` for `427240420`/`441808642`). Same family
-as §5: where the period grid does not carry a single clean dip, the folded‑curve
-and per‑event statistics land on slightly different feature pairings in the two
-engines. These are the rows to re‑derive together with §5. Note the DV‑flagged
-non‑planetary character of the worst ones (`428735978`'s twin `427240420` at
-16 % depth; both were intentionally kept as comparison objects per the SME list).
+Post-DMM-fix residual list (26 rows):
 
-### 6.2 Odd‑Even boundary (in‑house OE = 0)
+* **EB‑like / multi‑dip cluster, multi‑stat, larger amplitude:** `3462120`
+  (~4 % depth, 1.11 d; 11 diffs, 1.1–142 %), `427240420` (41.6 % depth; 20
+  diffs, up to 154 %, incl. the §5.2(a)/§6.4 TAT cells), `441808642` (8.9 %
+  depth; 13 diffs on med, incl. the §6.4 degenerate cells), `171201989`
+  (19 diffs, up to 94.5 %), `137205922` p1/p2 (12/11 diffs, up to 45 %),
+  `219777401` (6 diffs, up to 70 %), `160618495` p1/p2 (1/10 diffs),
+  `305160955` (4 diffs, incl. in‑house `med_ter = 0` vs TEC 2.67),
+  `302386283` (6 diffs, 1.1–22 %), `417663178` (9 diffs, 10–29 %),
+  `198384864 p2` (10 diffs, 2.8–38 %).
+* **Small-amplitude / near-tolerance rows (all cells ≤ ~13 %):** `149235282`
+  (8), `346302587` (9), `298787492` (4), `219099369` (2), `230013820 p2` (2),
+  `230088977` (4), `158387021` (3), `176058371` (4 cells, 1.1–1.2 % — marginally
+  over the 1 % relative gate).
+* **C++ stale‑state rows (in‑house is the well‑posed value):** `289451806`,
+  `298290403`, `389765689`, `63126950 p3` (OE, §6.2); `286380389` (TAT, §5.2(a)).
+
+Where the period grid does not carry a single clean dip, the folded‑curve
+secondary/tertiary detections and the per‑event statistics land on slightly
+different feature pairings in the two engines; the amplitude correlates with
+depth and with how close a dip sits to the phase‑0 boundary. Note the
+DV‑flagged non‑planetary character of the worst ones (`428735978`'s twin
+`427240420` at 16 % depth; both were intentionally kept as comparison objects
+per the SME list).
+
+### 6.2 Odd‑Even boundary (in‑house OE = 0) — root‑caused, §5.3
 
 `63126950 p3`, `289451806`, `298290403`, `389765689` — in‑house reports
-Odd‑Evn = 0 while TEC reports a small finite value (or vice‑versa on
-`198384864 p2`). With 1–2 transits per parity class, OE is a one‑sample
-comparison; the two engines' conventions for the degenerate case differ.
-All *other* stats on these rows are within ~2 %. Boundary‑convention family;
-candidate for a convention alignment rather than a physics difference.
+Odd‑Evn = 0 while TEC reports 0.03–20 (7 cells across alt/med). **Measured
+cause (instrumented C++ run on `289451806`):** the dip sits in the *even*
+parity class — in‑house's odd class early‑returns with no in‑transit model and
+its guard correctly yields `sigoe = 0`. C++'s no‑in‑transit early return (`j == 0`,
+`modshift.cpp` L584) leaves the **stale `results.tdepth`** from the previous
+(TAT‑right) DO_SHIFT in place, and `results.odddepth = results.tdepth` copies
+it: the measured C++ OE‑odd depth `−0.000668233511` is bit‑identical to the
+preceding TAT‑right depth — so TEC's finite sigoe on these rows is computed from
+stale state, not from an odd‑class detection. The in‑house zero is the
+well‑posed value (one parity class has no in‑transit signal). All *other* stats
+on these rows are within ~2 % (`63126950 p3` ~1.7 %), so the rows are otherwise
+clean. **Reported as a TEC‑side defect, not ported** (AGENTS.md); the SME page
+should annotate these OE cells as "TEC zero‑class edge (stale state)".
+The remaining 5 non‑zero OE diffs (e.g. `198384864 p2` alt 4.20 vs 4.02,
+`171201989` alt 0.304 vs 0.502) sit on §6.1 EB‑like rows — fit‑level
+secondary‑detection residuals, same family as §5.2(b).
 
 ### 6.3 TEC gate rows (no TEC statistics)
 
@@ -308,37 +411,54 @@ as parity failures, and are flagged on the SME page in place of TEC values.
 
 ### 6.4 TEC‑degenerate stats (reported, not ported)
 
-On several rows TEC's own value is exactly 0.0 while in‑house is finite
-(`427240420` TAT, `441808642` DMM, `286380389` TAT, `441808642` `Sec‑Ter`
-in‑house 0) — the C++ zero‑guards in `DMM/TAT/OE` leaving the field at its
-initial value for degenerate geometries. Per AGENTS.md these are recorded as
-TEC‑side behavior and not ported into the in‑house engine.
+Cells where TEC's published value is exactly 0.0 while in‑house is finite:
+
+| row | stat | TEC | in‑house | root cause (measured / file‑checked) |
+|---|---|---|---|---|
+| `427240420` p1 | alt TAT, med TAT | 0 | 189.96 / 169.88 | stale `midti` read after MAD compaction (left‑half `tdepth = 0`) — §5.2(a) |
+| `286380389` p1 | alt TAT | 0 | 112.53 | same stale‑`midti` half‑subset defect — §5.2(a) |
+| `441808642` p1 | med DMM | 0 | 1.0 | TEC med branch is the §6.1 degenerate EB cluster (Sec/Ter/Pos at 5.8–16 vs in‑house 33–96); the faithful C++‑on‑file DMM reproduces 1.0, so the published 0.0 is a stale‑state/gate artifact of that branch |
+| `441808642` p1 | med `Sec‑Ter` (in‑house 0, TEC 1.68) | 1.68 | 0 | inverse case: in‑house ternary gated (no tertiary found) while TEC's §6.1‑cluster geometry yields one |
+
+Per AGENTS.md these are recorded as TEC‑side behavior (or, in the last case, an
+in‑house gate on a row that is otherwise a fit‑level §6.1 disagreement) and are
+**not** ported into the in‑house engine.
 
 ---
 
 ## 7. Recommendation
 
-* **Standard single‑dip SPOC systems:** in‑house modshift stats are parity with
-  TEC (18/50 exact; the previously worst row now < 0.5 %). The engine is ready to
-  replace TEC for the modshift page and its 15 statistics.
-* **Off‑anchor / multi‑dip / EB‑like systems (≈ 1 in 4 of this batch):** in‑house
-  DMM/TAT are provisional; Pri/Sec/Ter/Pos are mostly within or near tolerance but
-  a few Sec/Ter pairings differ by up to ~150 % where the two engines' feature
-  geometry conventions diverge. These rows should carry an "engine‑differences
-  pending" annotation until the §5/§6.1 re‑derivation and a convention decision
-  on §6.2.
+* **Standard single‑dip SPOC systems:** in‑house modshift stats are at parity
+  with TEC (21/50 exact; the previously worst row `198281011` is < 0.5 %; the
+  DMM class is fixed). The engine is ready to replace TEC for the modshift page
+  and its 15 statistics on this population.
+* **C++ stale‑state rows (`289451806`, `298290403`, `389765689`, `63126950 p3`,
+  `286380389`, `427240420` TAT):** the in‑house values are the well‑posed ones
+  and the TEC zeros/stale values are documented defects (§5.2(a), §5.3/§6.2,
+  §6.4). Recommend annotating these specific cells on the SME page as
+  "TEC zero‑class edge (stale state — see report)" rather than treating them as
+  in‑house mismatches; per AGENTS.md, **not ported**.
+* **EB‑like / multi‑dip cluster (§6.1, ~10 rows):** Pri/Sec/Ter/Pos are mostly
+  within or near tolerance but a few Sec/Ter pairings differ by up to ~150 %
+  where the two engines' feature geometry conventions diverge; TAT (16 of 27
+  diffs in‑house < TEC) is the most direction‑consistent residual. These rows
+  should carry an "engine‑differences pending" annotation until the shared
+  geometry/feature‑pairing decision below.
 * **Gate policy:** decide explicitly whether the in‑house page should *also*
-  withhold stats for `efflux=0` / `at_valid=0` rows (TEC does). Current default:
-  report + annotate.
+  withhold stats for `efflux=0` / `at_valid=0` rows (TEC does; §6.3). Current
+  default: report + annotate.
 
 **Suggested next steps (ordered):**
-1. Re‑derive in‑house DMM (and, if it follows, TAT) on the C++ `main` event
-   geometry (adjusted epoch, mirror `duration`, `epoch + k·P` anchoring,
-   `MODSCALE` semantics) and re‑measure the 25 DMM / 27 TAT diffs.
-2. Triage the 8 multi‑dip rows in §6.1 for a shared geometry decision
-   (single dip per period vs. native multi‑dip structure).
-3. Decide the OE boundary convention (§6.2) and the gate policy (§6.3) with the
-   SMEs, and annotate the page accordingly.
+1. ~~Re‑derive in‑house DMM on the C++ `main` event geometry~~ — **DONE**: the
+   DMM gap was the in‑house `abs()` per‑event sign deviation, fixed in
+   `inhouse/modshift_page._dmm` (25 → 2 diffs; §5.1).
+2. Triage the EB‑like rows in §6.1 for a shared feature‑pairing decision
+   (single dip per period vs. native multi‑dip structure), focused on the Sec/Ter
+   pairings and the TAT half‑subset boundary; per‑row evidence is in
+   `comparison/sme50_residual_rootcause.csv` and
+   `tests/agent/sme50_residual_rootcause.py`.
+3. Finalize the annotations for the C++ stale‑state cells (§7 bullet 2) and the
+   gate policy (§6.3) with the SMEs.
 
 ---
 
@@ -376,5 +496,11 @@ TEC‑side behavior and not ported into the in‑house engine.
 Diagnostics kept in‑repo: `tests/agent/fit_basin_diff.py` (chain‑vs‑in‑house
 minimizer comparison), `tests/agent/branch_flux_diff.py` (flux/array
 comparison), `tests/agent/sme50_row_metadata.py` (per‑row target context),
-`inhouse/docs/reproduce_evidence.md` (§9 gate policy, §10 diagnosis and fix),
-`CHANGELOG.md`.
+`tests/agent/sme50_dmm_geometry_probe.py` (C++‑exact DMM reproduction +
+per‑row attribution), `tests/agent/sme50_residual_rootcause.py`
+(dip‑structure classification of the residual rows),
+`inhouse/docs/reproduce_evidence.md` (§9 gate policy, §10 diagnosis and fix,
+§11 DMM sign fix + TAT/OE stale‑state evidence), `CHANGELOG.md`.
+The instrumented C++ build used for the stale‑state evidence lives in
+`/tmp/opencode/dbg/` (`ms.cpp` + `ms_dbg`; compile `g++ -std=c++11 -O2
+-include cmath ms.cpp`) — prints only, no engine changes.

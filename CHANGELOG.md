@@ -11,6 +11,62 @@ disallowed (AGENTS.md).
 ---
 
 
+## 2026‑10‑31 (evening)
+
+### SME‑50 residual root‑cause round 2: DMM sign fix (in‑house); TAT/OE residual pinned to C++ stale‑state edge defect (report, not ported)
+Continuation of the SME‑50 parity campaign. The 29 residual divergent rows
+(post‑fit‑basin‑fix) were re‑examined with the production artifacts on the
+node:
+
+* **DMM per‑event sign — genuine in‑house deviation, fixed.** `inhouse/
+  modshift_page._dmm` appended `abs(scale*fullmoddepth)` per event, while the
+  C++ (`modshift.cpp` L316 `indivdepths[nindb] = tmpdob1*results.fullmoddepth`)
+  keeps the SIGNED scale × `fabs(model−baseflux)`: an event whose window flux
+  is anti‑correlated with the model (negative MODSCALE) contributes a negative
+  depth to the C++ mean/median. Where the per‑event scales are all positive
+  both engines agree (e.g. `427240420`: both 0.8626422738); where they are
+  not, the `abs` silently changes the ratio (`3462120`: in‑house 1.22794 vs
+  the C++ 0.9300325468 — reproduced by running the production binary on the
+  same `tess_trpzdfit` file). Fix: `fullmd = abs(geom["fullmoddepth"])`
+  (C++ L234 uses `fabs` on the model depth) and `depths.append(s*fullmd)`
+  (signed scale). Verified on‑file: `3462120` alt/med → 0.9300326/0.8310170
+  (TEC 0.930033/0.831017), `427240420` unchanged (0.8626423/0.8631642).
+  Full 50‑row in‑house re‑run + re‑tally: DMM diffs **25 → 2** (both survivors on §6.1 EB‑cluster rows: `160618495 p2` med 0.640 vs 0.910, and the TEC‑degenerate `441808642` med 1 vs 0); total stat‑level diffs **206 → 183**; full parity **18 → 21 rows** (recovered `187685079 p1`, `198384864 p3`, `298783705 p1`); residual rows **29 → 26**; regression scan of the stats CSV confirmed only the 30 `*_dmm` cells moved (plus the legitimate `417663178` `DMM-MED` flag flip at med DMM crossing the gate). Ops note: three heavy rows (`230013820 p2`, `230088977 p1`, `298787492 p1`) temporarily hit the 1800 s per‑job cap during the contended batch re‑run and completed in 27–83 s when re‑run in isolation (run contention, not an engine regression; outputs re–validated by the stats sweep).
+* **TAT and OE residuals — C++ stale‑state edge defect, documented (not
+  ported).** With a debug‑instrumented local build of the production
+  `modshift.cpp` (no engine changes; prints only) on the batch files:
+  * `427240420` p1 TAT: C++ TAT‑left `tdepth=0` (right −0.0509) → guard
+    `leftdepth!=0 && rightdepth!=0` → `siglr=0`, while the left half
+    legitimately contains a full ingress limb (in‑house fits −72.9 ppm / σ
+    72.4 ppm on the same file; C++ left depsig = 7.24e‑5 = the same fit, so
+    the depth‑0 comes from `results.tdepth = data[midti].model` (L667) using
+    the PRE‑outlier‑rejection `midti` after the data array was compacted
+    (`ndat=m`, L650): for the left half (midti = array tail) any rejection
+    shifts that slot out of range — a stale/OOB read. In‑house recomputes
+    `midti` after rejection (well‑posed) → TAT 190 vs TEC 0 is the defect,
+    not the port.
+  * `289451806` p1 (and `298290403`, `389765689`, `63126950` p3) OE: C++
+    OE‑odd DO_SHIFT hits the `j==0` early return (no in‑transit model in the
+    odd parity class — the dip sits in the EVEN class; in‑house agrees and
+    guards `sigoe→0`), but `results.odddepth = results.tdepth` then copies
+    the STALE `tdepth` left by the previous (TAT‑right) DO_SHIFT call
+    (measured: C++ odd −0.000668233511 = the TAT‑right value bit‑for‑bit),
+    so C++ computes a non‑zero `sigoe` (0.03‑20) from garbage; in‑house
+    `sigoe=0` is the well‑posed value. Same stale‑`results` defect family as
+    the previously reported TAT edge issue (decision_inhouse_vs_tec.md,
+    "Edge‑behavior audit").
+* Tooling: `tests/agent/sme50_dmm_geometry_probe.py` (C++‑exact DMM
+  reproduction + per‑row attribution on the production files),
+  `tests/agent/sme50_residual_rootcause.py` (dip‑structure classification of
+  the residual rows).
+* Note: the earlier probe mis‑read the TEC page columns (OE/shape taken as
+  DMM/TAT because the page layout is `<tic> <pn> + 17 floats` with DMM=5th,
+  TAT=7th *after* the two leading ids); the shipped comparator
+  (`tec_stats_table.py`) was always correct.
+
+---
+
+
 ## 2026‑10‑31
 
 ### SME‑50 fit‑basin fix landed; full re‑run; SME parity report issued
