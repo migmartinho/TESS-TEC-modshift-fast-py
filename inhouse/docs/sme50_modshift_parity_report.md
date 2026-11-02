@@ -346,9 +346,10 @@ in‑house near a gate: 0.0024/0.049 vs 0.19/0.16), `230088977` (79 %/27 %),
 plus ~5–13 % cells on `3462120`, `149235282`, `158387021`, `171201989`,
 `137205922 p2`, `302386283`, `346302587`, `305160955`, `417663178` (ih > TEC).
 These all sit on the §6.1 multi‑dip / EB‑like rows, where TAT compares the two
-half‑phase subsets and the two engines' DO_SHIFT secondary fits land on
-slightly different feature pairings at the phase‑0 boundary. This is the
-remaining **geometry/feature‑pairing decision** to make for that class (see §7).
+half‑phase subsets and the two engines' primary‑trapezoid basin choices and
+sec/ter/pos label orderings over comparable features differ (mechanism
+verified per row for this class in §6.1). This is the remaining
+**basin‑preference / label‑ordering decision** to make for that class (see §7).
 
 ### 5.3 Odd‑Evn — zero‑side cells are C++ stale state (measured) (see §6.2)
 
@@ -386,13 +387,34 @@ Post-DMM-fix residual list (26 rows):
 * **C++ stale‑state rows (in‑house is the well‑posed value):** `289451806`,
   `298290403`, `389765689`, `63126950 p3` (OE, §6.2); `286380389` (TAT, §5.2(a)).
 
-Where the period grid does not carry a single clean dip, the folded‑curve
-secondary/tertiary detections and the per‑event statistics land on slightly
-different feature pairings in the two engines; the amplitude correlates with
-depth and with how close a dip sits to the phase‑0 boundary. Note the
-DV‑flagged non‑planetary character of the worst ones (`428735978`'s twin
-`427240420` at 16 % depth; both were intentionally kept as comparison objects
-per the SME list).
+**Mechanism (data‑verified per row on 2026‑11‑01, all 13 cluster rows).**
+Both engines fit the *same* trapezoid model — period fixed at the TCE value,
+`To` searched only within ±duration of the TCE epoch, and one
+depth/duration/shape basin of the **single primary transit** chosen by a
+6‑random‑start Nelder–Mead that mirrors the TEC chain. The residuals are
+therefore **not** a period‑interpretation difference; they are choices among
+near‑degenerate basins and label orderings of comparable features, in three
+measured sub‑classes:
+
+| Sub‑class (measured) | Evidence |
+|---|---|
+| **Label swap among comparable features** (12 of 13 rows) | The sec/ter/pos *feature set* is the same multiset, permuted across slots. `219777401`: pri/sec/ter/pos identical to 3 s.f. (172 / 3.87 / 2.53 / 2.99) yet the sec/ter *phases* disagree by 0.3–0.4; same within ~1–10 % on `160618495 p1`, `302386283`, `137205922 p1`, `305160955` alt, `417663178` alt. Swapped features are often below FA1 (weak), but on `427240420` they form a comparable **above**‑threshold pair at 9–15 σ — the swap never changes the verdict (Pri, DMM, feature existence); it changes the reported slot values and the sign of the pairwise tests (`Sec−Ter`: TEC −1.8 vs in‑house +3.3 on `427240420`). |
+| **Primary‑basin choice** | `427240420` Pri 33 % off, `137205922 p2` 91 %, `160618495 p2` 24–60 %, `198384864 p2` 9–18 %, `171201989` 3–11 %. Notably `427240420`: the TEC chain's `bestphysvals` is **identical to the TCE ephemeris seed** on both pages (the fit never improved), while in‑house settles at To +7 min, 118 k vs TCE 162 k ppm, BigT 1.36 h vs 1.48 h. |
+| **One‑sided gating of marginal features** | Feature present on one side, absent on the other: `305160955` med ter 2.67 vs 0; `3462120` med; `160618495 p2` sec (sign flip); `441808642` med 7–8 vs 63–96. |
+
+TEC's own basin choice is **not deterministic**: the faithful C++‑on‑file re‑run
+of `441808642` gives DMM = 1.0 (== in‑house; published page says 0.0, §6.4),
+and `427240420` shows TEC parking at the raw TCE seed. The in‑house engine
+already mirrors the chain's RNG (seed 20261026, `inhouse/config.yaml`), and
+flux parity is ≤ 2e‑7 but not bitwise, so near‑tie basins can still flip
+between engines. “Follow TEC convention” has hit its ceiling in this class —
+parity requires a **declared basin‑preference/tie‑break policy** (fixed seed
+plus a stated ordering of comparable features), a TEC + in‑house SME decision
+rather than a porting task.
+
+Note the DV‑flagged non‑planetary character of the worst ones (`428735978`'s
+twin `427240420` at 16 % depth; both were intentionally kept as comparison
+objects per the SME list).
 
 ### 6.2 Odd‑Even boundary (in‑house OE = 0) — root‑caused, §5.3
 
@@ -455,12 +477,17 @@ in‑house gate on a row that is otherwise a fit‑level §6.1 disagreement) and
   §6.4). Recommend annotating these specific cells on the SME page as
   "TEC zero‑class edge (stale state — see report)" rather than treating them as
   in‑house mismatches; per AGENTS.md, **not ported**.
-* **EB‑like / multi‑dip cluster (§6.1, ~10 rows):** Pri/Sec/Ter/Pos are mostly
-  within or near tolerance but a few Sec/Ter pairings differ by up to ~150 %
-  where the two engines' feature geometry conventions diverge; TAT (16 of 27
-  diffs in‑house < TEC) is the most direction‑consistent residual. These rows
-  should carry an "engine‑differences pending" annotation until the shared
-  geometry/feature‑pairing decision below.
+* **EB‑like / multi‑dip cluster (§6.1, ~10 rows):** the *verdict* agrees on
+  all of them (Pri, DMM, feature existence); the residuals are a basin/label
+  choice among near‑degenerate options — label swaps of comparable (often
+  sub‑FA1) sec/ter/pos features on 12/13 rows, magnitudes identical on several
+  — and primary‑basin differences on a few (`427240420`: TEC fit parked at the
+  TCE seed; `137205922 p2` Pri 91 %). Because TEC's own basin choice is
+  non‑deterministic (`441808642` evidence, §6.4), parity here cannot be reached
+  by "following TEC convention"; the class needs a **declared basin‑preference
+  / tie‑break policy** (fixed seed + stated ordering of comparable features)
+  as an SME decision. Annotate these rows "engine‑differences pending" in the
+  meantime.
 * **Gate policy:** decide explicitly whether the in‑house page should *also*
   withhold stats for `efflux=0` / `at_valid=0` rows (TEC does; §6.3). Current
   default: report + annotate.
@@ -469,11 +496,12 @@ in‑house gate on a row that is otherwise a fit‑level §6.1 disagreement) and
 1. ~~Re‑derive in‑house DMM on the C++ `main` event geometry~~ — **DONE**: the
    DMM gap was the in‑house `abs()` per‑event sign deviation, fixed in
    `inhouse/modshift_page._dmm` (25 → 2 diffs; §5.1).
-2. Triage the EB‑like rows in §6.1 for a shared feature‑pairing decision
-   (single dip per period vs. native multi‑dip structure), focused on the Sec/Ter
-   pairings and the TAT half‑subset boundary; per‑row evidence is in
-   `comparison/sme50_residual_rootcause.csv` and
-   `tests/agent/sme50_residual_rootcause.py`.
+2. ~~Triage the EB‑like rows in §6.1~~ — **DONE** (2026‑11‑01): all 13 rows
+   classified — label‑swap vs primary‑basin vs one‑sided gating (§6.1 table).
+   Remaining item is the **SME decision**: a declared basin‑preference /
+   tie‑break policy (fixed seed + stated ordering of comparable sec/ter/pos
+   features), TEC + in‑house jointly; per‑row evidence in
+   `comparison/sme50_residual_rootcause.csv` and §6.1.
 3. Finalize the annotations for the C++ stale‑state cells (§7 bullet 2) and the
    gate policy (§6.3) with the SMEs.
 
