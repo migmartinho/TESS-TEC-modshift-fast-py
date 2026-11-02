@@ -13,6 +13,20 @@ disallowed (AGENTS.md).
 
 ## 2026‑11‑02
 
+### Summary report of the TEC‑side issues that block full parity (for SME handoff)
+
+* Consolidates, in plain terms with line‑cited code, all four confirmed TEC‑side
+  defects plus the under‑specified sec/ter/pos ordering: gate scan/mirror
+  (`code/modshift.cpp` L196‑L222), TAT out‑bounds term (L46, L692, L716‑L717),
+  `+period` clause tautology (L789/L803/L818/L834), OE stale state (L568, L422,
+  L461), label tie‑breaks (L756/L790/L804) — each with 1–2 measured TCE examples
+  (`347538174`, `38680052`, `427240420`, `251878904`, `137205922 p1`, `219777401 p1`,
+  `289451806`), reproduction‑script references, and the SME‑50 impact table
+  (269 = 90 gate + 17 clause + 7 stale + ordering/fit‑level class).
+* New: `inhouse/docs/tec_issues_summary_report.md`. Companion per‑issue docs
+  unchanged (`tec_modshift_gate_bug.md`, `tec_tat_oob_bug.md`,
+  `tec_modshift_secplus_clause_bug.md`, SME parity report §§5.3/6.2 for OE).
+
 ### `427240420` flag‑ship residual resolved — two in‑house deviations fixed, full‑batch re‑verified
 
 * **Root cause (data‑verified end‑to‑end).** `427240420` p1 fit the same basin
