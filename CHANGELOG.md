@@ -13,6 +13,27 @@ disallowed (AGENTS.md).
 
 ## 2026‑11‑01
 
+### Multi‑dip residual mechanism — data‑verified triage recorded in the SME report
+
+* **All 13 EB‑like / multi‑dip cluster rows classified.** Both engines fit the
+  same trapezoid model (period TCE‑fixed, `To` ±duration of epoch, one
+  depth/duration/shape basin of the single primary), so the residuals are
+  near‑degenerate choices, not period interpretation. Measured sub‑classes:
+  **label swap of comparable features** (12/13 rows; `219777401` identical to
+  3 s.f. with sec/ter phases differing by 0.3–0.4), **primary‑basin choice**
+  (`427240420` Pri 33 % — TEC chain `bestphysvals` identical to the TCE seed on
+  both pages; `137205922 p2` 91 %; `160618495 p2` 24–60 %; `198384864 p2`
+  9–18 %), and **one‑sided gating** (`305160955` med ter, `3462120` med, etc.).
+  Verdict (Pri/DMM/existence) unaffected everywhere; reported slot values and
+  pairwise‑test signs do differ (`Sec−Ter` flips on `427240420`).
+* **Report updates:** §6.1 mechanism table; §5.2(b) and §7 re‑worded to the
+  verified mechanism (removed the "single dip vs native multi‑dip structure"
+  framing, which the code does not support); §7 next step 2 marked DONE and
+  reframed as the remaining **SME decision** — a declared basin‑preference /
+  tie‑break policy (fixed seed + stated ordering of comparable features),
+  motivated by TEC's own non‑deterministic basin choice (`441808642`:
+  published DMM 0.0 vs faithful re‑run 1.0 = in‑house).
+
 ### Comparator cosmetic fix + SME report time‑section refresh (two‑run evidence)
 
 * **Comparator TIC header fix.** `tests/agent/compare_inhouse_tec_stats.py`
