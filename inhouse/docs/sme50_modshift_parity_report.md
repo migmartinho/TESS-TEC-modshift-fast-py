@@ -515,6 +515,89 @@ Per AGENTS.md these are recorded as TEC‑side behavior (or, in the last case, a
 in‑house gate on a row that is otherwise a fit‑level §6.1 disagreement) and are
 **not** ported into the in‑house engine.
 
+### 6.5 The secondary‑band `+period` clause (quantified 2026‑11‑02; disposition pending)
+
+**Mechanism (new).** All four C++ scans that select the tertiary (`L789`),
+the positive peak (`L803`), the `chi2median` pool (`L818`) and the FRed pool
+(`L834`) test "outside primary **and** secondary" with the secondary band
+`[seclo+wf·tstart, seclo+wf·tend]` plus its `±period` copies. The `+period`
+clause in every one of them is written
+
+```
+( phase < seclo+wf·tstart+period || phase > seclo+wf·tend ) + period
+```
+
+i.e. `+period` binds to the *boolean* (`(A||B)+period` promotes to
+`1+P`/`0+P`, both nonzero, **always true**) — the `+period` copy of the
+secondary band is never excluded.  C++ therefore keeps points inside
+`sec band + P` in the ter/pos/pool selections, while the in‑house port
+implements the *intended* three‑copy exclusion
+(`inhouse/modshift_page.py` L505–L524) — the two engines diverge exactly when
+the `+period` copy of the secondary band falls inside the C++ phase frame
+`[−0.25, 0.75)·P`.  This is a candidate TEC defect (C operator‑precedence
+typo), formally reported in `docs/tec_modshift_secplus_clause_bug.md` — the
+same disposition class as the reported gate defect.
+
+**Screen (all 27 residual rows / 269 cells).**
+`tests/agent/secband_plus_copy_sweep.py` flags exactly these non‑gate page
+instances, where the TEC‑published `ter`/`pos` phase sits inside the
+`+period` copy of the in‑house secondary band and the in‑house selection
+differs:
+
+| row | page | TEC feature in the +P copy | diff cells on that page |
+|---|---|---|---|
+| `137205922` p1 | alt | pos 0.4875 (in‑house pos 0.3368); ter at the same dip, 14 % magnitude via pool | 6 |
+| `137205922` p1 | med | pos 0.4839 (same dip; pool‑driven magnitudes) | 6 |
+| `137205922` p2 | alt / med | — **ruled out by A/B** (variants CXX ≡ IH, Evidence B below) | 2 / 3 |
+| `219777401` p1 | med | pos 0.65256 (in‑house pos 0.49614) | 5 |
+| `427240420` p1 | med | pos 0.68638 (in‑house pos 0.53224) | 7 of 15 |
+
+Cell budget **after the A/B replay (Evidence B below):** the clause is
+verified as carrier of **17 cells** — `137205922 p1` alt+med (6 + 6, the row’s
+entire residual) and `219777401 p1` med (5, its entire residual).
+`427240420 p1` med (7 cells) keeps the geometry signature but is unsigned in
+the replay; `137205922 p2` (5 cells: `med_sec` 30 %, `alt_fred`, `alt_tat`,
+pairs) is **ruled out** — the two replay variants are identical there, so
+those diffs belong to the fit/tie-break class.
+
+**Evidence A — proven (219777401 p1, med).** A/B replay of the C++‑faithful
+`DO_SHIFT` on the chain‑published tess arrays at the 6‑decimal syscall
+constants, the only difference being the secondary‑band copy set, reproduces
+(TEC = C++ semantics; in‑house = three‑copy semantics) to within the 0.05 %
+To‑plateau class:
+
+| quantity | C++ semantics | TEC published | 3‑copy | in‑house |
+|---|---|---|---|---|
+| sigsec  | 4.8852 | **4.88557** | 4.9800 | 4.98341 |
+| sigter  | 4.6450 | **4.64553** | 4.7399 | 4.74389 |
+| sigpos  | 4.0444 | **4.04336** | 2.1341 | 2.13489 |
+| sechigh | +0.65239 | **+0.652564** | +0.49594 | +0.496141 |
+
+(`tests/agent/secband_clause_probe_219777401.py`.)
+
+**Evidence B — A/B replay across the flagged pages (2026‑11‑02, `tests/agent/secband_clause_ab_sweep.py`).**  CXX variant = C++ actual clause (base + −P copies excluded); IH = three‑copy.  Each target replayed at the 6‑decimal syscall constants with the C++ gate; only the clause differs.
+
+
+| target | variant | pri | sec | ter | pos | vs. that side’s published |
+|---|---|---|---|---|---|---|
+| `137205922` p1 med | CXX | 401.6943 | 15.0064 | 14.1943 | 11.7748 | TEC 401.8445/15.0137/14.2013/11.7772 — **≤0.05 %** |
+| | IH | 398.0320 | 15.4313 | 14.6278 | 11.0669 | in‑house 398.3122/15.4420/14.6378/11.0744 — **≤0.07 %** |
+| `137205922` p1 alt | CXX | 610.1259 | 11.2317 | 10.9240 | 5.1634 | TEC 610.0834/11.1956/10.9259/5.1604 — **≤0.32 %** |
+| | IH | 608.9335 | 10.0680 | 9.7603 | 4.3696 | in‑house 609.2385/9.8896/9.4212/4.2405 — 0.05–3.6 % (CXX clearly closer) |
+| `137205922` p2 med / alt | CXX ≡ IH | 32.6689 / 57.4399 | 4.8743 / −21.1841 | 0 / 0 | 0 / 0 | **clause has no effect** — p2 diffs sit in the fit/tie-break class |
+| `427240420` p1 med | CXX vs IH | all 0 (degenerate anchor path) | | | | selection geometry **consistent** (CXX picks sechigh 0.64578 inside the +P copy; TEC 0.68638, in‑house 0.53224) but magnitudes unsigned — *inconclusive* |
+
+**Verified carriers: `137205922 p1` (both pages) and `219777401 p1` med.**  Each engine’s published output is reproduced by — and only by — its own clause semantics; the clause is the carrier of **17 of the 179 non-gate residual cells**.
+
+**Disposition (SME, same class as the gate).** Option (i): adopt the
+C++‑actual two‑copy exclusion in the in‑house engine (small localized change
+to the four band masks) → re‑run the batch; `137205922` p1 and `219777401`
+p1 close to full parity (23 → 25/50; the verified 17 cells), and
+`427240420` med would close together with the gate re‑disposition;
+`137205922` p2 stays residual (ruled out of this class, Evidence B).  Option (ii): keep the intended
+three‑copy semantics (as today) and annotate these cells "clause‑class
+residual — see report", consistent with the *not‑ported* gate disposition.
+
 ---
 
 ## 7. Recommendation
@@ -549,7 +632,11 @@ in‑house gate on a row that is otherwise a fit‑level §6.1 disagreement) and
   **`sec/ter/pos` tie‑break policy** (stated ordering of comparable features)
   — an SME decision, not "following TEC convention"; (b) a possible
   **re‑disposition of the gate class** if exact parity on those cells is
-  wanted. Annotate these rows "engine‑differences pending" in the meantime.
+  wanted; (c) the **secondary‑band `+period` clause** (reported
+  candidate TEC defect, §6.5) — adopt the C++‑actual exclusion for
+  parity or annotate as documented divergence. In the meantime,
+  annotate these rows "engine‑differences pending" (gate, clause,
+  and tie‑break class separately; §6.1/§6.5).
 * **Gate policy:** decide explicitly whether the in‑house page should *also*
   withhold stats for `efflux=0` / `at_valid=0` rows (TEC does; §6.3). Current
   default: report + annotate.
@@ -567,10 +654,17 @@ in‑house gate on a row that is otherwise a fit‑level §6.1 disagreement) and
    residual sits inside the *reported* gate class (§6.1). Remaining items are
    the **SME decisions**: (a) a declared sec/ter/pos tie‑break policy (stated
    ordering of comparable features), TEC + in‑house jointly; (b) whether to
-   re–disposition the reported gate class; per‑row evidence in
-   `comparison/sme50_residual_rootcause.csv` and §6.1.
-3. Finalize the annotations for the C++ stale‑state cells (§7 bullet 2) and the
-   gate policy (§6.3) with the SMEs.
+   re–disposition the reported gate class; (c) the reported secondary‑band
+   `+period` clause (port the C++‑actual exclusion or keep the intended
+   three‑copy semantics) — §6.5; per‑row evidence in
+   `comparison/sme50_residual_rootcause.csv`, §6.1 and §6.5. The §6.5
+   A/B replay is complete (`tests/agent/secband_clause_ab_sweep.py`,
+   Evidence B of §6.5): the clause is verified as carrier of 17 of the
+   179 non-gate residual cells (137205922 p1, 219777401 p1); the
+   candidate-defect report is
+   `inhouse/docs/tec_modshift_secplus_clause_bug.md`.
+3. Finalize the annotations for the C++ stale‑state cells (§7 bullet 2), the
+   gate policy (§6.3), and the clause‑class cells (§6.5) with the SMEs.
 
 ---
 

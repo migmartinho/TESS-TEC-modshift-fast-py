@@ -16,6 +16,24 @@ live here**, so nothing important is lost in volatile `/tmp`.
   (stride-2 gate + mirror) proving the in-house residual sits entirely in the
   reported gate class. Reproduces the published 927.0887 / 56.8493 ppm
   exactly. Provenance for the SME report §6.1 "RESOLVED" finding.
+- `secband_clause_probe_219777401.py` — single-row proof (2026-11-02) that
+  the C++ secondary-band `+period` clause tautology
+  (`(<A+P || >B)+period`, always truthy — `+period` binds to the boolean)
+  carries the `219777401` med residual: C++ semantics (base + −P copies
+  only) replay reproduces the TEC-published sec/ter/pos to ≤0.05 %;
+  in-house three-copy semantics reproduces the in-house values. Provenance
+  for `inhouse/docs/tec_modshift_secplus_clause_bug.md` Evidence A.
+- `secband_clause_ab_sweep.py` — A/B replay of the C++-faithful DO_SHIFT
+  across the clause-flagged pages (`219777401 p1`, `137205922 p1/p2`,
+  `427240420 med`), variants differing only in the secondary-band copy set.
+  Verified carriers: `137205922 p1` (both pages) and `219777401 p1` med
+  (17 of the 179 non-gate residual cells); `137205922 p2` ruled out (CXX ≡
+  IH); `427240420 med` inconclusive (degenerate anchor path in replay).
+  Evidence B of the same report.
+- `secband_plus_copy_sweep.py` — batch screen: for every residual row/page,
+  tests whether the TEC-published `ter`/`pos` phase sits inside the `+P`
+  copy of the in-house secondary band (the region excluded only by the
+  in-house three-copy semantics). Produces the §6.5 flagged-page table.
 
 ## Salvaged TEC-reference build scripts (from `/tmp/opencode`, 2026-10-26)
 
