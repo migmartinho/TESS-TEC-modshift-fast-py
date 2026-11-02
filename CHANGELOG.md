@@ -11,6 +11,35 @@ disallowed (AGENTS.md).
 ---
 
 
+## 2026‑11‑01
+
+### Comparator cosmetic fix + SME report time‑section refresh (two‑run evidence)
+
+* **Comparator TIC header fix.** `tests/agent/compare_inhouse_tec_stats.py`
+  printed row headers with `rstrip("0")`, which mangled TICs ending in zero
+  (e.g. `0000000003462120` -> `…346212`). Now strips the leading padding only
+  (`lstrip("0")`); regenerated comparison on disk — headers only, still 183 diffs.
+* **Time comparison refreshed with both full 50‑row runs (10‑30, 10‑31).**
+  The two rows that looked inverted on 10‑30 (`305160955` 73  s,
+  `380517859` 71.7  s vs TEC core 30.8/40.2  s) finished **8.4  s / 10.0  s** on
+  10‑31 with the conditioning stage at ~2.1  s — the earlier “~39  s
+  conditioning outlier” attribution is not supported by the clean‑run stage
+  data; that inversion was a shared‑node contention / I‑O effect
+  (the same contention also drove `160618495 p2` to 1798  s with the alt‑page stage at 1759  s on
+  10‑31 vs 36  s on 10‑30, and 230013820 p2 / 230088977 / 298787492 over the 1800 s cap under it; the same rows completed
+  28-83 s standalone). Net: in‑house is faster on **all 50 rows** — median
+  11.9  s vs TEC core 1529  s, median per‑row speedup ~98× (worst ~4× on the
+  two smallest targets, best ~830×). Consistently slow in‑house rows
+  (>15  s both runs): `219099369` (~97  s), `230013820 p2` (~82  s),
+  `230088977` (~69‑76  s), `160618495 p2` (36  s clean) — all the §6.1
+  multi‑dip class; the page/DO‑SHIFT stage is the profiling target.
+  `comparison/sme50_time_comparison.csv` now carries `inhouse_s_run1/run2`
+  (best‑of‑two in `inhouse_s`); report “Time and resource comparison” section
+  + exec summary updated accordingly.
+
+---
+
+
 ## 2026‑10‑31 (evening)
 
 ### SME‑50 residual root‑cause round 2: DMM sign fix (in‑house); TAT/OE residual pinned to C++ stale‑state edge defect (report, not ported)

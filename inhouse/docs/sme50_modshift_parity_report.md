@@ -51,12 +51,12 @@ Key facts for the decision:
    garbage (measured bit‑identical leak on `289451806`/`427240420`); the in‑house
    values are the well‑posed ones. Per AGENTS.md these are **reported, not
    ported** (§5.2, §6.2).
-6. **In‑house is ~67× faster per TCE** (median ~14 s of compute vs ~1529 s of TEC
-   core work) and faster on 48 of 50 rows, with the advantage growing with target
-   size (up to ~700× on the largest). In‑house time is nearly flat per row; TEC's
-   cost is dominated by a `ses_mes` detrend that scales with light‑curve length.
-   Two few‑sector rows invert (in‑house conditioning outliers) — see the
-   time‑comparison section.
+6. **In‑house is faster on all 50 rows** (median ~12 s per TCE vs ~1529 s of TEC
+   core work — median per‑row speedup ~98×, best ~830× on the largest, worst
+   ~4× on the two smallest two‑sector targets). In‑house time is nearly flat per
+   row; TEC's cost is dominated by a `ses_mes` detrend that scales with light‑curve
+   length. A handful of multi‑dip rows take 30–97 s in‑house (the page/DO_SHIFT
+   stage dominates there; profiling candidates) — see the time‑comparison section.
 
 **Recommendation (§7):** the in‑house engine is ready to replace TEC for the
 modshift statistics on standard single‑dip SPOC systems (42 % of the batch is
@@ -164,7 +164,10 @@ take to produce the modshift page and its results, per TCE?*
 
 **Method.** In-house: wall time of the single per-row job (one conditioning pass
 covering both the alt and med branches + two trapezoid fits + two modshift
-pages/stats), reading from a warm local MAST cache. TEC: sum of the *required*
+pages/stats), taken as the best of two full 50-row runs (2026-10-30 and
+2026-10-31); shared-node contention inflated several observations by up to
+50x on individual rows, so the best clean observation per row is used
+(Finding 4). TEC: sum of the *required*
 chain steps that actually produce the page + results (`gather, dvts, ses_mes,
 flux_triage, modshift1, modshift2`) from the chain wrapper's per-step wall time;
 "full job" additionally includes product resolution/staging and the optional
@@ -177,31 +180,45 @@ seconds are machine-specific.
 
 | metric                                  | in-house | TEC (core) | TEC (full job) |
 |-----------------------------------------|---------:|-----------:|---------------:|
-| mean                                    | 24.6 s   | 2031 s     | 2272 s         |
-| median                                  | **14.0 s** | 1529 s  | 1741 s         |
-| range                                   | 4-97 s   | 26-7229 s  | 45-7540 s      |
-| median speedup (TEC / in-house)         | -        | **~67x**   | -              |
-| median per observed sector              | 1.9 s    | 123 s      | -              |
+| mean                                    | 16.7 s   | 2031 s     | 2272 s         |
+| median                                  | **11.9 s** | 1529 s  | 1741 s         |
+| range                                   | 3.7-97.3 s | 26-7229 s | 45-7540 s     |
+| median per-row speedup (TEC / in-house) | -        | **~98x**   | -              |
+| median per observed sector              | 1.5 s    | 123 s      | -              |
 
 **Findings.**
 
-1. **In-house time is essentially flat per TCE** (median ~14 s, range 4-97 s) -
+1. **In-house time is essentially flat per TCE** (median ~12 s, range 3.7-97.3 s) -
    it is dominated by a fixed per-row cost (interpreter start + one conditioning
    pass + two fits + two pages), not by the amount of data.
 2. **TEC time scales strongly with light-curve length/density.** The dominant
    step is `ses_mes` (the median detrend): ~18-26 s on the two shortest targets,
    ~800 s on a typical mid-size target, and up to ~1466 s on the longest. The
    trapezoid fit + C++ stats + page (`modshift1/2`) are a minor part (~10-90 s).
-3. **In-house is faster on 48 of 50 rows**, ~67x at the median and 100-700x on
-   the larger multi-sector targets (e.g. 63126950 p1/p3: ~7200 s TEC core vs
-   10-12 s in-house).
-4. **Two few-sector / short-span targets invert** (in-house ~71-73 s vs TEC core
-   ~31-40 s): `305160955` and `380517859`. On these TEC's `ses_mes` is cheap
-   while the in-house *conditioning* step is an outlier (~39 s vs ~5 s typical) -
-   an in-house-side follow-up, not a measurement or parity issue.
+3. **In-house is faster on all 50 rows** (best-of-two-runs): median per-row
+   speedup ~98x; the two smallest two-sector targets are the slowest margin
+   (~4x: `305160955` 8.4 s vs 30.8 s TEC core; `380517859` 10.0 s vs 40.2 s);
+   100-830x on the larger multi-sector targets (e.g. 63126950 p1/p3: ~7200 s
+   TEC core vs 10-12 s in-house).
+4. **Run-to-run variation on the shared node is real; the consistently slow
+   in-house rows are the multi-dip class, and the page/DO_SHIFT stage is the
+   profiling target.** Contention evidence: `160618495 p2` measured 1798 s
+   (alt-page stage 1759 s) in the 10-31 batch vs 36 s on 10-30; `230013820
+   p2`, `230088977`, `298787492` only breached the 1800 s per-job cap under
+   that contention and completed 28-83 s standalone. The two rows that looked
+   inverted on 10-30 (71-73 s) finished 8.4 s / 10.0 s on 10-31 with the
+   conditioning stage at ~2.1 s - so that inversion was a transient I/O /
+   contention effect, not an algorithmic cost (the earlier ~39 s conditioning
+   attribution is not supported by the clean-run stage data). Consistently slow
+   rows (>15 s in both runs) are: `219099369` (~97 s), `230013820 p2` (~82 s),
+   `230088977` (~69-76 s), `160618495 p2` (36 s clean) - all multi-dip /
+   EB-like rows of \u00a76.1; in-house slowness there is concentrated in the
+   page/statistics computation, not in conditioning (an in-house-side
+   follow-up on performance only).
 
-Per-TCE table: `comparison/sme50_time_comparison.csv` (in-house s, TEC core s,
-TEC full s, sectors observed, span, per-sector values, speedup).
+Per-TCE table: `comparison/sme50_time_comparison.csv` (in-house best s plus
+the two raw run columns `inhouse_s_run1/run2`, TEC core s, TEC full s, sectors
+observed, span, per-sector values, speedup).
 
 ---
 
