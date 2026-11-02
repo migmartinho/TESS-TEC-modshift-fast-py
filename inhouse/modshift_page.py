@@ -310,7 +310,22 @@ def _do_shift(t: np.ndarray, flux_rel: np.ndarray, model_rel: np.ndarray,
     n = phase.size
     if n < 2:
         return R
-    midti = int(np.argmin(np.abs(phase)))
+    # C++ L636-650 (midti bookkeeping): the pre-rejection midti index is
+    # COMPACTED in place -- every removed point that precedes it shifts one
+    # kept point into its position -- it is NOT recomputed as an argmin over
+    # the kept array.  The two rules agree whenever the original midti
+    # point survives rejection (the normal single-transit case), but on
+    # multi-dip light curves every transit folds to phase ~0, so if the
+    # original anchor is rejected the C++ rule lands on its immediate kept
+    # successor in phase order, while a fresh argmin lands on the globally
+    # closest kept point (any transit).  0000000427240420 p1 is the
+    # measured case: anchor t=1758.860 (|ph|=2.4e-5) is rejected; C++
+    # successor t=1761.659 (model -51391 ppm) -> tdepth -52706 ppm ->
+    # Pri 927.09 (published); fresh argmin t=3566.561 (model -75763 ppm)
+    # -> tdepth -77699 ppm -> Pri 1386.66.  Provenance:
+    # tests/agent/s1_flux_parity_427240420.py.
+    removed_before = int(np.sum(~keep[:midti]))
+    midti = min(midti - removed_before, n - 1)
     model_rel = model_rel * _scale(flux_rel, model_rel)      # L653-662
 
     tdepth = float(model_rel[midti])                          # L667 (baseflux=0 rel.)
@@ -823,6 +838,22 @@ def make_modshift_page(time: np.ndarray, flux: np.ndarray,
                     raise ValueError("provide depth_ppm for the trapezoid fallback")
                 model = _trapezoid(time, period, epoch, duration_days, depth_ppm / 1e6,
                                    shape, ingress_frac)
+
+    # The C++ tool's constants: the chain invokes the C++ binary with
+    # period and epoch in Python's `{:f}` format (6 decimal places --
+    # teccode/modshift_test.py L528-529), and the C++ uses those ROUNDED
+    # values for ALL phasing (geometry, TAT/OE/DMM, DO_SHIFT, the page).
+    # The in-house fit writes the model at full precision (the tess-file
+    # model column), exactly as the chain does; only the phasing
+    # constants are truncated, as the C++ invocation received them.
+    #  427240420 p1 (multi-dip): with the midti fix on top, `{:.6f}`
+    #  constants give sigpri 953.81 (alt) / 784.04 (med) in-house -- a
+    #  C++-faithful replay at those constants reproduces the published
+    #  927.0887 / depsig 56.8493 ppm exactly, so the remaining 2.8 %/1.4 %
+    #  is the reported gate class (provenance:
+    #  tests/agent/s1_flux_parity_427240420.py).
+    period = float("%.6f" % float(period))
+    epoch = float("%.6f" % float(epoch))
 
     g = _center_and_geometry(time, flux, model, period, epoch, st)
     period, epoch = g["period"], g["epoch"]
