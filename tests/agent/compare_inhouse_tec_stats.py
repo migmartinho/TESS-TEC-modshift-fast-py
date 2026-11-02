@@ -72,7 +72,10 @@ def main(argv: Optional[List[str]] = None) -> int:
         if k not in tc:
             missing.append("tec-missing %s p%s" % k); continue
         a, b = ih[k], tc[k]
-        print("%-20s p%s" % (k[0].rstrip("0") or "0", k[1]))
+        # Display: strip the leading zero-padding only.  (An earlier version
+        # used rstrip("0"), which mangled TICs ending in 0, e.g.
+        # 0000000003462120 -> "...346212".)
+        print("%-20s p%s" % (k[0].lstrip("0") or "0", k[1]))
         for s in stats:
             va, vb = a.get(s, ""), b.get(s, "")
             try:
