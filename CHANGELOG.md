@@ -34,6 +34,58 @@ disallowed (AGENTS.md).
   motivated by TEC's own non‑deterministic basin choice (`441808642`:
   published DMM 0.0 vs faithful re‑run 1.0 = in‑house).
 
+### `427240420` basin‑claim correction + seeding closed (correction to the entry above)
+
+* **`427240420` basin claim REFUTED.** The published TEC fit
+  (`tess_trpzdfit_0000000427240420_01_1.txt` = 117 382 ppm med /
+  `_01_2.txt` = 118 376 ppm alt, epoch ~1738.728) is the **same basin** as the
+  in‑house fit (117 382 / 118 376 ppm). The earlier "`bestphysvals` identical
+  to the TCE seed (162 368 ppm)" reading came from `*_runstart.pkl`, which
+  `pgmcmc_setup` writes **before** fitting (`code/pgmcmc.py` L570
+  `pgmcmc_save_state(ioblk, 'runstart')`); there `bestphysvals == origests` by
+  construction. Decoding pitfall noted: the `tess_trpzdfit` model column is
+  flux − 1, so depth (ppm) = |model min| × 1e6 — an earlier analysis mis‑read
+  this (1 − min) as ~1 117 382 "ppm".
+* **Consequence:** the `427240420` Pri gap (TEC 927/773 vs in‑house
+  1386/1136) is **not basin selection** — it is the DO_SHIFT stats computed
+  from the same fit (in‑house `tdepth` 77 699 ppm / `depsig` 56.03 ppm on the
+  conditioned flux), plus the documented TEC stale‑state zero (TAT ih 190 vs
+  TEC 0) and the `Sec−Ter` sign. `137205922 p2` Pri is actually **in
+  agreement** in the official comparison — its "91 %" was a planet↔candidate
+  misalign; its real residual is `med_sec` −34 %.
+* **Seeding is closed (no lever left):** the published run's `teccode`
+  carries `np.random.seed(20261026)` (`modshift_test.py` L428);
+  `pgmcmc.py` is byte‑identical `code/` vs `teccode/`; `modshift_test.py`
+  differs only in spocvet/modshift paths + 2 numpy≥2 compat fixes. A/B replay
+  (`tests/agent/ab_basin_diag.py`) with the chain pkl's own arrays + seed
+  reproduces the in‑house basin **bit‑for‑bit** (6 NM starts identical).
+* **Report corrected (§6.1 table row, §5.2, §7):** the residual class is
+  stats‑input‑flux parity (`tdepth`/`depsig`/conditioning) + the
+  `sec/ter/pos` tie‑break (SME decision), not basin preference.
+
+### Performance speedups — conditioning + trapezoid fit stages (parity‑exact)
+
+* **`dvt_fluxes._secnum_for` vectorized** (per‑point `np.unique` loop — 285k
+  calls on slow rows — replaced by one vectorized pass): conditioning 2.0–3.5×
+  (`219099369` 8.04→2.28 s; `230013820` 5.15→2.59 s; `230088977` 5.25→2.46 s).
+* **`trpz_fit` band‑restricted / precomputed** (`_perf_precompute`): kills the
+  per‑objective‑call full‑light‑curve scan → fit 1.1–1.3×.
+* **Parity proven exact:** `tests/agent/perf_secnum_equiv.py` PASSED
+  (element‑wise); `tests/agent/perf_fit_equiv_check.py` — 5 probe rows (incl.
+  `427240420`, `441808642`) bit‑identical fits with identical objective call
+  counts (3333/3218/4748/5760/6087); full 50‑row re‑run
+  (`/tmp/opencode/sme_batch/workdir_perf`): 50/50 OK, statistics CSV
+  **zero‑diff** vs the official post‑DMM CSV, comparator still canonical
+  `RESULT: FAIL (273 stat diffs, 0 missing rows)`.
+* **Wall time (50‑row run):** median per‑row 11.9 → **7.3 s**; max 97.3 →
+  **82.0 s** (`230013820 p2`); total 627.1 s; median speedup vs TEC core
+  98× → **~128×**. `comparison/sme50_time_comparison.csv` extended with
+  `inhouse_s_perf` / `speedup_core_perf`; report time section updated.
+* **Page stage deliberately untouched:** the remaining block is the matplotlib
+  render of ~285k‑point curves; decimation would change the page — an SME call,
+  not a silent change. New per‑row timing harness:
+  `tests/agent/perf_slow_row_timing.py`.
+
 ### Comparator cosmetic fix + SME report time‑section refresh (two‑run evidence)
 
 * **Comparator TIC header fix.** `tests/agent/compare_inhouse_tec_stats.py`

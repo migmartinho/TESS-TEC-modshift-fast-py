@@ -289,11 +289,21 @@ def _secnum_for(cad: np.ndarray, time: np.ndarray, lc_init: np.ndarray,
               & np.isfinite(pdc[:oldN])).reshape(newN, resamp).all(axis=1))
     if not valid[0]:
         g = g[int(np.argmax(valid)):]
-    secnum = np.empty(len(g), dtype=int)
-    for i in range(len(g)):
-        uvc = np.unique(g[i], return_counts=True)
-        secnum[i] = uvc[0][np.argmax(uvc[1])]
-    return secnum
+    # Per-row mode, vectorized (2026-11-01 speedup, parity-preserving).
+    # The former loop was one np.unique per resample group (~285k calls on
+    # the 2min SPOC cadence grid, ~20 s of it).  np.unique returns values in
+    # ascending order and np.argmax takes the FIRST maximum, so each row's
+    # mode is the smallest sector ID among the tied max-count sectors; the
+    # bincount table below is indexed by the same ascending uniques with the
+    # same argmax, which reproduces that tie-break exactly.  Verified
+    # bit-identical against the loop on synthetic + real grids:
+    # tests/agent/perf_secnum_equiv.py.
+    nrows = g.shape[0]
+    uniq, rev = np.unique(g.ravel(), return_inverse=True)
+    grp = np.repeat(np.arange(nrows), resamp)
+    counts = np.bincount(grp * uniq.size + rev,
+                         minlength=nrows * uniq.size).reshape(nrows, uniq.size)
+    return uniq[np.argmax(counts, axis=1)]
 
 
 def _per_visit(file: str, period: float, epoch_reduced: float,

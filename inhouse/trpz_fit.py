@@ -386,8 +386,65 @@ def trapezoid(t: np.ndarray, depth: float, bigT: float, littleT: float) -> np.nd
     return output
 
 
+def _perf_precompute(ioblk: pgmcmc_ioblk) -> dict:
+    """Point sets for the parity-preserving fit speedup (2026-11-01).
+
+    The trapezoid model is EXACTLY 1.0 outside ``|t - To| <= BigT/2`` (the
+    np.where branch is unselected, no arithmetic), and the minimizer keeps
+    ``To`` inside the seed epoch +/- half-To-bound and ``BigT`` strictly
+    below ``physval_maxs[3]`` (the logistic bounded space), so any data
+    point further than ``to_shift + BigTmax/2 + cadlen`` from the seed
+    epoch (in phase) is outside the trapezoid's support for EVERY
+    Nelder-Mead iterate.  For those points the chain's model value is 1.0 on
+    every evaluation, so computing the trapezoid only on the band that can
+    ever be in support yields bit-identical model values, bit-identical
+    chi2 at every call, and therefore the identical NM trajectory and basin
+    (verified: tests/agent/perf_fit_equiv_check.py, incl. the TCE-seed
+    stationary 427240420 and the near-tie 441808642).  The ``+ cadlen``
+    margin covers subsampled evaluation points, which are evaluated within
+    +/- cadlen/2 of their sample point.
+
+    Also precomputed once: the ``fitdata`` index array the likelihood sums
+    over, and its normlc/errData numerator/denominator slices (all
+    invariants of the fit).
+    """
+    per = float(ioblk.origests[0])
+    seed_to = float(ioblk.origests[1])
+    to_shift = float(max(ioblk.physval_maxs[1] - seed_to,
+                         seed_to - ioblk.physval_mins[1]))
+    support_half = to_shift + 0.5 * float(ioblk.physval_maxs[3]) \
+        + float(ioblk.parm.cadlen)
+    phi_seed = phaseData(ioblk.normts, per, seed_to)
+    band = np.abs(phi_seed) <= support_half / per
+
+    ts = ioblk.normts
+    fitdata = ioblk.fitdata
+    sampleit = ioblk.sampleit
+    band_idx = np.where(band)[0]
+    pos_of = np.full(ts.size, -1, dtype=np.intp)
+    pos_of[band_idx] = np.arange(band_idx.size, dtype=np.intp)
+    ib = band_idx[fitdata[band_idx]]                    # in-band fitdata points
+    act1 = ib[sampleit[ib] == 1]
+    act2 = ib[sampleit[ib] > 1]
+    resid_idx = np.where(fitdata)[0]
+    return dict(band_ts=ts[band_idx],
+                act1=act1, act1_pos=pos_of[act1],
+                act2=act2, act2_pos=pos_of[act2],
+                resid_idx=resid_idx,
+                resid_num=np.asarray(ioblk.normlc[resid_idx]),
+                resid_den=np.asarray(ioblk.errData[resid_idx]))
+
+
 def pgmcmc_model(ioblk: pgmcmc_ioblk) -> tuple[pgmcmc_ioblk, int]:
-    """Subsampled trapezoid model at current physvals (L91-140, verbatim)."""
+    """Subsampled trapezoid model at current physvals (L91-140, verbatim).
+
+    Parity-preserving speedup (2026-11-01): the trapezoid is evaluated only
+    on the points that can ever be in support for any minimizer iterate
+    (see ``_perf_precompute``); every excluded point's model value is
+    exactly 1.0 in both the original and the reduced code, so ``modellc``
+    and every downstream chi2 are bit-identical.  The per-evaluation
+    ``np.where`` mask scans over the whole light curve are precomputed.
+    """
     err = 0
     per = ioblk.physvals[0]
     to = ioblk.physvals[1]
@@ -396,20 +453,24 @@ def pgmcmc_model(ioblk: pgmcmc_ioblk) -> tuple[pgmcmc_ioblk, int]:
     littleT = ioblk.physvals[4]
 
     ts = ioblk.normts
-    phi = phaseData(ts, per, to)
+    pre = getattr(ioblk, "_perfpre", None)
+    if pre is None:
+        pre = _perf_precompute(ioblk)
+        ioblk._perfpre = pre
+    phi = phaseData(pre["band_ts"], per, to)
     lc = np.ones_like(ioblk.normts)
     cadlen = ioblk.parm.cadlen
     samplen = ioblk.parm.samplen
     # Data points that do not need subsampling
-    idx = np.where(np.logical_and(ioblk.fitdata, ioblk.sampleit == 1))[0]
+    idx = pre["act1"]
     if idx.size > 0:
-        ztmp = phi[idx] * per
+        ztmp = phi[pre["act1_pos"]] * per
         lctmp = trapezoid(ztmp, depth, bigT, littleT)
         lc[idx] = lctmp
     # Data points that need subsampling
-    idx = np.where(np.logical_and(ioblk.fitdata, ioblk.sampleit > 1))[0]
+    idx = pre["act2"]
     if idx.size > 0:
-        ztmp = phi[idx] * per
+        ztmp = phi[pre["act2_pos"]] * per
         deltaXSmall = cadlen / float(samplen)
         smallBlock = np.linspace(-cadlen / 2.0 + deltaXSmall / 2.0,
                                  cadlen / 2.0 - deltaXSmall / 2.0, samplen)
@@ -433,7 +494,14 @@ def pgmcmc_model(ioblk: pgmcmc_ioblk) -> tuple[pgmcmc_ioblk, int]:
 
 
 def pgmcmc_likehood(ioblk: pgmcmc_ioblk) -> tuple[pgmcmc_ioblk, int]:
-    """chi-square likelihood over fitdata (L142-181, verbatim)."""
+    """chi-square likelihood over fitdata (L142-181, verbatim).
+
+    Parity-preserving speedup (2026-11-01): the ``fitdata`` index array and
+    its normlc/errData slices are invariants of the fit, so they are
+    computed once (``_perf_precompute``) instead of per evaluation.  The
+    summed values and their order are unchanged, so every chi2 is
+    bit-identical to the original code.
+    """
     err = 0
     ioblk.likecount += 1
     # Users model
@@ -441,8 +509,9 @@ def pgmcmc_likehood(ioblk: pgmcmc_ioblk) -> tuple[pgmcmc_ioblk, int]:
 
     # Model valid -> compute likelihood
     if (err == 0):
-        idx = np.where(ioblk.fitdata)[0]
-        residuals = (ioblk.normlc[idx] - ioblk.modellc[idx]) / (ioblk.errData[idx])
+        pre = ioblk._perfpre
+        idx = pre["resid_idx"]
+        residuals = (pre["resid_num"] - ioblk.modellc[idx]) / pre["resid_den"]
         ioblk.mcmc.chi2 = np.sum(residuals ** 2)
         ioblk.mcmc.like = np.log10(ioblk.mcmc.chi2)
         if (ioblk.mcmc.chi2 < ioblk.chi2min):

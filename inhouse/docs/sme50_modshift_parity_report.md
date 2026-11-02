@@ -51,12 +51,14 @@ Key facts for the decision:
    garbage (measured bit‑identical leak on `289451806`/`427240420`); the in‑house
    values are the well‑posed ones. Per AGENTS.md these are **reported, not
    ported** (§5.2, §6.2).
-6. **In‑house is faster on all 50 rows** (median ~12 s per TCE vs ~1529 s of TEC
-   core work — median per‑row speedup ~98×, best ~830× on the largest, worst
-   ~4× on the two smallest two‑sector targets). In‑house time is nearly flat per
+6. **In‑house is faster on all 50 rows** (median ~7.3 s per TCE post‑speedup vs ~1529 s of TEC
+   core work — median per‑row speedup ~128×, best ~1560× on the largest, worst
+   ~5.8× on the two smallest two‑sector targets). In‑house time is nearly flat per
    row; TEC's cost is dominated by a `ses_mes` detrend that scales with light‑curve
-   length. A handful of multi‑dip rows take 30–97 s in‑house (the page/DO_SHIFT
-   stage dominates there; profiling candidates) — see the time‑comparison section.
+   length. After the 2026‑11‑01 speedups (verified bit‑identical: 50/50
+   statistics CSV zero‑diff, canonical comparator 273), the slowest multi‑dip rows
+   take 30–82 s in‑house; the remaining block there is the matplotlib page render
+   (§time). See the time‑comparison section.
 
 **Recommendation (§7):** the in‑house engine is ready to replace TEC for the
 modshift statistics on standard single‑dip SPOC systems (42 % of the batch is
@@ -164,10 +166,14 @@ take to produce the modshift page and its results, per TCE?*
 
 **Method.** In-house: wall time of the single per-row job (one conditioning pass
 covering both the alt and med branches + two trapezoid fits + two modshift
-pages/stats), taken as the best of two full 50-row runs (2026-10-30 and
-2026-10-31); shared-node contention inflated several observations by up to
-50x on individual rows, so the best clean observation per row is used
-(Finding 4). TEC: sum of the *required*
+pages/stats), from the two pre-speedup 50-row runs (2026-10-30 / 2026-10-31,
+kept in the CSV as `inhouse_s_run1/run2`) and a post-speedup run
+(2026-11-01, `inhouse_s_perf`); shared-node contention inflated several
+pre-speedup observations by up to 50x on individual rows (Finding 4).
+**Post-speedup is the official in-house time below**: the speedups are verified
+numerically invisible (equivalence checks + zero-diff 50/50 statistics CSV +
+identical 273-comparator result), so wall time dropped without changing any
+statistic. TEC: sum of the *required*
 chain steps that actually produce the page + results (`gather, dvts, ses_mes,
 flux_triage, modshift1, modshift2`) from the chain wrapper's per-step wall time;
 "full job" additionally includes product resolution/staging and the optional
@@ -178,28 +184,30 @@ seconds are machine-specific.
 
 **Headline (50 rows).**
 
-| metric                                  | in-house | TEC (core) | TEC (full job) |
-|-----------------------------------------|---------:|-----------:|---------------:|
-| mean                                    | 16.7 s   | 2031 s     | 2272 s         |
-| median                                  | **11.9 s** | 1529 s  | 1741 s         |
-| range                                   | 3.7-97.3 s | 26-7229 s | 45-7540 s     |
-| median per-row speedup (TEC / in-house) | -        | **~98x**   | -              |
-| median per observed sector              | 1.5 s    | 123 s      | -              |
+| metric (in-house = post-speedup, 2026-11-01) | in-house    | TEC (core) | TEC (full job) |
+|----------------------------------------------|------------:|-----------:|---------------:|
+| mean                                         | 12.5 s      | 2031 s     | 2272 s         |
+| median                                       | **7.3 s**   | 1529 s     | 1741 s         |
+| range                                        | 3.0-82.0 s  | 26-7229 s  | 45-7540 s      |
+| median per-row speedup (TEC / in-house)      | -           | **~128x**  | -              |
+| median per observed sector                   | 0.9 s       | 123 s      | -              |
+| pre-speedup baseline (median, max)           | 11.9 / 97.3 s | -        | -              |
 
 **Findings.**
 
-1. **In-house time is essentially flat per TCE** (median ~12 s, range 3.7-97.3 s) -
-   it is dominated by a fixed per-row cost (interpreter start + one conditioning
-   pass + two fits + two pages), not by the amount of data.
+1. **In-house time is essentially flat per TCE** (median ~7 s post-speedup,
+   range 3.0-82.0 s) - it is dominated by a fixed per-row cost (interpreter
+   start + one conditioning pass + two fits + two pages), not by the amount of
+   data.
 2. **TEC time scales strongly with light-curve length/density.** The dominant
    step is `ses_mes` (the median detrend): ~18-26 s on the two shortest targets,
    ~800 s on a typical mid-size target, and up to ~1466 s on the longest. The
    trapezoid fit + C++ stats + page (`modshift1/2`) are a minor part (~10-90 s).
-3. **In-house is faster on all 50 rows** (best-of-two-runs): median per-row
-   speedup ~98x; the two smallest two-sector targets are the slowest margin
-   (~4x: `305160955` 8.4 s vs 30.8 s TEC core; `380517859` 10.0 s vs 40.2 s);
-   100-830x on the larger multi-sector targets (e.g. 63126950 p1/p3: ~7200 s
-   TEC core vs 10-12 s in-house).
+3. **In-house is faster on all 50 rows** (post-speedup): median per-row
+   speedup ~128x (98x pre-speedup); the two smallest two-sector targets are the
+   slowest margin (~5.8-5.9x: `305160955` 5.2 s vs 30.8 s TEC core;
+   `380517859` 6.9 s vs 40.2 s); 50-1560x on the larger multi-sector targets
+   (e.g. 63126950 p1/p3: ~7200 s TEC core vs 4.6-4.9 s in-house).
 4. **Run-to-run variation on the shared node is real; the consistently slow
    in-house rows are the multi-dip class, and the page/DO_SHIFT stage is the
    profiling target.** Contention evidence: `160618495 p2` measured 1798 s
@@ -212,12 +220,22 @@ seconds are machine-specific.
    attribution is not supported by the clean-run stage data). Consistently slow
    rows (>15 s in both runs) are: `219099369` (~97 s), `230013820 p2` (~82 s),
    `230088977` (~69-76 s), `160618495 p2` (36 s clean) - all multi-dip /
-   EB-like rows of \u00a76.1; in-house slowness there is concentrated in the
-   page/statistics computation, not in conditioning (an in-house-side
-   follow-up on performance only).
+   EB-like rows of §6.1; in-house slowness there is concentrated in the
+   conditioning/fit/page stages. As of 2026-11-01 the two vectorizable blocks
+   (conditioning's per-point `_secnum_for`, formerly 285k `np.unique` calls;
+   and the trapezoid fit's per-eval full-light-curve scan) are optimized and
+   **verified bit-identical** (`tests/agent/perf_secnum_equiv.py` PASSED;
+   `tests/agent/perf_fit_equiv_check.py` 5/5 probe rows with identical
+   objective call counts; full 50-row re-run statistics CSV zero-diff;
+   comparator still canonical 273). Post-speedup the consistently-slow set is
+   `230013820 p2` 82.0 s, `219099369` 72.2 s, `230088977` 61.9 s,
+   `160618495 p2` 30.7 s (median 7.3 s, was 11.9 s). The remaining block is the
+   matplotlib page render of ~285k-point curves; decimating the plotted curve
+   would change the page, so that is an SME decision, not a silent change.
 
-Per-TCE table: `comparison/sme50_time_comparison.csv` (in-house best s plus
-the two raw run columns `inhouse_s_run1/run2`, TEC core s, TEC full s, sectors
+Per-TCE table: `comparison/sme50_time_comparison.csv` (in-house best s, the
+two pre-speedup raw run columns `inhouse_s_run1/run2`, the post-speedup
+columns `inhouse_s_perf` / `speedup_core_perf`, TEC core s, TEC full s, sectors
 observed, span, per-sector values, speedup).
 
 ---
@@ -346,10 +364,12 @@ in‑house near a gate: 0.0024/0.049 vs 0.19/0.16), `230088977` (79 %/27 %),
 plus ~5–13 % cells on `3462120`, `149235282`, `158387021`, `171201989`,
 `137205922 p2`, `302386283`, `346302587`, `305160955`, `417663178` (ih > TEC).
 These all sit on the §6.1 multi‑dip / EB‑like rows, where TAT compares the two
-half‑phase subsets and the two engines' primary‑trapezoid basin choices and
-sec/ter/pos label orderings over comparable features differ (mechanism
-verified per row for this class in §6.1). This is the remaining
-**basin‑preference / label‑ordering decision** to make for that class (see §7).
+half‑phase subsets and the sec/ter/pos label orderings over comparable features
+differ (mechanism verified per row for this class in §6.1; corrected
+2026‑11‑01: the fit basins do **not** differ on the checked rows — the residual
+is in the stats computed from the same fit + the tie‑break). This is the
+remaining **stats‑input‑flux parity (tdepth/depsig/conditioning) +
+label‑ordering (tie‑break) decision** to make for that class (see §7).
 
 ### 5.3 Odd‑Evn — zero‑side cells are C++ stale state (measured) (see §6.2)
 
@@ -399,18 +419,23 @@ measured sub‑classes:
 | Sub‑class (measured) | Evidence |
 |---|---|
 | **Label swap among comparable features** (12 of 13 rows) | The sec/ter/pos *feature set* is the same multiset, permuted across slots. `219777401`: pri/sec/ter/pos identical to 3 s.f. (172 / 3.87 / 2.53 / 2.99) yet the sec/ter *phases* disagree by 0.3–0.4; same within ~1–10 % on `160618495 p1`, `302386283`, `137205922 p1`, `305160955` alt, `417663178` alt. Swapped features are often below FA1 (weak), but on `427240420` they form a comparable **above**‑threshold pair at 9–15 σ — the swap never changes the verdict (Pri, DMM, feature existence); it changes the reported slot values and the sign of the pairwise tests (`Sec−Ter`: TEC −1.8 vs in‑house +3.3 on `427240420`). |
-| **Primary‑basin choice** | `427240420` Pri 33 % off, `137205922 p2` 91 %, `160618495 p2` 24–60 %, `198384864 p2` 9–18 %, `171201989` 3–11 %. Notably `427240420`: the TEC chain's `bestphysvals` is **identical to the TCE ephemeris seed** on both pages (the fit never improved), while in‑house settles at To +7 min, 118 k vs TCE 162 k ppm, BigT 1.36 h vs 1.48 h. |
+| **Stats from the (same) fit + TEC stale‑state** ⚠ | On `427240420` **both engines fit the same basin** — the published `tess_trpzdfit` plateaus at 117 382 ppm (med) / 118 376 ppm (alt), epoch 1738.728, identical to in‑house (117 382 / 118 376, To 1738.72888) — yet Pri is 33 % off (ih 1386 vs TEC 927), Sec/Pos/Fred ~30 % off, and **TAT is ih 190 vs TEC 0** (100 %). The residual is therefore *not* a basin split but in the **stats computed from that fit** (`tdepth` ih 77 699 ppm vs TEC's implied ~52 k ppm; `depsig` ≈ 56 ppm on both), plus the documented **TEC stale‑state** TAT/OE zero (§6.2/§5.2(a); in‑house is the well‑posed value), plus the `Sec−Ter` tie‑break. *(Corrected 2026‑11‑01: the earlier "`bestphysvals`==TCE seed / parked at seed" reading was the pre‑fit `*_runstart.pkl` snapshot, **not** the published fit.)* And `137205922 p2` Pri is **in agreement** in the official comparison — its earlier "91 % off" was a planet↔candidate misalign; its real residual is `med_sec` −34 %. |
 | **One‑sided gating of marginal features** | Feature present on one side, absent on the other: `305160955` med ter 2.67 vs 0; `3462120` med; `160618495 p2` sec (sign flip); `441808642` med 7–8 vs 63–96. |
 
-TEC's own basin choice is **not deterministic**: the faithful C++‑on‑file re‑run
-of `441808642` gives DMM = 1.0 (== in‑house; published page says 0.0, §6.4),
-and `427240420` shows TEC parking at the raw TCE seed. The in‑house engine
-already mirrors the chain's RNG (seed 20261026, `inhouse/config.yaml`), and
-flux parity is ≤ 2e‑7 but not bitwise, so near‑tie basins can still flip
-between engines. “Follow TEC convention” has hit its ceiling in this class —
-parity requires a **declared basin‑preference/tie‑break policy** (fixed seed
-plus a stated ordering of comparable features), a TEC + in‑house SME decision
-rather than a porting task.
+Seeding is **already shared and proven**: both engines seed `20261026`, and
+`ab_basin_diag` shows the in‑house minimizer reproducing the chain's basin and
+6 Nelder–Mead starts **bit‑for‑bit** on the chain's own arrays (§6.4). So the
+verified lever for this class is **not** more seeding or a "basin‑preference"
+lottery (the fits already agree on the rows checked) but: (a) **bit‑identical
+stats‑input flux** (conditioning/detrending + the `tdepth`/`depsig`
+extraction) — once the objective *and* the seed are shared, the two fits are
+forced onto the same basin and the same `tdepth`/`depsig` — and (b) a
+**declared `sec/ter/pos` tie‑break** (SME decision). The TEC stale‑state zeros
+(TAT/OE) are a separate, documented defect class (in‑house well‑posed; **not
+ported**, AGENTS.md). The remaining multi‑dip rows that were earlier labelled
+"primary‑basin choice" should be **re‑verified row‑by‑row against the published
+`tess_trpzdfit`** before any further SME call — the two checked (`427240420`,
+`137205922 p2`) contradict a basin split.
 
 Note the DV‑flagged non‑planetary character of the worst ones (`428735978`'s
 twin `427240420` at 16 % depth; both were intentionally kept as comparison
@@ -478,16 +503,17 @@ in‑house gate on a row that is otherwise a fit‑level §6.1 disagreement) and
   "TEC zero‑class edge (stale state — see report)" rather than treating them as
   in‑house mismatches; per AGENTS.md, **not ported**.
 * **EB‑like / multi‑dip cluster (§6.1, ~10 rows):** the *verdict* agrees on
-  all of them (Pri, DMM, feature existence); the residuals are a basin/label
-  choice among near‑degenerate options — label swaps of comparable (often
-  sub‑FA1) sec/ter/pos features on 12/13 rows, magnitudes identical on several
-  — and primary‑basin differences on a few (`427240420`: TEC fit parked at the
-  TCE seed; `137205922 p2` Pri 91 %). Because TEC's own basin choice is
-  non‑deterministic (`441808642` evidence, §6.4), parity here cannot be reached
-  by "following TEC convention"; the class needs a **declared basin‑preference
-  / tie‑break policy** (fixed seed + stated ordering of comparable features)
-  as an SME decision. Annotate these rows "engine‑differences pending" in the
-  meantime.
+  all of them (Pri, DMM, feature existence); the residuals are label swaps of
+  comparable (often sub‑FA1) sec/ter/pos features on 12/13 rows (magnitudes
+  identical on several), plus — on `427240420` — **stats computed from the
+  same fit** (`tdepth`/`depsig` flux parity; both engines fit 117 382 /
+  118 376 ppm at the same epoch, verified against the published
+  `tess_trpzdfit`) and the TEC stale‑state TAT/OE zeros (§6.2). Because the
+  fits already agree and the seed is shared + proven (§6.4), parity here
+  requires **bit‑identical stats‑input flux + a declared `sec/ter/pos`
+  tie‑break policy** (stated ordering of comparable features) — an SME
+  decision, not "following TEC convention". Annotate these rows
+  "engine‑differences pending" in the meantime.
 * **Gate policy:** decide explicitly whether the in‑house page should *also*
   withhold stats for `efflux=0` / `at_valid=0` rows (TEC does; §6.3). Current
   default: report + annotate.
@@ -497,10 +523,11 @@ in‑house gate on a row that is otherwise a fit‑level §6.1 disagreement) and
    DMM gap was the in‑house `abs()` per‑event sign deviation, fixed in
    `inhouse/modshift_page._dmm` (25 → 2 diffs; §5.1).
 2. ~~Triage the EB‑like rows in §6.1~~ — **DONE** (2026‑11‑01): all 13 rows
-   classified — label‑swap vs primary‑basin vs one‑sided gating (§6.1 table).
-   Remaining item is the **SME decision**: a declared basin‑preference /
-   tie‑break policy (fixed seed + stated ordering of comparable sec/ter/pos
-   features), TEC + in‑house jointly; per‑row evidence in
+   classified — label‑swap vs stats‑from‑the‑same‑fit vs one‑sided gating
+   (§6.1 table, corrected 2026‑11‑01). Remaining item is the **SME decision**:
+   (a) authorization for stats‑input‑flux parity (conditioning + tdepth/depsig
+   extraction, §6.1) and (b) a declared sec/ter/pos tie‑break policy (stated
+   ordering of comparable features), TEC + in‑house jointly; per‑row evidence in
    `comparison/sme50_residual_rootcause.csv` and §6.1.
 3. Finalize the annotations for the C++ stale‑state cells (§7 bullet 2) and the
    gate policy (§6.3) with the SMEs.
