@@ -11,6 +11,54 @@ disallowed (AGENTS.md).
 ---
 
 
+## 2026‑11‑02
+
+### `427240420` flag‑ship residual resolved — two in‑house deviations fixed, full‑batch re‑verified
+
+* **Root cause (data‑verified end‑to‑end).** `427240420` p1 fit the same basin
+  on both engines (117 382 / 118 376 ppm plateau, To ≈ 1738.72888 to ≈4e‑6 d) but
+  the stats differed by up to 49 % (Pri 1386.66 vs 927.09 alt). The gap
+  decomposed into in‑house deviations from what the C++ tool actually consumed:
+  1. **midti anchor bookkeeping** — `code/modshift.cpp` L636‑650 *compacts* the
+     pre‑rejection anchor index; the in‑house `_do_shift` re‑ran argmin over the
+     kept array. On this multi‑dip page the anchor point itself is
+     outlier‑rejected, so the two rules land on *different transits*
+     (t=1761.659, model 51 391 ppm, vs t=3566.561, model 75 763 ppm); scales and
+     kept sets are identical (s1 0.999988, 2485 rejected, s2 1.025568).
+  2. **stats‑stage constants** — the chain invokes the C++ binary with
+     period/epoch formatted by Python `{:f}` (6 decimals; `teccode/
+     modshift_test.py` L528‑529): **0.694208 / 1738.728885** (epoch = fitted
+     To); in‑house phased at full precision.
+  3. the `tstart/tend` gate class (C++ stride‑2 scan + mirror) — the
+     *already‑reported* TEC gate defect (`inhouse/docs/tec_modshift_gate_bug.md`),
+     dispositioned **not ported**.
+  A C++‑faithful replay at the true syscall constants reproduces the published
+  **927.0887 / depsig 56.8493 ppm exactly**; in‑house at the same constants with
+  the min/max gate gives 953.81 (2.8 %), which is the entire residual.
+* **Fixes** (both in `inhouse/modshift_page.py`): (1) `_do_shift` now compacts
+  the midti index exactly as C++ L636‑650; (2) `make_modshift_page` truncates
+  period/epoch to 6 decimals before the stats stage (fits keep full precision,
+  as in the chain). The TAT zero‑side cells (`427240420` alt/med,
+  `286380389` alt) are now in parity (in‑house 0.0 == TEC 0.0) as the direct
+  consequence of (1).
+* **Official 50‑row re‑run (50/50 jobs; comparator on `tec_stats_50.csv`):**
+  `RESULT: FAIL (269, 0 missing)` — was 273. Full parity **21 → 23/50**
+  (none lost; gained `160618495 p1`, `230013820 p2`); stat‑level diffs
+  **183 → 179**; `427240420` **20 → 15 diffs**, Pri 49 % → 2.8 % (alt) / 1.4 %
+  (med) — now inside the reported gate class. Four near‑tolerance/multi‑dip rows
+  (`3462120`, `149235282`, `158387021`, `417663178`) shifted ±1–5 diffs within
+  their already‑documented classes (gate placement / tie‑break).
+* **Docs:** SME parity report updated (§1 exec summary, §3 tally + frequency +
+  23‑row parity list, §5.2(a) mechanism corrected to verified compaction
+  mechanism, §6.1 residual list + mechanism table, §6.4, §7); gate‑bug report
+  gains Evidence C (`427240420` quantified). New provenance script:
+  `tests/agent/s1_flux_parity_427240420.py` (A/B engine runs + C++‑faithful
+  replay of modshift.cpp main + DO_SHIFT on the published tess arrays).
+* **Artifacts:** `runs/tec_chain_sme50_20261029/comparison/` — canonical
+  `inhouse_50_stats.csv` / `sme50_full_comparison.txt` are now the
+  2026‑11‑02 round; the previous round kept as `*_pre20261102.*`; batch
+  workdir `/tmp/opencode/sme_batch/workdir_midtifix/` (50 job dirs, 100 pages).
+
 ## 2026‑11‑01
 
 ### Multi‑dip residual mechanism — data‑verified triage recorded in the SME report

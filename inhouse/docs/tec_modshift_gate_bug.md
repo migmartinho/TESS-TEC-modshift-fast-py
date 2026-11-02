@@ -95,6 +95,23 @@ phase 0) on **22 of 30 pages**: 19 pages off by exactly one in-transit point
 The remaining 8 pages match. The mismatch is (P, To)- and composition-
 dependent, as shown by Evidence A/B.
 
+## Evidence C — `427240420` p1 (SME‑50 batch, 2026‑11‑02)
+
+On the flag‑ship residual row, all *other* in‑house deviations were fixed
+(midti compaction + 6‑decimal syscall constants; see the SME parity report
+§6.1 and `tests/agent/s1_flux_parity_427240420.py`), and the only remaining
+carrier is the gate rule itself:
+
+* C++ gate (stride‑2 + mirror): `tstart/tend = ±0.031252` → nintrans 561 →
+  Pri 927.0887 / depsig 56.8493 ppm (published values, reproduced exactly by
+  a C++‑faithful replay at the true syscall constants).
+* In‑house gate (min/max): `tstart/tend = −0.031474/+0.031948` →
+  nintrans ≈ 597 → Pri 953.81 / depsig 55.26 ppm (2.8 % / 1.4 % on med).
+* Same arrays, same constants, same midti/depsig machinery — the gate window
+  is the entire remaining gap on this row. Per the disposition
+  (`decision_inhouse_vs_tec.md`) the in‑house min/max gate stands; this row
+  is carried as "engine‑differences pending (gate class)".
+
 ## Suggested fix
 
 1. Remove the extra `i++` (L214) so the scan examines every sample.

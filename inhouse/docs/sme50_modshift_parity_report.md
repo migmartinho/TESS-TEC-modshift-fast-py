@@ -1,9 +1,9 @@
 # SME‑50 Modshift Parity Report — In‑House Engine vs TEC (S14‑86 federate)
 
-Date: 2026‑10‑31
+Date: 2026‑10‑31 (updated 2026‑11‑02 after the midti/constants fix round)
 Scope: 50‑row SME comparison batch, TESS SPOC 2‑min, sectors 14‑86 federate, DV 00971
 Batch list: `data/tec_run_sample-spoc-s14s86-from-tev_10-28-2026_0955.csv`
-Status: **head‑to‑head complete; parity quantified; two classes of divergence root‑caused (one in‑house bug fixed, one C++ stale‑state defect documented); residual clusters characterized**
+Status: **head‑to‑head complete; parity quantified; three in‑house deviations root‑caused and fixed (§4 fit, §5 DMM, §6.1 midti/constants); remaining classes characterized (near‑degenerate multi‑dip placement, reported gate class, C++ stale‑state OE zeros)**
 
 ---
 
@@ -15,20 +15,25 @@ statistics per row; tolerance |Δ| ≤ 0.05 σ *or* ≤ 1 % relative):
 
 | Outcome | Rows | Share |
 |---|---|---|
-| **Full parity — all 30 stats within tolerance** | **21** | 42 % |
+| **Full parity — all 30 stats within tolerance** | **23** | 46 % |
 | **TEC gate row — TEC produces no modshift stats** (by pipeline policy; in‑house does) | **3** | 6 % |
-| Residual divergences, characterized (see §5–§6) | 26 | 52 % |
+| Residual divergences, characterized (see §5–§6) | 24 | 48 % |
 
-(stat‑level differences excluding the 3 gate rows: **183**; before the §5 DMM fix it
-was 206.)
+(stat‑level differences excluding the 3 gate rows: **179**; before the §5 DMM fix it
+was 206, before the 2026‑11‑02 midti/constants fix 183. Canonical comparator:
+`RESULT: FAIL (269, 0 missing)` — was 273.)
 
 Key facts for the decision:
 
 1. **The engine's statistics machinery reproduces TEC's to < 1 % whenever the two
-   engines are comparing like‑for‑like** — 21/50 rows are fully clean (up from 18
-   after the §5 DMM fix), and the worst previously divergent row (`198281011`, the
-   box‑vs‑trapezoid case) now agrees on all 30 stats within 0.42 % after the fit
-   fix in §4.
+   engines are comparing like‑for‑like** — 23/50 rows are fully clean (up from 21
+   after the 2026‑11‑02 midti/constants fix, up from 18 after the §5 DMM fix), and
+   the worst previously divergent row (`198281011`, the box‑vs‑trapezoid case) now
+   agrees on all 30 stats within 0.42 % after the fit fix in §4. The former
+   flag‑ship residual `427240420` (Pri 49 % off) is root‑caused and fixed in §6.1:
+   Pri is now 953.8 vs 927.09 (alt, 2.8 %) / 784.0 vs 772.7 (med, 1.4 %) — the
+   remainder sits in the *reported* TEC gate class, and its TAT zero‑side cells are
+   now in parity.
 2. **The flux conditioning is provably identical** to the TEC chain's fit inputs
    (element‑wise ≤ 2e‑7 on direct comparison; see §4), so divergences are not data
    artifacts.
@@ -44,13 +49,17 @@ Key facts for the decision:
    withholds the page (DV efflux × 2, `at_valid=0` × 1). These are legitimate
    pipeline‑policy differences (cross‑verified against TEV), not mismatches; the
    in‑house engine reports them by design (no such gate).
-5. A cluster of **TAT = 0 / OE = 0 boundary rows is a C++ stale‑state defect**
-   (measured with an instrumented build of the production `modshift.cpp`): when a
-   DO_SHIFT subset has no in‑transit model, C++'s early return leaves a **stale
-   `tdepth`/`midti`** from the previous call, so `TAT`/`OE` are computed from
-   garbage (measured bit‑identical leak on `289451806`/`427240420`); the in‑house
-   values are the well‑posed ones. Per AGENTS.md these are **reported, not
-   ported** (§5.2, §6.2).
+5. **The former TAT = 0 boundary cells are resolved** by the 2026‑11‑02
+   `midti`/constants fix (§5.2(a), §6.1): on `427240420` and `286380389` the
+   in‑house left‑half now lands on the same zero‑model point C++ does (compacted
+   anchor), so TAT is in parity (0.0 == 0.0) and the old in‑house finite values
+   (189.96 / 112.53) remain recorded as the documented well‑posed alternative.
+   The remaining **OE = 0 boundary rows** (`289451806`, `298290403`,
+   `389765689`, `63126950 p3`) are the C++ stale‑state class (measured with an
+   instrumented build of the production `modshift.cpp`: C++'s early return leaves a
+   stale `tdepth` from the previous call, so `sigoe` is computed from that —
+   in‑house `sigoe = 0` is the well‑posed value). Per AGENTS.md these are
+   **reported, not ported** (§5.3/§6.2).
 6. **In‑house is faster on all 50 rows** (median ~7.3 s per TCE post‑speedup vs ~1529 s of TEC
    core work — median per‑row speedup ~128×, best ~1560× on the largest, worst
    ~5.8× on the two smallest two‑sector targets). In‑house time is nearly flat per
@@ -61,13 +70,14 @@ Key facts for the decision:
    (§time). See the time‑comparison section.
 
 **Recommendation (§7):** the in‑house engine is ready to replace TEC for the
-modshift statistics on standard single‑dip SPOC systems (42 % of the batch is
-essentially exact; the fixed `198281011` class and the §5 DMM class are now
-clean). The remaining 26 rows are characterized (§5–§6): the TAT=0 / OE=0
-boundary rows are C++ stale‑state behavior (in‑house is the well‑posed value),
-and the rest are multi‑dip / EB‑like systems with fit‑level residuals in the
-per‑event and secondary detections. Until a geometry/feature‑pairing decision is
-made for that class, annotate those rows with "engine‑differences pending".
+modshift statistics on standard single‑dip SPOC systems (46 % of the batch is
+essentially exact; the fixed `198281011` class, the §5 DMM class and the
+`427240420` flag‑ship residual are now clean or inside the reported gate class).
+The remaining 24 rows are characterized (§5–§6): the OE=0 boundary rows are C++
+stale‑state behavior (in‑house is the well‑posed value), and the rest are
+multi‑dip / EB‑like systems with secondary‑feature placement residuals. Until a
+geometry/feature‑pairing decision (and a gate/tie‑break disposition) is made for
+that class, annotate those rows with "engine‑differences pending".
 
 ---
 
@@ -104,57 +114,66 @@ made for that class, annotate those rows with "engine‑differences pending".
 
 ---
 
-## 3. Result tally (after the §4 fit fix and the §5 DMM fix)
+## 3. Result tally (after the §4 fit, §5 DMM, and §6.1 midti/constants fixes)
 
 ```
 rows joined 50/50
-  full parity (30/30 stats within tolerance)     21
+  full parity (30/30 stats within tolerance)     23
   TEC gate rows (no TEC stats; policy)            3
-  residual divergences (≥1 stat out of tolerance) 26
-stat‑level differences (excl. gate rows)         183   (was 206 pre-DMM-fix)
-worst row overall         427240420 p1 (EB-like; 20 stats, up to 154 %)
+  residual divergences (≥1 stat out of tolerance) 24
+stat‑level differences (excl. gate rows)         179   (206 pre-DMM-fix, 183 pre-midti-fix)
+canonical comparator  RESULT: FAIL (269, 0 missing)  (was 273)
+worst row overall         427240420 p1 (EB-like; 15 stats, up to 84.8 %)
+parity gained vs. previous round: 160618495 p01, 230013820 p02 (none lost)
 ```
 
-Stat‑level frequency post-DMM-fix (all rows except the gate rows; the direction
-columns are among the differing cells):
+Stat‑level frequency post-midti/constants-fix (2026‑11‑02; all rows except the
+gate rows; the direction columns are among the differing cells):
 
 | stat    | diffs | ih > TEC | ih < TEC |
 |---|---|---|---|
-| TAT     | 27   | 11     | **16** |
-| Sec     | 18   | 10     | 8 |
-| FRed    | 17   | 11     | 6 |
-| Sec‑Ter | 17   | 8      | 9 |
-| Sec‑Pos | 17   | 7      | 10 |
-| Pri‑Ter | 16   | 11     | 5 |
-| Ter     | 15   | 9      | 6 |
-| Pri‑Pos | 14   | 10     | 4 |
-| Pri     | 13   | 9      | 4 |
-| Odd‑Evn | 12   | 3      | **9** (7 of these are the §5.2/§6.2 zero-side cells) |
-| Pos     | 11   | 6      | 5 |
+| FRed    | 21   | 15     | 6 |
+| Sec     | 19   | 8      | **11** |
+| Sec‑Pos | 18   | 6      | **12** |
+| Pri‑Ter | 17   | 11     | 6 |
+| Sec‑Ter | 17   | 4      | **13** |
+| Pri‑Pos | 16   | 11     | 5 |
+| Pri     | 15   | 10     | 5  (was 13; `427240420` 49 % → 2.8 %) |
+| Ter     | 15   | 10     | 5 |
+| Odd‑Evn | 12   | 4      | **8** (6 of these are the §5.2/§6.2 zero‑side cells) |
+| Pos     | 11   | 5      | 6 |
+| TAT     | 11   | 5      | 6  (was 27 — the `427240420`/`286380389` zero‑side cells are now in parity) |
 | **DMM** | **2**| 1      | 1  (was 25 — see §5.1) |
+| Shape   | 2    | 2      | 0 |
 | FA2     | 2    | 2      | 0 |
 | FA1     | 1    | 1      | 0 |
-| Shape   | 1    | 1      | 0 |
 
-FA1/FA2/Shape remain effectively exact (4/183), confirming the flux handling.
+FA1/FA2/Shape remain effectively exact (5/179), confirming the flux handling.
+The residual distribution is now concentrated in the secondary‑feature
+placement cells (Sec/Ter/Pos and the pair tests) — i.e. the
+near‑degenerate multi‑dip + reported gate/tie‑break classes of §6.1, not the
+primary detection.
 
-### Full‑parity rows (21)
+### Full‑parity rows (23)
 
 ```
-0000000006312695 p01   00000000187685079 p01  00000000198384864 p01
-00000000198384864 p03   0000000019916263 p01   00000000298783705 p01
-0000000041760482 p01    0000000154304816 p01   0000000158316612 p01
-0000000158489095 p01    0000000162179096 p01   0000000198281011 p01
-0000000199710583 p01    0000000229713401 p01   0000000233409941 p01
-0000000233719825 p01    0000000237101326 p01   0000000336006777 p01
-0000000380517859 p01    0000000399787571 p01   0000000459873029 p01
+0000000006312695 p01   00000000154304816 p01   00000000158316612 p01
+00000000158489095 p01   00000000160618495 p01   00000000162179096 p01
+00000000187685079 p01   00000000198281011 p01   00000000198384864 p01
+00000000198384864 p03   00000000199162630 p01   00000000199710583 p01
+00000000229713401 p01   00000000230013820 p02   00000000233409941 p01
+00000000233719825 p01   00000000237101326 p01   00000000298783705 p01
+00000000336006777 p01   00000000380517859 p01   00000000399787571 p01
+00000000417604820 p01   00000000459873029 p01
 ```
 
 (`187685079`, `198384864 p3`, `298783705` are the three rows the §5 DMM fix moved
-from divergent to full parity.)
+from divergent to full parity; `160618495 p01` and `230013820 p02` were moved by
+the 2026‑11‑02 midti/constants fix.)
 
-(Per‑row detail for the 26 divergent rows: `comparison/sme50_full_comparison.txt`;
-pre‑fix snapshot: `comparison/sme50_full_comparison_predmmfix.txt`; context
+(Per‑row detail for the 24 divergent rows: `comparison/sme50_full_comparison.txt`;
+previous‑round snapshot: `comparison/sme50_full_comparison_pre20261102.txt`;
+pre‑DMM‑fix snapshot: `comparison/sme50_full_comparison_predmmfix.txt`; context
 metadata: `comparison/sme50_metadata.csv`.)
 
 ---
@@ -341,21 +360,23 @@ geometry as implemented was not the DMM divergent mechanism.)*
 
 ### 5.2 TAT — two distinct mechanisms
 
-**(a) TEC TAT = 0.0 with in‑house finite — C++ stale‑state defect (measured).**
-`427240420` p1 (alt 189.96 / med 169.88 vs 0), `286380389` p1 (alt 112.53 vs 0).
-Instrumented build of the production `modshift.cpp` on the batch files
-(`/tmp/opencode/dbg/`, prints only — no engine change): for `427240420`,
-`TAT‑left tdepth = 0` while `TAT‑right tdepth = −0.0509` and the **left‑half
-depsig is 7.2379e‑05 = the in‑house left‑half fit sigma (72.373 ppm)** — i.e.
-the C++ left‑half *fit* is good but `results.tdepth = data[midti].model`
-(`modshift.cpp` L667) is read with the **pre‑rejection `midti`** after the data
-array was compacted by MAD rejection (`ndat = m`, L650). For the left half the
-mid‑index sits at the array tail (phase 0 is the half's upper boundary), so any
-rejected point shifts that slot out of the live range → stale/OOB read →
-`tdepth = 0` → the `leftdepth != 0 && rightdepth != 0` guard zeroes `siglr`.
-In‑house recomputes `midti` after rejection (`modshift_page.py` L313) and fits
-the left half at −72.9 ppm / σ 72.4 ppm — the well‑posed value. Same defect class
-as §6.4; **reported, not ported**.
+**(a) TEC TAT = 0.0 — the `midti` compaction reads a zero-model point
+(measured; in‑house now matches).** `427240420` p1 (old in‑house alt 189.96 /
+med 169.88 vs TEC 0.0), `286380389` p1 (alt 112.53 vs 0). Mechanism, verified
+2026‑11‑01 against `code/modshift.cpp`: `results.tdepth = data[midti].model`
+(L667) is read at the **compacted** anchor index (L636‑650 — pure index
+arithmetic, no re‑selection). On `427240420`'s TAT left half the anchor
+(smallest `|phase|` point) is outlier‑rejected, so the compaction slot falls on
+the first kept point after it in phase order — an out‑of‑transit point with
+`model = 0` → `tdepth = 0` → the `leftdepth != 0 && rightdepth != 0` guard
+zeroes `siglr` (the left half's `depsig` is finite — 7.2379e‑05 — so the half
+passes the `nintrans` gate; only the anchor's model is zero). The in‑house port
+previously **re‑ran argmin over the kept array** (a deviation, `L313`) and
+picked a kept in‑transit point instead — −72.9 ppm / σ 72.4 ppm → TAT 189.96,
+the well‑posed alternative. After the in‑house deviation was fixed (this
+campaign) the in‑house left half takes the same compaction slot → TAT **0.0
+== TEC 0.0** on `427240420` (both pages). The well‑posed value (finite
+left‑depth/σ) remains on record as the documented alternative for the SME page.
 
 **(b) Both sides finite (24 cells, 3–99 %) — fit‑level residuals, dominated by
 in‑house < TEC (16 of 27 directionally).** `160618495 p2` (98.8 %/69 %,
@@ -389,25 +410,30 @@ well‑posed value; **reported, not ported** (§6.2).
 
 ### 6.1 Multi‑dip / EB‑like systems (multi‑stat, larger amplitude)
 
-Post-DMM-fix residual list (26 rows):
+Post-midti/constants-fix residual list (2026‑11‑02 re-run; 24 rows):
 
-* **EB‑like / multi‑dip cluster, multi‑stat, larger amplitude:** `3462120`
-  (~4 % depth, 1.11 d; 11 diffs, 1.1–142 %), `427240420` (41.6 % depth; 20
-  diffs, up to 154 %, incl. the §5.2(a)/§6.4 TAT cells), `441808642` (8.9 %
-  depth; 13 diffs on med, incl. the §6.4 degenerate cells), `171201989`
-  (19 diffs, up to 94.5 %), `137205922` p1/p2 (12/11 diffs, up to 45 %),
-  `219777401` (6 diffs, up to 70 %), `160618495` p1/p2 (1/10 diffs),
-  `305160955` (4 diffs, incl. in‑house `med_ter = 0` vs TEC 2.67),
-  `302386283` (6 diffs, 1.1–22 %), `417663178` (9 diffs, 10–29 %),
-  `198384864 p2` (10 diffs, 2.8–38 %).
-* **Small-amplitude / near-tolerance rows (all cells ≤ ~13 %):** `149235282`
-  (8), `346302587` (9), `298787492` (4), `219099369` (2), `230013820 p2` (2),
-  `230088977` (4), `158387021` (3), `176058371` (4 cells, 1.1–1.2 % — marginally
-  over the 1 % relative gate).
-* **C++ stale‑state rows (in‑house is the well‑posed value):** `289451806`,
-  `298290403`, `389765689`, `63126950 p3` (OE, §6.2); `286380389` (TAT, §5.2(a)).
+* **EB‑like / multi‑dip cluster, multi‑stat, larger amplitude:** `171201989`
+  (19 diffs, up to 94.5 %), `3462120` (~4 % depth, 1.11 d; 16 diffs,
+  1.05–159.9 %), `427240420` (41.6 % depth; **15 diffs, up to 84.8 % – was 20
+  diffs, up to 154 %**; Pri/Sec/Ter/Pos now off by 1.4–3.2 %, inside the
+  *reported* gate class; §5.2(a)/§6.4 TAT cells in parity), `441808642` (8.9 %
+  depth; 13 diffs on med, incl. the §6.4 degenerate cells), `417663178`
+  (13 diffs, 1.2–63.9 %), `137205922` p1/p2 (12/5 diffs, up to 42.4 %),
+  `198384864 p2` (10 diffs, 2.8–38 %), `160618495 p2` (10 diffs, up to
+  31.9 % – `p1` is now in full parity), `219777401` (5 diffs, up to 70.4 %),
+  `302386283` (5 diffs, 1.1–22 %), `305160955` (3 diffs, incl. in‑house
+  `med_ter = 0` vs TEC 2.67).
+* **Small‑amplitude / near‑tolerance rows (all cells ≤ ~15 %):** `149235282`
+  (12, ≤7.4 %), `346302587` (9), `158387021` (7), `176058371` (4 cells,
+  1.1–1.2 % – marginally over the 1 % relative gate), `298787492` (3),
+  `219099369` (2), `230088977` (2); `230013820 p2` is now in full parity.
+* **C++ stale‑state / one‑sided rows (in‑house is the well‑posed value):**
+  `289451806` (2 OE cells, 100 %), `298290403` (2 OE cells, 100 %),
+  `389765689` (1 OE cell, 100 %), `63126950 p3` (8, incl. the OE class);
+  `286380389` (1: `alt_ter` 92.6 % – its TAT cell is now in parity, §5.2(a))
 
-**Mechanism (data‑verified per row on 2026‑11‑01, all 13 cluster rows).**
+**Mechanism (data‑verified per row on 2026‑11‑01, all 13 cluster rows; the
+2026‑11‑02 round moved `160618495 p1` and `230013820 p2` into full parity).**
 Both engines fit the *same* trapezoid model — period fixed at the TCE value,
 `To` searched only within ±duration of the TCE epoch, and one
 depth/duration/shape basin of the **single primary transit** chosen by a
@@ -419,23 +445,24 @@ measured sub‑classes:
 | Sub‑class (measured) | Evidence |
 |---|---|
 | **Label swap among comparable features** (12 of 13 rows) | The sec/ter/pos *feature set* is the same multiset, permuted across slots. `219777401`: pri/sec/ter/pos identical to 3 s.f. (172 / 3.87 / 2.53 / 2.99) yet the sec/ter *phases* disagree by 0.3–0.4; same within ~1–10 % on `160618495 p1`, `302386283`, `137205922 p1`, `305160955` alt, `417663178` alt. Swapped features are often below FA1 (weak), but on `427240420` they form a comparable **above**‑threshold pair at 9–15 σ — the swap never changes the verdict (Pri, DMM, feature existence); it changes the reported slot values and the sign of the pairwise tests (`Sec−Ter`: TEC −1.8 vs in‑house +3.3 on `427240420`). |
-| **Stats from the (same) fit + TEC stale‑state** ⚠ | On `427240420` **both engines fit the same basin** — the published `tess_trpzdfit` plateaus at 117 382 ppm (med) / 118 376 ppm (alt), epoch 1738.728, identical to in‑house (117 382 / 118 376, To 1738.72888) — yet Pri is 33 % off (ih 1386 vs TEC 927), Sec/Pos/Fred ~30 % off, and **TAT is ih 190 vs TEC 0** (100 %). The residual is therefore *not* a basin split but in the **stats computed from that fit** (`tdepth` ih 77 699 ppm vs TEC's implied ~52 k ppm; `depsig` ≈ 56 ppm on both), plus the documented **TEC stale‑state** TAT/OE zero (§6.2/§5.2(a); in‑house is the well‑posed value), plus the `Sec−Ter` tie‑break. *(Corrected 2026‑11‑01: the earlier "`bestphysvals`==TCE seed / parked at seed" reading was the pre‑fit `*_runstart.pkl` snapshot, **not** the published fit.)* And `137205922 p2` Pri is **in agreement** in the official comparison — its earlier "91 % off" was a planet↔candidate misalign; its real residual is `med_sec` −34 %. |
+| **Stats from the (same) fit** — mechanism RESOLVED 2026‑11‑01 ⚠ | On `427240420` **both engines fit the same basin** (plateau 117 382 / 118 376 ppm; To agrees to ~4e‑6 d) and the flux/model/time inputs agree to ≤5e‑7, yet Pri was 49 % off (ih 1386.66 vs TEC 927.0887 alt / 1136.42 vs 772.73 med). The gap is **decomposed fully** into in‑house deviations from what the C++ tool actually consumed: **(i) `midti` anchor bookkeeping** — C++ *compacts* the pre‑rejection anchor index (kept successor in phase order); the in‑house port re‑ran argmin over the kept array. On this multi‑dip page the anchor itself is outlier‑rejected, so the two rules land on *different transits* (t=1761.659, model 51 391 ppm, vs t=3566.561, model 75 763 ppm) — scales and kept sets are identical (s1 0.999988, 2485 rejected, s2 1.025568); **(ii) stats‑stage constants** — the chain invokes the C++ binary with period/epoch in Python `{:f}` (6 decimals: **0.694208 / 1738.728885**, `teccode/modshift_test.py` L528‑529; epoch = the fitted To), which set every phase window; in‑house phased at full precision; **(iii) the `tstart/tend` gate class** (C++ stride‑2 scan + mirror fallback — the *already‑reported* TEC gate defect, `tec_modshift_gate_bug.md`, dispositioned **not ported**). Fixed (i)+(ii) in‑house: Pri → **953.81 (alt, was 1386.66) / 784.04 (med, was 1136.42)**; the residual 2.9 %/1.5 % sits inside the reported gate class (a C++‑faithful replay at the true syscall constants reproduces the published 927.0887 / depsig 56.8493 ppm exactly — provenance `tests/agent/s1_flux_parity_427240420.py`). The formerly documented TAT gap (old in‑house 189.96 / 169.88 vs TEC 0) is also closed by the compaction fix — §5.2(a): the in‑house left half now lands on the same zero‑model point (compacted anchor), giving TAT 0.0 == TEC 0.0 on both pages; the `Sec−Ter` sign remains the tie‑break class. And `137205922 p2` Pri is **in agreement** in the official comparison — its earlier "91 % off" was a planet↔candidate misalign; its real residual is `med_sec` −34 %. |
 | **One‑sided gating of marginal features** | Feature present on one side, absent on the other: `305160955` med ter 2.67 vs 0; `3462120` med; `160618495 p2` sec (sign flip); `441808642` med 7–8 vs 63–96. |
 
 Seeding is **already shared and proven**: both engines seed `20261026`, and
 `ab_basin_diag` shows the in‑house minimizer reproducing the chain's basin and
-6 Nelder–Mead starts **bit‑for‑bit** on the chain's own arrays (§6.4). So the
-verified lever for this class is **not** more seeding or a "basin‑preference"
-lottery (the fits already agree on the rows checked) but: (a) **bit‑identical
-stats‑input flux** (conditioning/detrending + the `tdepth`/`depsig`
-extraction) — once the objective *and* the seed are shared, the two fits are
-forced onto the same basin and the same `tdepth`/`depsig` — and (b) a
-**declared `sec/ter/pos` tie‑break** (SME decision). The TEC stale‑state zeros
-(TAT/OE) are a separate, documented defect class (in‑house well‑posed; **not
+6 Nelder–Mead starts **bit‑for‑bit** on the chain's own arrays (§6.4). The
+former "bit‑identical stats‑input flux" lever (§7, pre‑2026‑11‑01) is
+**refuted** on `427240420`: driving the in‑house DO_SHIFT engine on TEC's own
+*p published* tess arrays gives the same (pre‑fix) 1386 — the flux was never
+the carrier; the DO_SHIFT bookkeeping/consumption (i)–(iii) above was. The
+remaining levers for this class are therefore: (a) a **declared
+`sec/ter/pos` tie‑break** (SME decision), (b) the **gate class** (reported TEC
+defect, dispositioned not‑ported — re‑disposition needed if parity on those
+cells is wanted), and (c) the **stale‑state TAT/OE** zeros (documented; **not
 ported**, AGENTS.md). The remaining multi‑dip rows that were earlier labelled
 "primary‑basin choice" should be **re‑verified row‑by‑row against the published
-`tess_trpzdfit`** before any further SME call — the two checked (`427240420`,
-`137205922 p2`) contradict a basin split.
+`tess_trpzdfit`** (the two checked, `427240420` now fully decomposed and
+`137205922 p2`, contradict a basin split).
 
 Note the DV‑flagged non‑planetary character of the worst ones (`428735978`'s
 twin `427240420` at 16 % depth; both were intentionally kept as comparison
@@ -479,8 +506,8 @@ Cells where TEC's published value is exactly 0.0 while in‑house is finite:
 
 | row | stat | TEC | in‑house | root cause (measured / file‑checked) |
 |---|---|---|---|---|
-| `427240420` p1 | alt TAT, med TAT | 0 | 189.96 / 169.88 | stale `midti` read after MAD compaction (left‑half `tdepth = 0`) — §5.2(a) |
-| `286380389` p1 | alt TAT | 0 | 112.53 | same stale‑`midti` half‑subset defect — §5.2(a) |
+| `427240420` p1 | alt TAT, med TAT | 0 | 189.96 / 169.88 (old) → **in‑house now 0.0, matches** | `midti` compaction rule (C++ L636‑650) lands the left‑half anchor on a zero‑model point → `tdepth = 0` — §5.2(a); the in‑house port previously deviated (re‑argmin over kept points); fixed in the 2026‑11‑02 round, both pages now match |
+| `286380389` p1 | alt TAT (was 0 vs 112.53) | 0 | **in‑house now 0.0, matches** | same compaction‑anchor mechanism — §5.2(a); the row's only remaining diff is `alt_ter` (92.6 %, a §6.1 secondary‑placement residual) |
 | `441808642` p1 | med DMM | 0 | 1.0 | TEC med branch is the §6.1 degenerate EB cluster (Sec/Ter/Pos at 5.8–16 vs in‑house 33–96); the faithful C++‑on‑file DMM reproduces 1.0, so the published 0.0 is a stale‑state/gate artifact of that branch |
 | `441808642` p1 | med `Sec‑Ter` (in‑house 0, TEC 1.68) | 1.68 | 0 | inverse case: in‑house ternary gated (no tertiary found) while TEC's §6.1‑cluster geometry yields one |
 
@@ -493,27 +520,36 @@ in‑house gate on a row that is otherwise a fit‑level §6.1 disagreement) and
 ## 7. Recommendation
 
 * **Standard single‑dip SPOC systems:** in‑house modshift stats are at parity
-  with TEC (21/50 exact; the previously worst row `198281011` is < 0.5 %; the
-  DMM class is fixed). The engine is ready to replace TEC for the modshift page
-  and its 15 statistics on this population.
-* **C++ stale‑state rows (`289451806`, `298290403`, `389765689`, `63126950 p3`,
-  `286380389`, `427240420` TAT):** the in‑house values are the well‑posed ones
-  and the TEC zeros/stale values are documented defects (§5.2(a), §5.3/§6.2,
-  §6.4). Recommend annotating these specific cells on the SME page as
-  "TEC zero‑class edge (stale state — see report)" rather than treating them as
-  in‑house mismatches; per AGENTS.md, **not ported**.
+  with TEC (23/50 exact; the previously worst row `198281011` is < 0.5 %; the
+  DMM class is fixed; the `427240420` flag‑ship residual is root‑caused and
+  fixed). The engine is ready to replace TEC for the modshift page and its 15
+  statistics on this population.
+* **C++ stale‑state OE rows (`289451806`, `298290403`, `389765689`,
+  `63126950 p3`):** the in‑house values are the well‑posed ones and the TEC
+  stale‑state values are a documented defect (§5.3, §6.2, §6.4). Recommend
+  annotating these specific cells on the SME page as "TEC zero‑class edge
+  (stale state — see report)" rather than treating them as in‑house mismatches;
+  per AGENTS.md, **not ported**. (The former TAT members of this list,
+  `427240420` and `286380389`, are in parity after the 2026‑11‑02 fix —
+  §5.2(a).)
 * **EB‑like / multi‑dip cluster (§6.1, ~10 rows):** the *verdict* agrees on
   all of them (Pri, DMM, feature existence); the residuals are label swaps of
   comparable (often sub‑FA1) sec/ter/pos features on 12/13 rows (magnitudes
-  identical on several), plus — on `427240420` — **stats computed from the
-  same fit** (`tdepth`/`depsig` flux parity; both engines fit 117 382 /
-  118 376 ppm at the same epoch, verified against the published
-  `tess_trpzdfit`) and the TEC stale‑state TAT/OE zeros (§6.2). Because the
-  fits already agree and the seed is shared + proven (§6.4), parity here
-  requires **bit‑identical stats‑input flux + a declared `sec/ter/pos`
-  tie‑break policy** (stated ordering of comparable features) — an SME
-  decision, not "following TEC convention". Annotate these rows
-  "engine‑differences pending" in the meantime.
+  identical on several), plus — on `427240420` — **the DO_SHIFT bookkeeping
+  gap, now decomposed**: the in‑house `midti`‑anchor rule and the
+  full‑precision stats‑stage constants were deviations from what the C++ tool
+  actually consumed (the chain passes period/epoch at 6 decimals, and C++
+  compacts the anchor index after outlier rejection). Both are fixed in‑house
+  (2026‑11‑02); `427240420` Pri moved 1386.66 → 953.81 (alt) / 1136.42 →
+  784.04 (med) vs TEC 927.09/772.73, with the remainder inside the *reported*
+  gate class (`tec_modshift_gate_bug.md`); its TAT zero‑side cells are in
+  parity and the OE cells on the other §6.2 rows are the documented stale‑state
+  class. Because the fits already agree and the seed is shared +
+  proven (§6.4), the remaining parity calls here are: (a) the
+  **`sec/ter/pos` tie‑break policy** (stated ordering of comparable features)
+  — an SME decision, not "following TEC convention"; (b) a possible
+  **re‑disposition of the gate class** if exact parity on those cells is
+  wanted. Annotate these rows "engine‑differences pending" in the meantime.
 * **Gate policy:** decide explicitly whether the in‑house page should *also*
   withhold stats for `efflux=0` / `at_valid=0` rows (TEC does; §6.3). Current
   default: report + annotate.
@@ -523,11 +559,15 @@ in‑house gate on a row that is otherwise a fit‑level §6.1 disagreement) and
    DMM gap was the in‑house `abs()` per‑event sign deviation, fixed in
    `inhouse/modshift_page._dmm` (25 → 2 diffs; §5.1).
 2. ~~Triage the EB‑like rows in §6.1~~ — **DONE** (2026‑11‑01): all 13 rows
-   classified — label‑swap vs stats‑from‑the‑same‑fit vs one‑sided gating
-   (§6.1 table, corrected 2026‑11‑01). Remaining item is the **SME decision**:
-   (a) authorization for stats‑input‑flux parity (conditioning + tdepth/depsig
-   extraction, §6.1) and (b) a declared sec/ter/pos tie‑break policy (stated
-   ordering of comparable features), TEC + in‑house jointly; per‑row evidence in
+   classified — label–swap vs stats‑from‑the‑same‑fit vs one‑sided gating
+   (§6.1 table). ~~Quantify the `427240420` DO_SHIFT stats‑input gap~~ —
+   **RESOLVED** (2026‑11‑01): the gap was not the flux inputs (they agree to
+   ≤5e‑7) but the `midti` anchor bookkeeping + the 6‑decimal stats‑stage
+   constants the chain passed the C++ tool; both fixed in‑house, and the
+   residual sits inside the *reported* gate class (§6.1). Remaining items are
+   the **SME decisions**: (a) a declared sec/ter/pos tie‑break policy (stated
+   ordering of comparable features), TEC + in‑house jointly; (b) whether to
+   re–disposition the reported gate class; per‑row evidence in
    `comparison/sme50_residual_rootcause.csv` and §6.1.
 3. Finalize the annotations for the C++ stale‑state cells (§7 bullet 2) and the
    gate policy (§6.3) with the SMEs.

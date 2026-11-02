@@ -9,6 +9,13 @@ live here**, so nothing important is lost in volatile `/tmp`.
   (5 tests; ground truth = the TEC C++ `code/modshift.cpp`, compiled and run
   live for `test_dmm_matches_cxx_live`). Moved from `tests/` on 2026-10-26
   when the code split separated the in-house pipeline into `inhouse/`.
+- `s1_flux_parity_427240420.py` — the `427240420` flag-ship bisection
+  (2026-11-02): drives the in-house `_center_and_geometry` + `_do_shift` on
+  (A) in-house flux+model and (B) TEC's published tess arrays at the `{:.6f}`
+  syscall constants, plus a C++-faithful replay of `modshift.cpp` main+DO_SHIFT
+  (stride-2 gate + mirror) proving the in-house residual sits entirely in the
+  reported gate class. Reproduces the published 927.0887 / 56.8493 ppm
+  exactly. Provenance for the SME report §6.1 "RESOLVED" finding.
 
 ## Salvaged TEC-reference build scripts (from `/tmp/opencode`, 2026-10-26)
 
