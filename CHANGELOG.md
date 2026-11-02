@@ -59,6 +59,39 @@ disallowed (AGENTS.md).
   2026‑11‑02 round; the previous round kept as `*_pre20261102.*`; batch
   workdir `/tmp/opencode/sme_batch/workdir_midtifix/` (50 job dirs, 100 pages).
 
+### `+period` secondary‑band clause — new candidate TEC defect quantified (disposition pending)
+
+* **Mechanism (C++ source, `code/modshift.cpp` L789/L803/L818/L834).** The
+  `+period` clause of the *secondary* band in all four ter/pos/pool scans is
+  written `(<A+P || >B)+period` — a C operator‑precedence tautology:
+  `(bool)+period` is always nonzero, so the `+period` copy of the secondary
+  band is never excluded. C++ therefore effectively excludes only the base
+  and `−period` copies; the in‑house engine (intentionally) implements the
+  *intended* three‑copy exclusion (`inhouse/modshift_page.py` L422‑424 /
+  L519‑524, already annotated).
+* **Quantified (SME‑50 batch).** Signature screen over all residual rows
+  (`tests/agent/secband_plus_copy_sweep.py`), then A/B replay of the
+  C++‑faithful `DO_SHIFT` on the chain‑published tess arrays, varying only the
+  secondary‑band copy set (`tests/agent/secband_clause_ab_sweep.py`):
+  CXX semantics reproduces TEC and IH semantics reproduces in‑house on
+  `219777401 p1` med (≤0.07 %), `137205922 p1` med (≤0.07 %) and `137205922 p1`
+  alt (≤0.32 %) — the clause is the **verified carrier of 17 of the 179
+  non‑gate residual cells**. `427240420 p1` med keeps the geometry signature
+  but is unsigned in the replay (degenerate anchor path) → inconclusive;
+  `137205922 p2` is **ruled out** (CXX ≡ IH, clause has no effect there).
+* **Reporting (per AGENTS.md: report, do not port ahead of disposition).**
+  Candidate‑defect report written in gate‑bug style:
+  `inhouse/docs/tec_modshift_secplus_clause_bug.md` (with the suggested
+  upstream one‑parenthesis fix); SME report gains §6.5 (mechanism, screen
+  table, Evidence A/B, cell budget, disposition options). If the SME adopts
+  the C++‑actual clause for parity, the in‑house change is a localized edit of
+  the four band masks and closes at least the rows `137205922 p1` and
+  `219777401 p1` (23 → 25/50 full parity).
+* **New provenance scripts:** `tests/agent/secband_clause_probe_219777401.py`
+  (single‑row mechanism proof), `tests/agent/secband_clause_ab_sweep.py`
+  (A/B replay sweep), `tests/agent/secband_plus_copy_sweep.py` (batch
+  signature screen).
+
 ## 2026‑11‑01
 
 ### Multi‑dip residual mechanism — data‑verified triage recorded in the SME report
