@@ -98,8 +98,8 @@ that class, annotate those rows with "engine‑differences pending".
 
 ### How each engine was run
 
-* **TEC:** `inhouse/tec_page_wrapper.py`‑driven chain, one federate job per row,
-  workdir `runs/tec_chain_sme50_20261029/` (47 of 50 rows produced stats; the 3
+* **TEC:** `code/tec_chain_wrapper.py` (the reference chain wrapper) — one federate job per row,
+  job dirs + summaries under `runs/tec_chain_sme50_20261029/tec/` (47 of 50 rows produced stats; the 3
   gate rows in §6.3 produced triage only).
 * **In‑house:** `inhouse/tec_page_wrapper.py` per‑row jobs (`--dvt` flux path,
   same detrend/resampling as before), workdir `/tmp/opencode/sme_batch/workdir`

@@ -13,6 +13,19 @@ disallowed (AGENTS.md).
 
 ## 2026‑11‑02
 
+### Fixed the TEC driver name in the SME-50 parity report
+
+* `iterations/sme50_modshift_parity_report.md`, "How each engine was run",
+  mis-named the TEC engine's driver as `inhouse/tec_page_wrapper.py` (the
+  in-house page-only wrapper). The TEC chain was driven by
+  `code/tec_chain_wrapper.py` — the reference chain wrapper (its per-step
+  `wall_s` in `runs/tec_chain_sme50_20261029/tec/summary.json` is the TEC
+  timing source). Bullet corrected, and it now points at the durable job
+  dirs / summaries location (`runs/tec_chain_sme50_20261029/tec/`) after
+  the 2026‑11‑02 reorg.
+* The **In-house** bullet was left untouched (its `inhouse/tec_page_wrapper.py`
+  reference is correct; a separate date/workdir imprecision there was
+  flagged to the user for decision, not changed).
 ### Added `inhouse/docs/running_inhouse_pipeline.md` — the in-house pipeline runbook
 
 * A dedicated how-to (mirroring the style of `running_tec_pipeline.md`) for
