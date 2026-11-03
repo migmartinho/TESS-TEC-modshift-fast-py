@@ -13,6 +13,10 @@ disallowed (AGENTS.md).
 
 ## 2026‑11‑02
 
+### Relerror figures: y-axis label renamed to ``SPOC TCE Count``
+
+* `inhouse/relerror_report.py`: the histogram panels' y-axis label is now
+  ``SPOC TCE Count`` (was ``cells``); all 15 SME-50 figures regenerated.
 ### Reworked the relerror figures: one figure per statistic (user feedback)
 
 * `inhouse/relerror_report.py` — the single 15x2 combined panel figure is
