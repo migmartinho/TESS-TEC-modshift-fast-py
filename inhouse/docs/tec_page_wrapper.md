@@ -14,7 +14,7 @@
 > Reference condition for the chain wrapper: `--no-skyline`, and a
 > required-step wall cap (`--req-timeout`) set **above** the per-TCE
 > `ses_mes` wall time (2026-10-26: 7/15 TCEs exceeded 600 s) — see
-> `inhouse/docs/iterations/tec_pipeline_issues.md` §5.8 and §6.
+> `inhouse/docs/tec_issues/tec_pipeline_issues.md` §5.8 and §6.
 >
 > Page suffixes (both wrappers, both iterations): `_med` = median detrend
 > (iteration 1), `_alt` = altDetrend (iteration 2).

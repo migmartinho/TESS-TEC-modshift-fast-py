@@ -99,7 +99,7 @@ gap on that row.
 **Reproduce:** `tests/agent/c_gate_sim.py` (exact scan simulation; reproduces the
 binary's gates 1:1), `tests/agent/d_gate_inventory.py` (per‑page table: 22 of 30 pages
 disagree, 19 by exactly one in‑transit point), `tests/agent/s1_flux_parity_427240420.py`.
-Full detail + suggested fix: `inhouse/docs/iterations/tec_modshift_gate_bug.md`.
+Full detail + suggested fix: `inhouse/docs/tec_issues/tec_modshift_gate_bug.md`.
 
 ---
 
@@ -147,7 +147,7 @@ upstream, with a TAT re‑baseline, since published values inherit the term.
 
 **Reproduce:** `tests/agent/gate_branch_probe.py` (shows `startti = −1` on all 30
 pages), `tests/agent/tat_sminus1_perturb.py`. Full detail + suggested fixes:
-`inhouse/docs/iterations/tec_tat_oob_bug.md` (status "ready to forward", 2026‑10‑26).
+`inhouse/docs/tec_issues/tec_tat_oob_bug.md` (status "ready to forward", 2026‑10‑26).
 
 ---
 
@@ -203,7 +203,7 @@ comparison — `… || data[i+midti].phase > results.seclowtime+widthfac*tend+pe
 **Reproduce:** `tests/agent/secband_clause_ab_sweep.py` (the table above),
 `tests/agent/secband_clause_probe_219777401.py` (single‑row mechanism),
 `tests/agent/secband_plus_copy_sweep.py` (signature screen across the 27 residual
-rows). Full detail: `inhouse/docs/iterations/tec_modshift_secplus_clause_bug.md`.
+rows). Full detail: `inhouse/docs/tec_issues/tec_modshift_secplus_clause_bug.md`.
 
 ---
 

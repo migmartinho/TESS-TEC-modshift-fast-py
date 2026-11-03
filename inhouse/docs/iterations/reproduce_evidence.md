@@ -83,7 +83,7 @@ Bench: 0.703 s -> 0.163 s on the 6 pages (4.3x), NaN -> fallback loop.
 - `tests/agent/c_gate_sim.py` — the tstart/tend scan defect on the
   347538174 alt page (simulated C++ scan vs in-house model-faithful
   gate; variant file for the real binary).  Full report:
-  `inhouse/docs/iterations/tec_modshift_gate_bug.md`.
+  `inhouse/docs/tec_issues/tec_modshift_gate_bug.md`.
 - `tests/agent/d_gate_inventory.py` — same comparison, all 15 TCEs x 2
   pages at each page's in-house production (P, To); writes
   `$TEC_SCRATCH/gate_inventory_15tce.json`.
@@ -96,7 +96,7 @@ Bench: 0.703 s -> 0.163 s on the 6 pages (4.3x), NaN -> fallback loop.
 .venv/bin/python tests/agent/tat_sminus1_perturb.py
 ```
 Run the as-is C++ binary on the s=-1 perturbed inputs; writes under
-`$TEC_SCRATCH/tat_perturb`.  Report: `inhouse/docs/iterations/tec_tat_oob_bug.md`.
+`$TEC_SCRATCH/tat_perturb`.  Report: `inhouse/docs/tec_issues/tec_tat_oob_bug.md`.
 
 ## 7. Out-of-batch S14-86 sample (wave 1 + class-stratified wave 2)
 
@@ -170,7 +170,7 @@ EC_OUT=$TEC_SCRATCH/engine_check_s14_86_strata.json \
    (`219788862`, `259002982`; borderline `461498857`) push the TEC
    chain's `ses_mes` past 1 h; raise `--req-timeout` (7200 s) and drop
    `--nproc` (8) for re-runs of those rows (recorded in
-   `inhouse/docs/iterations/tec_pipeline_issues.md` §5.9 + §1 extension: a
+   `inhouse/docs/tec_issues/tec_pipeline_issues.md` §5.9 + §1 extension: a
    flux-triage decision *flipped between two identical chain runs*).
 3. **CPU starvation, not defect.** The in-house trapezoid minimizer is
    O(restarts x maxfev x oN x samplen) numpy; on 2-6k-transit TCEs it is

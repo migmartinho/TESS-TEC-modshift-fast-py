@@ -19,7 +19,7 @@ Evidence:
   fits 1.4–11.2 s, pages 2.1–12.0 s).
 - `runs/archive/tec_chain_15tce_seeded_2026-10-26/README.md` (chain batch run +
   retry round with `--req-timeout 3600`).
-- `inhouse/docs/iterations/tec_pipeline_issues.md` §5.8 (SES wall time 132.92–590.77 s;
+- `inhouse/docs/tec_issues/tec_pipeline_issues.md` §5.8 (SES wall time 132.92–590.77 s;
   7× `ses_mes` FAIL at `wall_s≈600.01`; "per-visit work is serial and
   unlogged, so a wall budget shorter than the per-TCE cost aborts mid-SES and
   *silently drops the TCE*").
@@ -32,7 +32,7 @@ The TEC chain is a sequence of independent stateful programs
 hand results to each other through **scratch files on disk** (h5 / pkl / tce
 tables) and hardcoded path contracts (`/pdo`; per-stage workdirs; implicit
 `S{sector}` / `cadPerHr=6` handoffs — catalogue:
-`inhouse/docs/iterations/tec_pipeline_issues.md`). Every stage pays process spin-up,
+`inhouse/docs/tec_issues/tec_pipeline_issues.md`). Every stage pays process spin-up,
 disk round-trips, and handshake; any stage under budget aborts the TCE
 silently.
 
@@ -76,7 +76,7 @@ page — an extra external process plus data staging per page.
 The in-house trapezoid fit is a seeded multi-start Nelder–Mead
 (`trpz_fit`, seed `20261026`, user-approved) that lands in **1.4–11.2 s** per
 page. The chain pays for an unseeded 6×Nelder–Mead (tolerances silently
-ignored — `tec_pipeline_issues.md` §2) *plus* the wall-cap/retry semantics:
+ignored — `inhouse/docs/tec_issues/tec_pipeline_issues.md` §2) *plus* the wall-cap/retry semantics:
 the 15-TCE chain batch needed a **second run** (`--req-timeout 3600`,
 `--nproc 3`) to finish the 7 TCEs the first pass had silently dropped.
 
@@ -105,7 +105,7 @@ the 15-TCE chain batch needed a **second run** (`--req-timeout 3600`,
 ## Related records
 
 - Production/oracle decision: `inhouse/docs/iterations/decision_inhouse_vs_tec.md`
-- TEC chain issue catalogue: `inhouse/docs/iterations/tec_pipeline_issues.md`
+- TEC chain issue catalogue: `inhouse/docs/tec_issues/tec_pipeline_issues.md`
   (§2 tolerances, §5.4 grid handoff, §5.8 SES wall time)
 - Measurements: `runs/archive/inhouse_15tce_2026-10-26_framefix/`,
   `runs/archive/tec_chain_15tce_seeded_2026-10-26/`

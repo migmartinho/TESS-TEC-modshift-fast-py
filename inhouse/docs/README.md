@@ -11,10 +11,11 @@
   - `modshift_page.md` — panel-by-panel spec of the modshift pages our code
     produces
   - `stat_tests.md` — reference definitions of the 15 modshift statistics
-- `iterations/` — worklog artifacts from the parity / defect work: per-TCE
-  case studies, the SME-50 parity report, the confirmed TEC defect reports
-  (gate, TAT out-of-bounds, `+period` clause), the consolidated issues report
-  for the SME handoff, decision records, the evidence trail, and speed
-  analyses
+- `tec_issues/` — about the **TEC pipeline's issues** (ground-truth code;
+  not the subject of our iterations): the confirmed-defect reports (gate
+  mirror, TAT out-of-bounds term, `+period` clause), the consolidated SME
+  handoff report, and the TEC pipeline issues catalogue
+- `iterations/` — our engine's worklog: the SME-50 parity report, per-TCE
+  case studies, decision records, the evidence trail, and speed analyses
 
 All paths cited in the docs are relative to the repository root.

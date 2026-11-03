@@ -112,7 +112,7 @@ Mapping to the TEC chain it mirrors:
 | `dvt_fluxes.py` (resample, masks) | `dvts_bulk_resamp.py` |
 | `dvt_fluxes.py` `1 + LC_DETREND` conditioning | iteration 1 flux of `modshift_test.py 1` |
 | `tec_detrend.py` + `dvt_fluxes.py` `altDetrend` | `ses_mes_stats.py` (smoothn edge‑detrend of PDCSAP) |
-| `trpz_fit.py` | `pgmcmc_run_minimizer` (6‑start Nelder‑Mead) inside `modshift_test.py` — ported to be **deterministic/seeding‑capable**, unlike the unseeded TEC original (see `tec_pipeline_issues.md` §1) |
+| `trpz_fit.py` | `pgmcmc_run_minimizer` (6‑start Nelder‑Mead) inside `modshift_test.py` — ported to be **deterministic/seeding‑capable**, unlike the unseeded TEC original (see `inhouse/docs/tec_issues/tec_pipeline_issues.md` §1) |
 | `modshift_page.py` (stats + render) | the C++ `modshift` binary (chi‑square battery + gnuplot page) |
 
 What the engine deliberately does **not** do: run the upstream vetting
