@@ -376,6 +376,11 @@ def make_figure(cells: pd.DataFrame,
         fig.suptitle(f"{name} — in-house vs TEC deviation "
                      f"(relative error normalized on TEC)",
                      fontsize=13, y=0.99)
+        fig.text(0.5, 0.952,
+                 "bar color (relative-% panels only):  green = |rel| ≤ 1 %   "
+                 "amber = |rel| ≤ 10 %   red = |rel| > 10 %    "
+                 "(absolute-error panels carry no gate — single color)",
+                 ha="center", va="top", fontsize=9.5, color="#333333")
         blocks = []
         for b in BRANCHES:
             vals = cells.loc[(cells.stat == s) & (cells.branch == b),
