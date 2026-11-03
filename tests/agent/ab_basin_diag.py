@@ -33,7 +33,7 @@ the two codebases is visible at the draw level.
 
 Run:
     .venv/bin/python tests/agent/ab_basin_diag.py \
-        [--pkl runs/tec_chain_sme50_20261029/.../modshift_1_runstart.pkl]
+        [--pkl runs/tec_chain_sme50_20261029/tec/.../modshift_1_runstart.pkl]
 Diagnostic: reports, does not assert.  Exits 0 on completion.
 """
 
