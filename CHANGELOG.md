@@ -13,6 +13,51 @@ disallowed (AGENTS.md).
 
 ## 2026‑11‑02
 
+### Comparison-CSV headers, codebase-relative paths, builders into the in-house code tree
+
+* Per SME request, every CSV in `runs/tec_chain_sme50_20261029/comparison/` now
+  carries a `#` comment header stating what the file is, which script
+  generated it, the exact command to regenerate it, and a description of
+  every column; all paths inside the CSVs are now relative to the codebase
+  root (`pages_index_50.csv` previously held absolute paths).
+* The CSV builders were moved out of `tests/agent/` into the project code
+  tree (`inhouse/`; `code/` stays read-only TEC code per the new guardrail):
+  - `tests/agent/tec_stats_table.py` -> `inhouse/tec_stats_table.py`
+  - `tests/agent/inhouse_batch_stats_csv.py` -> `inhouse/batch_stats_csv.py`
+    (renamed; the redundant `inhouse_` prefix drops inside `inhouse/`)
+  - `tests/agent/sme50_row_metadata.py` -> `inhouse/sme50_row_metadata.py`
+  - `tests/agent/sme50_residual_rootcause.py` -> `inhouse/sme50_residual_rootcause.py`
+  - `tests/agent/sme50_time_comparison.py` -> `inhouse/sme50_time_comparison.py`
+  - new `inhouse/modshift_pages_index.py` (replaces the ad-hoc script that
+    built `pages_index_50.csv`)
+* `inhouse/modshift_stats_csv.py`: `build_header`/`write_stats_csv` gained an
+  optional `extra_header` parameter so the in-house batch stats CSV records
+  its batch driver + regenerate command in the header.
+* All six comparison CSVs were regenerated with the moved builders and
+  verified against backups:
+  - data rows byte-identical for `tec_stats_50.csv`, `inhouse_50_stats.csv`,
+    and for `pages_index_50.csv` after stripping the old absolute prefix;
+  - `sme50_metadata.csv`: `jobdir` column now correctly under `tec/` (post-reorg);
+  - `sme50_time_comparison.csv`: ~16 per-sector/speedup cells differ at the
+    2nd decimal because the official file had been built with a mid-session
+    draft (1-dp intermediate core); the committed script rounds to 2 dp, so
+    the regenerated file now matches the committed code;
+  - `sme50_residual_rootcause.csv` was **stale** relative to the official
+    comparison (25 rows / pre-final stat lists); it is now exactly the 24
+    official DIFF rows with identical stat lists and categories, consistent
+    with the parity report.
+* Comparator re-run on the final CSVs reproduces `sme50_full_comparison.txt`
+  byte-for-byte.
+* The three in-house driver logs (`workdir_midtifix_{batch,pending1,pending5}.log`)
+  were persisted under `runs/tec_chain_sme50_20261029/inhouse/` so the
+  time-comparison provenance no longer points at `/tmp`; the run-dir README
+  and the time-CSV header provenance blocks were updated to match.
+* Doc references updated (live ones only; historical commit narratives left
+  intact): `inhouse/docs/sme50_modshift_parity_report.md` (comparison harness,
+  tables+comparison recipe, diagnostics list, snapshot pointer),
+  `inhouse/docs/tec_issues_summary_report.md` (Reproduce line),
+  `inhouse/docs/reproduce_evidence.md` (artifacts bullet).
+
 ### `comparison/` slimmed to final deliverables — pre-fix snapshots archived
 
 * On SME request, the 7 pre-fix round-trip snapshots of the SME-50 batch (`inhouse_50_stats_{prefitfix,predmmfix,pre20261102}.csv`, `sme50_full_comparison_{prefitfix,predmmfix,pre20261102}.txt`, `tec_stats_50_prefitfix.csv` — the latter byte-identical to the final `tec_stats_50.csv`) were moved (not deleted) to `runs/archive/sme50_20261029_pre_snapshots/`, with a README explaining each.

@@ -19,11 +19,11 @@ Per-job identity/bookkeeping:
 * dvt_fits -- the DVT name recorded in the job's run log (``dvt_fluxes:``),
              falling back to the per-TIC cache folder.
 
-Run:
-    .venv/bin/python tests/agent/inhouse_batch_stats_csv.py \
-        --workdir /tmp/opencode/sme_batch/workdir \
-        --cache   /tmp/opencode/sme_batch/cache \
-        -o        /tmp/opencode/sme_batch/inhouse_50_stats.csv
+Run (official SME-50 batch):
+    ./.venv/bin/python inhouse/batch_stats_csv.py \
+        --workdir runs/tec_chain_sme50_20261029/inhouse \
+        --cache   <shared MAST product cache> \
+        -o        runs/tec_chain_sme50_20261029/comparison/inhouse_50_stats.csv
 """
 from __future__ import annotations
 
@@ -36,7 +36,7 @@ import sys
 from typing import Any, Dict, List, Optional
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
-_REPO = os.path.abspath(os.path.join(_HERE, "..", ".."))
+_REPO = os.path.abspath(os.path.join(_HERE, ".."))
 sys.path.insert(0, os.path.join(_REPO, "inhouse"))
 
 import modshift_stats_csv as mcsv  # noqa: E402
@@ -168,7 +168,16 @@ def main(argv: Optional[List[str]] = None) -> int:
                     json.load(fh)["stats"]
     out = args.out or os.path.join(
         args.workdir, "modshift_stats_full.csv")
-    _, n = mcsv.write_stats_csv(results, out)
+    extra = [
+        "# batch_driver      : inhouse/batch_stats_csv.py (scans EVERY "
+        "completed <tic16>_S<run>_<mode> job dir under --workdir and "
+        "merges one row per (tic, planet) through this same writer)",
+        "# regenerate        : ./.venv/bin/python inhouse/batch_stats_csv.py "
+        "--workdir runs/tec_chain_sme50_20261029/inhouse "
+        "--cache <shared MAST product cache> "
+        "-o runs/tec_chain_sme50_20261029/comparison/inhouse_50_stats.csv",
+    ]
+    _, n = mcsv.write_stats_csv(results, out, extra_header=extra)
     print("wrote %d row(s) from %d (TIC,planet) job(s) -> %s" % (n, len(results), out))
     return 0
 

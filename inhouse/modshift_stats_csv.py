@@ -312,7 +312,8 @@ def _git_version() -> Dict[str, str]:
 
 
 def build_header(results: Sequence[Mapping[str, Any]],
-                 n_rows: int) -> str:
+                 n_rows: int,
+                 extra_header: Sequence[str] = ()) -> str:
     """The ``#``-comment header block (timestamp, git version, column and
     threshold documentation).
 
@@ -322,6 +323,10 @@ def build_header(results: Sequence[Mapping[str, Any]],
         The job result dicts (used only to count jobs/pages covered).
     n_rows : int
         Number of data rows about to be written.
+    extra_header : sequence of str, optional
+        Extra ``#``-comment lines inserted after the generator line
+        (e.g. batch-driver provenance/regenerate instructions).  Each
+        element is written verbatim.
     """
     ts = datetime.datetime.now(datetime.timezone.utc) \
         .strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -346,6 +351,9 @@ def build_header(results: Sequence[Mapping[str, Any]],
         "# git_dirty         : %s (tracked changes only; untracked files ignored)" % git["dirty"],
         "# engine            : in-house TEC modshift port (inhouse/modshift_page.py)",
         "# generator         : inhouse/modshift_stats_csv.py",
+    ]
+    lines += [ln for ln in extra_header if ln]
+    lines += [
         n_jobs_line,
         "#",
         "# Identity / input columns:",
@@ -381,7 +389,8 @@ def build_header(results: Sequence[Mapping[str, Any]],
 
 
 def write_stats_csv(results: Sequence[Mapping[str, Any]],
-                    out_csv: str) -> Tuple[str, int]:
+                    out_csv: str,
+                    extra_header: Sequence[str] = ()) -> Tuple[str, int]:
     """Write the statistics CSV to ``out_csv`` (header + one row per TCE).
 
     Parameters
@@ -391,6 +400,8 @@ def write_stats_csv(results: Sequence[Mapping[str, Any]],
         ``*.stats.json`` simply contribute no rows).
     out_csv : str
         Destination path (parent directories are created if missing).
+    extra_header : sequence of str, optional
+        Extra ``#``-comment header lines (see :func:`build_header`).
 
     Returns
     -------
@@ -411,7 +422,7 @@ def write_stats_csv(results: Sequence[Mapping[str, Any]],
     parent = os.path.dirname(os.path.abspath(out_csv))
     os.makedirs(parent, exist_ok=True)
     with open(out_csv, "w", newline="") as fh:
-        fh.write(build_header(results, len(rows)))
+        fh.write(build_header(results, len(rows), extra_header))
         writer = csv.writer(fh)
         writer.writerow(COLUMNS)
         for row in rows:

@@ -294,7 +294,7 @@ follow; or (c) accept and document the swaps — the swapped pairs are mostly be
 FA1 threshold and no verdict‑level statistic (Pri, DMM, feature existence) ever
 changes.
 
-**Reproduce:** `tests/agent/sme50_residual_rootcause.py` (per‑row dip‑structure
+**Reproduce:** `inhouse/sme50_residual_rootcause.py` (per‑row dip‑structure
 classification); context: `inhouse/docs/sme50_modshift_parity_report.md` § 6.1.
 
 ---

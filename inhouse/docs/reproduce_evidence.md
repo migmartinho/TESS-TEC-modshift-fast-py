@@ -499,6 +499,5 @@ exposed the C++ internal DO_SHIFT states.
   from stale state. In-house guards `sigoe -> 0` (well-posed: one parity
   class has no in-transit signal).
 * Artifacts: `tests/agent/sme50_dmm_geometry_probe.py` (C++-exact DMM
-  reproduction + attribution per row), `tests/agent/
-  sme50_residual_rootcause.py` (dip-structure classification),
+  reproduction + attribution per row), `inhouse/sme50_residual_rootcause.py` (dip-structure classification),
   `/tmp/opencode/dbg/ms_dbg` + `ms.cpp` (instrumented build).

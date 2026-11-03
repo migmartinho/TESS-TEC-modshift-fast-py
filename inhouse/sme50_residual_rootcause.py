@@ -25,12 +25,12 @@ per-row classification table (CSV + printed) that the SME report can embed.
 
 Usage::
 
-    .venv/bin/python tests/agent/sme50_residual_rootcause.py \
-        --tec-workdir runs/tec_chain_sme50_20261029 \
-        --inhouse-workdir /tmp/opencode/sme_batch/workdir \
+    ./.venv/bin/python inhouse/sme50_residual_rootcause.py \
+        --tec-workdir runs/tec_chain_sme50_20261029/tec \
+        --inhouse-workdir runs/tec_chain_sme50_20261029/inhouse \
         --comparison runs/tec_chain_sme50_20261029/comparison/sme50_full_comparison.txt \
         --batch-csv data/tec_run_sample-spoc-s14s86-from-tev_10-28-2026_0955.csv \
-        --out /tmp/opencode/sme_batch/sme50_residual_rootcause.csv
+        --out runs/tec_chain_sme50_20261029/comparison/sme50_residual_rootcause.csv
 """
 from __future__ import annotations
 
@@ -162,6 +162,49 @@ def analyze_dips(path: str, period: float, epoch: float) -> Dict[str, float]:
 
 OFF_ANCHOR_D = 0.05       # nearest dip > ~75 min from phase 0 => off-anchor
 
+# "#"-comment header written before the CSV header row (documents the
+# file, its generator, and every column).
+CSV_HEADER_COMMENT = """# ======================================================================
+# TESS-ExoClass SME-50 batch -- per-row root-cause attribution of the
+# residual stat divergences (rows with >= 1 statistic out of tolerance
+# in the official sme50_full_comparison.txt)
+#
+# What this is: for each divergent row, the folded dip structure of the
+# target (TEC-produced trapezoid folded about the in-house anchor) is
+# analysed and the row classified into a root-cause family: the documented
+# TEC edge class (mirror/gate territory -- reported, NOT ported), genuine
+# in-house gaps on well-posed targets, or TEC zero-guard degeneracies.
+#
+# generated_by : inhouse/sme50_residual_rootcause.py (moved from
+#                tests/agent/sme50_residual_rootcause.py, 2026-11-02)
+# regenerate   : ./.venv/bin/python inhouse/sme50_residual_rootcause.py \\
+#                    --tec-workdir runs/tec_chain_sme50_20261029/tec \\
+#                    --inhouse-workdir runs/tec_chain_sme50_20261029/inhouse \\
+#                    --comparison runs/tec_chain_sme50_20261029/comparison/sme50_full_comparison.txt \\
+#                    --batch-csv data/tec_run_sample-spoc-s14s86-from-tev_10-28-2026_0955.csv \\
+#                    --out runs/tec_chain_sme50_20261029/comparison/sme50_residual_rootcause.csv
+#
+# Columns:
+#   tic             : TIC ID, zero-padded to 16 digits
+#   planet          : TCE planet number (1-based)
+#   n_diff          : number of statistics out of tolerance for the row
+#   worst_stat      : the statistic with the largest relative difference
+#   worst_pct       : that largest relative difference (percent)
+#   stats           : comma-joined list of the differing statistics
+#   min_off_d       : minimum offset (days) of any dipping point from
+#                     phase 0 in the folded TEC trapezoid (~0 = centred on
+#                     phase 0, the well-posed case)
+#   dips_per_period : transit period / median dip spacing (> ~1.5 signals a
+#                     multi-dip / EB-like structure)
+#   dip_spacing_d   : median spacing (days) between consecutive dip centres
+#   category        : root-cause family (edge-class = documented TEC
+#                     defect territory, not ported; well-posed = genuine
+#                     in-house gap to investigate; TEC-degenerate = TEC
+#                     zero-guard left the field at 0)
+#   note            : human-readable explanation of the classification
+# ======================================================================
+"""
+
 
 def classify(row_diffs: List[Tuple[str, float, float, float]],
              dip_sig: Dict[str, float]) -> Tuple[str, str]:
@@ -258,6 +301,7 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     cols = list(rows[0].keys())
     with open(args.out, "w", newline="", encoding="utf-8") as fh:
+        fh.write(CSV_HEADER_COMMENT)
         w = csv.DictWriter(fh, fieldnames=cols)
         w.writeheader()
         w.writerows(rows)
