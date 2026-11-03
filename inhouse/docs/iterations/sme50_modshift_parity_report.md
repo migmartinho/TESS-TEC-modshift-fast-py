@@ -398,6 +398,29 @@ is in the stats computed from the same fit + the tie‑break). This is the
 remaining **stats‑input‑flux parity (tdepth/depsig/conditioning) +
 label‑ordering (tie‑break) decision** to make for that class (see §7).
 
+**(c) Saved-constants closure (2026‑11‑03): the TAT rows are bit-faithful.**
+Every TAT-diff row/page was replayed at the chain's own saved 6-decimal constants
+(recovered from the C++ page headers, `P = ... / E = ... Days`) on the
+chain-published `tess_trpzdfit` arrays, both engines. A debug build of
+`code/modshift.cpp` (scratch copy, anchor/half-depth prints) reproduces the
+published TAT exactly on 7 of 8 (the 8th, `219099369` alt, matches within 7e‑5 —
+the noise floor, where the official C++ chain and the oracle differ at the 5th
+digit). At every identical input the in-house left/right half **depths and
+anchor bookkeeping are bit-identical** to C++ (e.g. `149235282` med:
+-37.1197/-65.3011 ppm both engines; `198384864` p2 alt: -1031.32/-1056.51 ppm
+both; `417663178` med: -194.105/-117.570 ppm both), and the engine-to-engine
+TAT residual is exactly the depsig (chi2-med) denominator (0.00 % to −11.0 %
+across the rows, all in the documented chi2med/depsig family). The flagship
+`149235282` med official pair (TEC 1.9754 / in-house 2.1333) is a face of the
+same frame-sensitive statistic: across a 6-decimal-ulps neighbourhood the C++
+binary itself emits 0.0 / 1.975 / 2.19–2.32 (both halves anchor shoulder/edge
+samples on a 51-ppm-depth row), and in-house tracks every face (0 ↔ 0, finite
+↔ finite, identical depths). No port gap; the cells stay decision-gated
+(fit-choice face + depsig family) per Case‑5 (d) of
+`inhouse/docs/iterations/sme50_discrepancy_cases.md`. Provenance:
+`tests/agent/tat_replay_saved_constants.py`; evidence
+`runs/tec_chain_sme50_20261029/comparison/tat_replay/tat_replay_20261103.txt`.
+
 ### 5.3 Odd‑Evn — zero‑side cells are C++ stale state (measured) (see §6.2)
 
 Seven OE cells (4 rows) have in‑house 0 vs TEC finite. Measured cause: the dip
