@@ -13,6 +13,12 @@ disallowed (AGENTS.md).
 
 ## 2026‑11‑02
 
+### `runs/tec_chain_sme50_20261029/` reorganized — one directory per pipeline
+
+* Per SME request, pipeline results are no longer mixed at the run-dir top level: **`tec/`** now holds the 51 TEC chain job dirs plus the three wrapper summaries (`summary.json`, `summary_230013820_p2.json`, `summary_63126950_p3_retry.json`); **`inhouse/`** holds the 45 in-house job dirs (copied from the volatile `/tmp/opencode` workdir; alt/med PDFs, `.stats.json`, config, timing, logs) plus the in-house batch `summary.json`.
+* `comparison/` stays cross-pipeline (both stats CSVs, full comparison, time comparison, `pages_index_50.csv`, aux + `*_pre*` snapshots). The interim `pages_inhouse/` copy was verified redundant and folded into `inhouse/`, then removed; `pages_index_50.csv` re-pointed at the new `tec/…` / `inhouse/…` paths.
+* New `runs/tec_chain_sme50_20261029/README.md` documents the layout (incl. that `230013820_p2` is the published row and the three summary JSONs' roles).
+* References updated: `tests/agent/fit_basin_diff.py`, `tests/agent/secband_clause_probe_219777401.py`, `tests/agent/sme50_time_comparison.py`, `tests/agent/ab_basin_diag.py`, and the provenance line in `sme50_time_comparison.csv`.
 ### `runs/` cleaned up — superseded batch evidence moved to `runs/archive/`
 
 * On SME request, all 19 pre-SME-50 batch folders in `runs/` (10‑16 … 10‑27 15‑TCE comparison pairs, TEC reference/batch runs, run inputs, SME layout check, strata/ext chains, anchor probes; ~290 MB total) were **moved** (not deleted, same-filesystem `mv`) to `runs/archive/`, with a `runs/archive/README.md` explaining each folder. `runs/` now holds only the current analysis, `tec_chain_sme50_20261029/` (5.0 GB), plus `archive/`.

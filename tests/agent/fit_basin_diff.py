@@ -27,7 +27,7 @@ import io
 import sys
 import contextlib
 
-JOB = "runs/tec_chain_sme50_20261029/0000000198281011_p1_S14-86_2min"
+JOB = "runs/tec_chain_sme50_20261029/tec/0000000198281011_p1_S14-86_2min"
 TECCODE = JOB + "/teccode"
 SEED = 20261026
 NITER = 6

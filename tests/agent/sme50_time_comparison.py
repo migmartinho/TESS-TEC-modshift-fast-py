@@ -30,7 +30,7 @@ Usage::
     .venv/bin/python tests/agent/sme50_time_comparison.py \
         --inhouse-log /tmp/opencode/sme_batch/inhouse_batch_fixfit.log \
         --inhouse-workdir /tmp/opencode/sme_batch/workdir \
-        --tec-summary runs/tec_chain_sme50_20261029/summary.json \
+        --tec-summary runs/tec_chain_sme50_20261029/tec/summary.json \
         --out /tmp/opencode/sme_batch/sme50_time_comparison.csv
 """
 from __future__ import annotations
