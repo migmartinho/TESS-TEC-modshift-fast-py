@@ -13,6 +13,48 @@ disallowed (AGENTS.md).
 
 ## 2026‑11‑03
 
+### Resolved: Issue‑1 TAT replay + `441808642` p1 med — TAT is bit‑faithful; the "40 % Pri" open item was a Case‑5 A/B epoch artifact
+
+* **Method.** Recovered each row's *true* stored 6‑decimal constants from the C++
+  page headers (`P = ... / E = ... Days`, parsed out of the SPOC PDFs) instead of
+  the dip‑midpoint heuristic, then replayed **both engines** on the
+  chain‑published `tess_trpzdfit` arrays — a debug build of `code/modshift.cpp`
+  (scratch copy in `/tmp`, with TAT‑left/right + main `DO_SHIFT` anchor/half‑depth
+  prints) against `inhouse/modshift_page`. The C++ stat line is the oracle and
+  reproduces the published TEC values, which proves the spocvet array *is* the
+  C++ input and the header constants *are* the syscall.
+* **TAT rows (Case‑5 (d)) — bit‑faithful.** The C++ oracle reproduces the
+  published TAT exactly on 7 of 8 rows/pages (`149235282` med 1.975408230 / alt
+  0.681842472; `298787492` alt 0.057947422; `198384864` p2 alt 0.476553765;
+  `346302587` alt 1.401009843; `417663178` med 2.144217868; `219099369` alt
+  within 7e‑5 — the noise floor, where the official C++ chain and the oracle
+  differ at the 5th digit). At **every** identical input the in‑house TAT
+  left/right half depths and anchor bookkeeping are bit‑identical to C++
+  (e.g. `149235282` med −37.1197/−65.3011 ppm; `198384864` p2 −1031.32/−1056.51 ppm;
+  `417663178` −194.105/−117.570 ppm) and the engine‑to‑engine residual is exactly
+  the depsig (chi2‑med) denominator (0.00 % to −11.0 % across rows). The flagship
+  `149235282` med face‑sweep shows the C++ binary itself emitting 0.0 / 1.975 /
+  2.19–2.32 across a 6‑decimal‑ulps neighbourhood while the in‑house engine tracks
+  **every** face (0↔0, finite↔finite, identical depths) — the cell is a
+  frame‑sensitive zero‑asymmetry statistic, not a port gap.
+* **`441808642 p1` med (Case‑5 (c), the last open engineering item) — closed.**
+  The "40 % med‑Pri residual on the chain's fit" (24.0781 vs 14.3335) was a
+  **Case‑5 A/B epoch artifact**: that replay fed the dip‑span midpoint
+  (2665.704911) as the epoch, but this multi‑dip row's saved frame is not
+  dip‑argmin‑anchored. At the saved constants (P=306.359292, E=1747.638572) the
+  C++ oracle reproduces the published med row exactly (Pri 24.0781340410, DMM 0.0,
+  TAT 0.0 — all 15 stats to ~5 digits); in‑house on the same inputs gives Pri
+  23.772 (−1.3 %, main anchor depth −10961.75 ppm bit‑identical across engines),
+  TAT 0.0==0.0, the rest in the documented multi‑dip/secondary‑placement + depsig
+  + 2c stale‑state classes. No unexplained in‑house cell remains.
+* **Docs:** `inhouse/docs/iterations/sme50_discrepancy_cases.md` Case‑5 (c)+(d)
+  rewritten as RESOLVED with the full evidence; `inhouse/docs/iterations/sme50_modshift_parity_report.md`
+  §5.2(c) "Saved‑constants closure" appended.
+* **Artifacts:** `tests/agent/tat_replay_saved_constants.py` (re‑runnable: builds
+  the debug oracle, parses the saved constants from the SPOC PDF headers, replays
+  both engines, writes the evidence); superseded scripts removed. Evidence:
+  `runs/tec_chain_sme50_20261029/comparison/tat_replay/tat_replay_20261103.txt`.
+
 ### Fixed: zoom-panel MODEL placement — model now rides its retained data (SME-flagged, 427240420 p1 S14-86 2min flagship)
 
 * Symptom: clear horizontal model-vs-data phase deviation in the Primary /

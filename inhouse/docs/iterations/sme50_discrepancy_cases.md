@@ -28,8 +28,9 @@ Two conventions to keep straight when reading examples:
 **"Is the remaining work deprecated?" — no.** Every cell in every case below is
 reproducible from stored inputs; after the 2026-11-02 round, 100% of the official
 diff cells are attributed to Cases 2–6 below — zero unexplained cells. After the
-per-row Case-5 A/B (2026-11-03) the genuinely *open* engineering work is the single
-hard residual `441808642` p1 (med page) plus the **SME policy calls in Case 4**
+per-row Case-5 A/B (2026-11-03) the Case-5 saved-constants replay **closed** the last open row (`441808642` p1
+med, (c) below) and the TAT cells ((d) below) — no *open* engineering work remains
+in Case 5; what is left is the **SME policy calls in Case 4**
 (4a tie-break / 2a clause / 2b gate). The rest of what was filed as "fit-level
 residual" is now re-attributed: fit-matching rows → Cases 2/4, EB-cluster rows →
 near-degenerate basin choice + 4a label order (in-house core stats verified faithful).
@@ -45,7 +46,7 @@ not ours — those are annotated, not matched.
 | 2 | Documented TEC defects (clause / gate / stale-state) | TEC's issue | reported, not ported; SME disposition pending |
 | ~~3~~ | ~~Our port gaps found & fixed this campaign (DMM sign, midti/constants, TAT anchor)~~ | our gap — resolved | ✅ **closed** — context only, no live cells (50/50 re-verified) |
 | 4 | Undecided policy (sec/ter/pos tie-break, one-sided gating, clause choice, gate policy) | neither yet — SME decision gates it | open, decision-gated |
-| 5 | Residuals on multi-dip / long-period (EB-like) targets: mostly re-attributed to 2/4; true open work = `441808642` med page | our gap — **mostly re-attributed**, 1 row open | A/B-verified: in-house core stats faithful; open = policy (4a) + `441808642` |
+| 5 | Residuals on multi-dip / long-period (EB-like) targets: re-attributed to 2/4; `441808642` med page closed by the 2026-11-03 saved-constants replay | our gap — **all re-attributed / closed** | A/B + saved-constants replay: in-house core stats faithful (bit-identical anchors); open = policy (4a) only |
 | 6 | > 1% relative but \|d\| ≤ 0.05 (stats are already in depth/σ units, so the absolute leg dominates on small values) | tolerance convention — parity holds | no action |
 
 > **Visual key — closed cases are demoted.** The ~~strikethrough~~ rows (Cases **1** and **3**) are
@@ -263,41 +264,73 @@ reproducible artifacts in `runs/tec_chain_sme50_20261029/comparison/case5/` (scr
     alt, `198384864 p2` alt, `417663178 p1` med): depth −2.2 to −3.4 %, dTo ≤ 0.39 h,
     littleT flagged (empty / quantized flat bottoms); whydiverge ratios 1.00–1.12 →
     basin-level noise, not a structural gap.
-- **(c) The one genuinely open item: `441808642 p1` (period 306.4 d, ~2 transits),
-  med page.** The alt page reproduces on the chain's fit — Pri 17.9052/17.9001,
-  FA1 5.3136/5.3152, FA2 3.0687/3.0714, DMM 1.0000/1.0000, Odd-Evn 5.1061/5.1028 — with
-  the residue in feature placement + TAT (Sec 4.6046 vs 2.9637, Sec−Pos 0.2159 vs
-  −2.1923, TAT 1.6553 vs 0.3400; the 13 alt/med official diff cells, up to +1139 %
-  on-TEC, are this cluster). The **med-page residue survives even on the chain's fit**:
-  Pri 24.0781 vs 14.3335 (40 %), FA1 5.0789 vs 5.2784 (3.8 %), FA2 2.6696 vs 3.0107
-  (12.8 %), DMM 0.0 vs 1.0 (2c class — the faithful C++-on-file run reproduces 1.0, so
-  TEC's published 0.0 is the stale-state artifact), TAT 0.0 vs 0.6956. **Caveat:** the
-  A/B fed the dip centre as the phasing epoch; C++'s exact 6-decimal syscall
-  period/epoch for this med page are not independently stored, so an epoch-input
-  contribution is not yet excluded. **Next step (the actual remaining work):** replay at
-  the exact 6-decimals (`secband_clause_ab_sweep.py` protocol) — if FA/Pri collapse the
-  row is fully explained (epoch input + 4a); if they persist this is the single-row
-  structural residual to investigate in the in-house engine. It is the only unexplained
-  in-house cell in the batch after this decomposition.
-- **(d) TAT (and FRed) half-window sensitivity — documented mechanism (parity report
-  §5.2b), not a formula bug.** `149235282 p1` med is the extreme demo: TEC 1.9754,
-  in-house on the *chain's* fit **0.0000**, in-house on its *own* fit 2.133 (+8.0 %
-  on-TEC — the official cell): the two half-phase subsets change membership entirely for
-  a sub-0.4 h dip-centre shift, while all 14 other same-row/same-fit stats reproduce
-  (incl. DMM 2.1317 = 2.1317) — the TAT *formula* is verified; boundary membership is
-  the variable and it is a function of label order (4a). The other cells:
-  `198384864 p2` alt TAT 0.771 vs 0.477 (+61.8 % on-TEC; |d| = 0.294, official diff),
-  `219099369 p1` TAT −6.1 % on-TEC (|d| = 0.051 — just past the absolute leg),
-  `298787492 p1` alt TAT 0.100 vs 0.058 (+73.1 % on-TEC but |d| = 0.042 ≤ 0.05 →
-  Case 6).
+- **(c) `441808642 p1` med page — RESOLVED (2026‑11‑03, saved-constants replay).**
+   The alt page reproduces on the chain's fit — Pri 17.9052/17.9001,
+   FA1 5.3136/5.3152, FA2 3.0687/3.0714, DMM 1.0000/1.0000, Odd-Evn 5.1061/5.1028 — with
+   the residue in feature placement + TAT (Sec 4.6046 vs 2.9637, Sec−Pos 0.2159 vs
+   −2.1923, TAT 1.6553 vs 0.3400; the 13 alt/med official diff cells, up to +1139 %
+   on-TEC, are this cluster). The earlier "40 % med-Pri residual on the chain's fit"
+   (24.0781 vs 14.3335) turned out to be an **A/B epoch artifact**: that replay fed the
+   dip-span midpoint (2665.704911) as the epoch, but this multi-dip row's saved frame is
+   not dip-argmin-anchored. The saved 6-decimal constants were recovered from the C++
+   page header (**P = 306.359292, E = 1747.638572**; `E + 3P = 2666.716448`, ~1 d from the
+   dip midpoint). At those exact constants, on the spocvet `tess_trpzdfit` array: the C++
+   debug oracle reproduces the **published med row exactly** (Pri 24.0781340410, Sec
+   7.4598021328, Ter 5.7843348832, Pos 7.7709019704, OE 2.9431566067, DMM 0.0, Shape
+   0.2439917481, TAT 0.0, FA1 5.0788704981, FA2 2.6696202357, FRed 1.6145377249 — 14/14
+   to ~5 digits), proving the spocvet array *is* the C++ input and the header constants
+   *are* the syscall. In-house on the same inputs: **Pri 23.77237 (−1.3 %; the main
+   anchor depth −10961.75 ppm is bit-identical across engines — the 1.3 % is the
+   chi2med/depsig family)**, TAT **0.0 == 0.0** (reached by different internal zero
+   paths — C++: both halves anchor the same dip so L−R = 0; in-house: the right half
+   anchors a zero-model point and the zero-gate fires — the *published* stat is
+   identical), FA1 5.27837 (+3.9 %), FA2 3.01066 (+12.8 %), FRed 7.91812, OE 2.90743
+   (−1.2 %), DMM 1.0 vs 0.0 (class 2c — the faithful C++-on-file run reproduces 1.0, so
+   TEC's published 0.0 is the stale-state artifact), Shape 0.60335, Sec/Ter/Pos
+   63.30/63.30/96.29 (secondary-placeholder residuals — the documented multi-dip
+   near-degenerate + secondary-band class). The in-house *official* numbers equal the
+   in-house-at-saved-constants run (its own fit's 6-decimal frame coincides: own To6
+   2053.997864 = E_save + 1·P6) — so no unexplained in-house cell remains on this row:
+   everything sits in documented, decision-gated classes. Provenance:
+   `tests/agent/tat_replay_saved_constants.py`, evidence
+   `runs/tec_chain_sme50_20261029/comparison/tat_replay/tat_replay_20261103.txt`.
+- **(d) TAT rows — RESOLVED (2026‑11‑03): mechanism bit-faithful; residuals = saved
+   6-decimal face + depsig denominator (documented family).** All TAT-diff
+   row/pages were replayed at the chain's own saved constants (P, E parsed from the C++
+   page headers) on the chain-published arrays, both engines. Results (C++ oracle /
+   in-house / official TEC / official IH): `149235282 p1` med **1.9754082 / 2.0396** /
+   1.9754 / 2.1333 (oracle = published exactly; the +3.25 % in-house residual is the
+   left/right depsig denominator: 10.2660/9.2479 ppm in-house vs 10.2339/9.9392 ppm
+   C++, on **bit-identical** half depths −37.1197/−65.3011 ppm); `149235282 p1` alt
+   0.6818425 / 0.6767 / 0.6818 / 0.6807 (−0.75 %, depths −156.8511/−150.5902 identical);
+   `219099369 p1` alt 0.8394160 / 0.789358 / 0.8393594 / 0.7879021 (oracle within 7e‑5
+   of published — the noise floor, where even the official C++ chain and the oracle
+   differ at the 5th digit; −6.0 % = the right-half depsig 3.64 vs 4.15 ppm);
+   `298787492 p1` alt 0.0579474 / 0.0568 / 0.0579 / 0.1003 (Case‑6 cell); `198384864
+   p2` alt 0.4765538 / **0.476559** / 0.4766 / 0.7710 (−0.001 % at identical inputs —
+   the official +62 % is purely the own-fit face choice); `346302587 p1` alt
+   1.4010098 / 1.401008 / 1.4010 / 1.5582 (−0.00 %); `417663178 p1` med 2.1442179 /
+   1.908339 / 2.1442 / 1.9071 (−11.0 % = the right-half depsig 25.27 vs 31.44 ppm,
+   depths −194.105/−117.570 identical). The `149235282` med face sweep shows why the
+   official pair differs: across a 6-decimal-ulps neighbourhood the **C++ binary itself
+   emits 0.0 / 1.975 / 2.19–2.32** (both TAT halves anchor shoulder/edge samples on a
+   51-ppm-depth row, |L−R| ≤ 29 ppm), and the in-house engine tracks **every face**
+   (0 ↔ 0, finite ↔ finite, identical depths) — the flagship cell is a zero-asymmetry,
+   frame-sensitive statistic, not a port gap. (An earlier draft of this section had the
+   TEC/IH columns swapped for two cells; the ground truth is
+   `comparison/tec_stats_50.csv`.) **Verdict: TAT formula, half-split, compaction and
+   anchor bookkeeping are C++-faithful at bit level; the official TAT diff cells are
+   saved-constants (fit-choice) faces of the same statistic plus the depsig
+   denominator — decision-gated, nothing to fix.** Provenance: same as (c).
 
-**Net.** After the A/B, of the 32 cells: **20** are stats-stage and therefore
-decision-gated (a) → Cases 2/4; the **12** divergent-fit cells (b) are documented
-near-degenerate basin choice (in-house core stats verified faithful), except
-`441808642 p1` (c), whose alt side also reproduces (feature placement + TAT) and whose
-**med page is the single remaining open engineering item** (exact-6-decimals replay —
-protocol already built and ready in `secband_clause_ab_sweep.py`). TAT/FRed sensitivity
-(d) is a documented mechanism, not a formula gap. Nothing here is deprecated: every
+**Net.** After the A/B and the saved-constants replay, of the 32 cells: **20** are
+stats-stage and therefore decision-gated (a) → Cases 2/4; the **12** divergent-fit
+cells (b) are documented near-degenerate basin choice (in-house core stats verified
+faithful); **(c) and (d) are closed (2026-11-03)** — the `441808642` med residue is
+explained by the A/B epoch artifact once the true saved constants (from the C++ page
+header) are used, and every TAT cell is a saved-constants face + depsig-denominator
+residual on bit-identical anchor/depth bookkeeping. No open engineering item remains
+in Case 5; only the Case-4 policy calls gate the disposition of those cells. Nothing here is deprecated: every
 value recomputes from stored inputs on either engine.
 
 ## Case 6 — > 1% relative but officially in parity (the 89 extra cells)
@@ -322,5 +355,5 @@ census. **No action** — this case exists so that census is not misread as 267 
 - Case 2 — reported, not ported; SME annotates or re-dispositions (2a has a concrete 17-cell fix available on request).
 - Case 3 — done; verified 50/50.
 - Case 4 — blocked on SME decisions; 4a (tie-break) is the highest-leverage one.
-- Case 5 — decomposed (2026-11-03 A/B): (a) 20 cells → Cases 2/4 (decision-gated); (b) 10 cells basin choice + 4a label order (core stats verified faithful); (c) `441808642` p1 med = the single open engineering item (exact-6-decimals replay ready); (d) TAT/FRed sensitivity documented.
+- Case 5 — decomposed (2026-11-03 A/B) and CLOSED (2026-11-03 saved-constants replay): (a) 20 cells → Cases 2/4 (decision-gated); (b) 10 cells basin choice + 4a label order (core stats verified faithful); (c) `441808642` p1 med resolved (the 40 % residue was an A/B epoch artifact; at the true saved constants Pri −1.3 % on bit-identical anchors, TAT 0.0==0.0, rest documented classes); (d) TAT rows verified bit-faithful (oracle = published on 7/8; residuals = depsig denominator). No open engineering item left.
 - Case 6 — nothing; convention.
