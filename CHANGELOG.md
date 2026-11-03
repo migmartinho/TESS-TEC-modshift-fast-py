@@ -13,6 +13,13 @@ disallowed (AGENTS.md).
 
 ## 2026‑11‑02
 
+### Relerror figures: text legend replaced by color-rectangle legend (user feedback)
+
+* `inhouse/relerror_report.py`: the prose bar-color legend line under the
+  title is replaced by a proper matplotlib legend of colored rectangles
+  (patches): green \u2264 1 %, amber \u2264 10 %, red > 10 %, plus a blue
+  "absolute panels (no gate)" entry for the single-color absolute-error
+  panels. All 15 SME-50 figures regenerated.
 ### Relerror figures: bar-color legend under the title
 
 * `inhouse/relerror_report.py`: each per-stat figure now states below the
