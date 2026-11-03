@@ -118,12 +118,18 @@ Consolidated for the SMEs in `tec_issues_summary_report.md`.
   population share is bounded at ≈ 3/n; the sample target (default **600 rows**,
   configurable) keeps that bound ≤ 0.5 % on the EB-like / gated / FFI strata while
   staying inside the TEC-run cost budget (§5.1).
-* **Reproducibility:** fixed seed; the sample CSV, a strata/metadata CSV, and a
-  report (catalog hash, seed, per-stratum counts) are committed under `data/` with
-  the standard `#` header convention; the builder script lives in `inhouse/`.
-* **Contract:** the run-ready file uses the wrapper contract columns
-  (`uid,target_id,sector_run,mode,planet`), so both `inhouse/inhouse_page_wrapper.py`
-  and (via the shim) `code/tec_chain_wrapper.py` consume the identical row list.
+* **Reproducibility:** fixed `(seed, cell-id)` per draw; the run-ready CSV, a
+  strata/metadata CSV, and a report (catalog sha256, seed, per-cell allocation,
+  catalog-vs-sample coverage) are written under `data/` (git-ignored on disk,
+  like the other batch inputs); the meta CSV carries the standard `#` provenance
+  block; the builder script lives in `inhouse/build_bench_sample.py`.
+* **Contract:** the run-ready file is plain CSV with exactly
+  `uid,target_id,sector_run,mode` (planet is embedded in the `uid`; the
+  wrapper's optional `planet` column is allowed but unnecessary — and the
+  wrapper's `parse_csv` rejects comment lines, so the run file carries no `#`
+  block; the meta CSV does). Both `inhouse/inhouse_page_wrapper.py` and (via
+  the shim) `code/tec_chain_wrapper.py` consume the identical row list, in the
+  same shape as the official SME-50 input.
 
 ### 4.2 Execution protocol (both pipelines, identical input)
 

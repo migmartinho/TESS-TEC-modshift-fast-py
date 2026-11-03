@@ -13,6 +13,33 @@ disallowed (AGENTS.md).
 
 ## 2026‑11‑02
 
+### Built the S1-S98 2-min stratified benchmark sample (builder + first sample)
+
+* New `inhouse/build_bench_sample.py` — stratified sampler over the full SPOC
+  2-min TCE catalog (S1-S98, 309,911 TCEs / 64,396 targets): period bins,
+  run structure (single vs multi + span bins), TESS mag bins, TCEs-per-target
+  bins, and SG1 photometric disposition (verbatim labels + `unlabeled`).
+  Deterministic per cell via `(seed, cell-id)`; cell budgets allocated
+  proportionally with floor + cap; inside a cell, 1-row floors guarantee the
+  rare classes (each labeled disposition present, single-TCE targets,
+  >=30-TCE targets) with a uniform general-population fill.
+* Emitted `data/bench_sample_{run,meta,report}_20261102.{csv,md}` (data/ is
+  git-ignored like the other batch inputs): the run file is plain
+  `uid,target_id,sector_run,mode` — matching the official SME-50 input
+  exactly (the wrapper's `parse_csv` rejects comment lines, so the run file
+  has no `#` block while the meta CSV carries the full `#` provenance block);
+  the markdown report records the catalog sha256, per-cell allocation, and
+  catalog-vs-sample coverage with fractions. First sample: **600 rows /
+  522 targets**, all 5 multiplicity bins present (single-TCE class: 115
+  rows), 31/39 labeled dispositions covered (the 8 absent are the 1-6-row
+  ultra-rare labels, lost in the seeded per-cell floor subset — budget
+  trade-off documented in the report).
+* `pyproject.toml`: declared `pandas` as a direct dependency (the new script
+  imports it); removed two stray ad-hoc additions (`pip`, `ipykernel`) that
+  no code imports; re-locked and re-synced (venv pruned accordingly).
+* `production_readiness_plan.md` facts corrected to match the final
+  implementation (sample artifacts live under the git-ignored `data/`; the
+  run file is the plain 4-column wrapper contract).
 ### Added the production-readiness plan for the in-house modshift engine
 
 * New planning doc `inhouse/docs/iterations/production_readiness_plan.md`:
