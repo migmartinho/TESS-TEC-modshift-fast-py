@@ -13,6 +13,23 @@ disallowed (AGENTS.md).
 
 ## 2026‑11‑02
 
+### Reworked the relerror figures: one figure per statistic (user feedback)
+
+* `inhouse/relerror_report.py` — the single 15x2 combined panel figure is
+  replaced by **one figure per statistic** (`sme50_relerror_<Stat>.png`,
+  15 files): at the top, the **mean, std, median, MAD, min and max of the
+  relative error** as two monospace blocks (alt on the left, med on the
+  right); below, a **2x2 grid** of histogram panels (top row alt, bottom
+  row med; left column relative error %, right column absolute error).
+* Every panel now carries **x- and y-axis labels**, and the **x-axis is
+  zoomed to the range the data actually spans** (data bins + one empty
+  neighbor bin of headroom) with the **bin-edge values as tick labels**;
+  bars keep their count labels and magnitude color-coding (green <=1%,
+  amber <=10%, red beyond, on the % panels).
+* Verified on the SME-50 outputs: all 15 figures regenerate cleanly and the
+  blocks agree with the families CSV (e.g. Pri alt min -11.33% in the
+  red (-20,-10] bin; Odd-Evn four -100% cells in the (-inf,-50] bin;
+  DMM alt/med near-exact with only the expected 160618495 outlier).
 ### Committed the user's AGENTS.md doc-name update
 
 * The one-line `inhouse/docs/` entry now points at

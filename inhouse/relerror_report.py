@@ -39,7 +39,13 @@ Outputs (``--outdir``, default: the same comparison directory)
 - ``sme50_relerror_cells.csv``    — the per-cell deviation table (``#`` block)
 - ``sme50_relerror_families.csv`` — per (branch, stat) summary + gates (``#`` block)
 - ``sme50_relerror_hist.csv``     — histogram bin counts per family/metric (``#`` block)
-- ``sme50_relerror_hist.png``     — 15 stats x 2 metrics panel figure
+- **one figure per statistic**, ``sme50_relerror_<Stat>.png`` — at the top:
+  the mean, std, median, MAD, min and max of the relative error, one block
+  per page (alt | med); below: a 2x2 grid of histogram panels
+  (top row alt / bottom row med; left column relative-error %, right column
+  absolute error ih − tec).  Every panel carries x/y axis labels, and the
+  x-axis is zoomed to the range the data actually spans, with the bin-edge
+  values as tick labels.
 
 Relative-error convention (TEC = reference, per project policy):
 
@@ -78,8 +84,9 @@ from typing import Dict, List, Optional, Sequence, Tuple
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
-import numpy as np               # noqa: E402
-import pandas as pd              # noqa: E402
+from matplotlib.ticker import MaxNLocator  # noqa: E402
+import numpy as np                       # noqa: E402
+import pandas as pd                      # noqa: E402
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _REPO = os.path.abspath(os.path.join(_HERE, ".."))
@@ -253,78 +260,142 @@ def histograms(cells: pd.DataFrame) -> Tuple[
     return pd.DataFrame(hist_rows), fig_data
 
 
-def _edge_label(edges: Sequence[float], i: int) -> str:
-    """Human-readable ``[lo,hi]`` label of bin ``i`` (inf shown as inf)."""
-    def f(v: float) -> str:
-        if not np.isfinite(v):
-            return "-inf" if v < 0 else "inf"
-        return f"{v:.3g}"
+def _fmt_edge(v: float) -> str:
+    """Compact tick label for a bin edge (infinities kept as-is)."""
+    if not np.isfinite(v):
+        return "-inf" if v < 0 else "inf"
+    a = abs(v)
+    if 0 < a < 1e-3 or a >= 1e5:
+        return f"{v:.1e}"
+    return f"{v:g}"
 
-    return f"[{f(edges[i])},{f(edges[i + 1])}]"
+
+def _rel_stats(vals: np.ndarray) -> Optional[Dict[str, float]]:
+    """mean / std / median / MAD / min / max of relative-error % values."""
+    if not len(vals):
+        return None
+    med = float(np.median(vals))
+    return {"n": len(vals),
+            "mean": float(np.mean(vals)),
+            "std": float(np.std(vals)),
+            "median": med,
+            "mad": float(np.median(np.abs(vals - med))),
+            "min": float(np.min(vals)),
+            "max": float(np.max(vals))}
 
 
-def make_figure(fig_data: Dict[str, Dict[str, Tuple[Sequence[float], np.ndarray]]],
-                summary: pd.DataFrame, path: str, title: str) -> None:
-    """15 stat columns x 2 metric rows (rel% on top, abs below) panel figure.
+def _stats_block(label: str, st: Optional[Dict[str, float]]) -> str:
+    """Monospace text block: the six relative-error summaries (percent units)."""
+    head = f"{label} (n={st['n']})" if st else f"{label} (n=0)"
+    if st is None:
+        body = [f"{k:<9s}n/a" for k in ("mean", "std", "median", "mad",
+                                        "min", "max")]
+    else:
+        body = [
+            f"{'mean':<9s}{st['mean']:+.3g} %",
+            f"{'std':<9s}{st['std']:.3g} %",
+            f"{'median':<9s}{st['median']:+.3g} %",
+            f"{'mad':<9s}{st['mad']:.3g} %",
+            f"{'min':<9s}{st['min']:+.4g} %",
+            f"{'max':<9s}{st['max']:+.4g} %",
+        ]
+    return head + "\n" + "\n".join(body)
 
-    Bars are drawn at unit spacing (bin counts only — the exact bin edges and
-    counts are in the CSV); the x ticks show the bin edge ranges.
+
+def _panel(ax: plt.Axes, family: str, metric: str, branch: str,
+           fig_data: Dict[str, Dict[str, Tuple[Sequence[float], np.ndarray]]]
+           ) -> None:
+    """One histogram panel.
+
+    The x-axis spans only the bins the data occupies plus one empty neighbor
+    bin of headroom on each side ("zoom to the data"); ticks sit on the bin
+    *edges* with the edge values as labels; every non-empty bin is count-
+    labeled; both axes carry labels.
     """
-    fig, axes = plt.subplots(2, len(STATS), figsize=(1.9 * len(STATS), 7.6),
-                             squeeze=False)
-    for j, s in enumerate(STATS):
-        for i, metric in enumerate(("rel", "abs")):
-            ax = axes[i, j]
-            b = BRANCHES[i]
-            family = f"{b}_{s}"
-            rows = summary[summary.family == family].iloc[0]
-            if metric not in fig_data[family]:
-                ax.text(0.5, 0.5, "n/a", ha="center", va="center")
-                ax.set_title(f"{STAT_NAME[s]} - {b}", fontsize=8)
-                continue
-            edges, cnt = fig_data[family][metric]
-            k = int(len(cnt))
-            x = np.arange(1, k + 1)
-            if metric == "rel":
-                mids = []
-                for m in range(k):
-                    lo, hi = float(edges[m]), float(edges[m + 1])
-                    fl = 0.0 if not np.isfinite(lo) else lo
-                    fh = 0.0 if not np.isfinite(hi) else hi
-                    mids.append(0.5 * (fl + fh) if np.isfinite(lo) and np.isfinite(hi)
-                                else fh if fl == 0.0 else fl)
-                colors = np.where(np.abs(mids) <= 1.0, "#3d8b5f",
-                                  np.where(np.abs(mids) <= 10, "#d9a441", "#c25b4e"))
+    if metric == "rel":
+        title = f"{branch} — relative (%)"
+        xlabel = "relative error on TEC, (ih − tec) / tec, in %"
+    else:
+        title = f"{branch} — absolute"
+        xlabel = "absolute error, ih − tec"
+    ax.set_title(title, fontsize=9.5)
+    spec = fig_data[family].get(metric)
+    if spec is None:
+        ax.text(0.5, 0.5, "no values", ha="center", va="center")
+        return
+    edges, cnt = spec
+    k = int(len(cnt))
+    nz = np.nonzero(cnt)[0]
+    lo_b = max(int(np.min(nz)) - 1, 0) if len(nz) else 0
+    hi_b = min(int(np.max(nz)) + 1, k - 1) if len(nz) else k - 1
+    sel_edges = list(edges[lo_b:hi_b + 2])
+    sel_cnt = cnt[lo_b:hi_b + 1]
+    m = len(sel_cnt)
+    x = np.arange(1, m + 1)
+    if metric == "rel":
+        mids = []
+        for e in range(m):
+            lo, hi = float(sel_edges[e]), float(sel_edges[e + 1])
+            if np.isfinite(lo) and np.isfinite(hi):
+                mids.append(0.5 * (lo + hi))
             else:
-                colors = "#5b7fb0"
-            ax.bar(x, cnt, width=0.75,
-                   color=colors if isinstance(colors, str) else colors.tolist(),
-                   edgecolor="none")
-            for m, c in enumerate(cnt):
-                if c:
-                    ax.text(x[m], c, str(int(c)), ha="center", va="bottom",
-                            fontsize=6)
-            pick = [0, k // 2, k - 1] if k >= 3 else [0, k - 1]
-            ax.set_xticks([1 + p for p in pick])
-            ax.set_xticklabels([_edge_label(edges, p) for p in pick],
-                               rotation=45, fontsize=5.5, ha="right")
-            if metric == "rel":
-                lab = (f"n={int(rows.n_ok) + int(rows.n_both_zero)} | "
-                       f"med|rel|={rows.median_abs_rel_pct:.2f}% | "
-                       f"<=1%: {int(round(100 * rows.frac_within_1pct))}%")
-            else:
-                lab = (f"n={int(rows.n_cells) - int(rows.n_no_tec)} | "
-                       f"max|abs|="
-                       + (f"{rows.max_abs_rel_pct:.4g}" if pd.notna(rows.max_abs_rel_pct)
-                          else "n/a"))
-            ax.text(0.5, -0.45, lab, transform=ax.transAxes,
-                    ha="center", fontsize=6.5)
-            ax.set_title(f"{STAT_NAME[s]} - {b}", fontsize=8)
-            ax.tick_params(labelsize=6)
-    fig.suptitle(title, fontsize=12, y=0.985)
-    fig.tight_layout(rect=(0, 0.01, 1, 0.96))
-    fig.savefig(path, dpi=150)
-    plt.close(fig)
+                mids.append(hi if np.isfinite(hi) else lo)
+        colors = (np.where(np.abs(mids) <= 1.0, "#3d8b5f",
+                           np.where(np.abs(mids) <= 10, "#d9a441", "#c25b4e"))
+                  ).tolist()
+    else:
+        colors = "#5b7fb0"
+    ax.bar(x, sel_cnt, width=0.8, color=colors, edgecolor="none")
+    for i, c in enumerate(sel_cnt):
+        if c:
+            ax.text(x[i], c, str(int(c)), ha="center", va="bottom", fontsize=7)
+    ax.set_xticks(np.arange(0, m + 1))
+    ax.set_xticklabels([_fmt_edge(sel_edges[i]) for i in range(m + 1)],
+                       rotation=45, ha="right", fontsize=7.5)
+    ax.yaxis.set_major_locator(MaxNLocator(integer=True))
+    ax.set_ylabel("cells", fontsize=9)
+    ax.set_xlabel(xlabel, fontsize=9)
+    ax.tick_params(axis="y", labelsize=8)
+    ax.grid(axis="y", alpha=0.25)
+
+
+def make_figure(cells: pd.DataFrame,
+                fig_data: Dict[str, Dict[str, Tuple[Sequence[float], np.ndarray]]],
+                outdir: str, stem: str) -> List[str]:
+    """Write one figure per statistic (15 PNGs); return their paths.
+
+    Layout per figure — top: mean / std / median / MAD / min / max of the
+    relative error, split into an ``alt`` block (left) and a ``med`` block
+    (right); below: a 2x2 grid of histogram panels with top row ``alt`` /
+    bottom row ``med`` and left column relative % / right column absolute.
+    """
+    paths: List[str] = []
+    for s in STATS:
+        name = STAT_NAME[s]
+        fig = plt.figure(figsize=(11.8, 10.0))
+        fig.suptitle(f"{name} — in-house vs TEC deviation "
+                     f"(relative error normalized on TEC)",
+                     fontsize=13, y=0.99)
+        blocks = []
+        for b in BRANCHES:
+            vals = cells.loc[(cells.stat == s) & (cells.branch == b),
+                             "rel_err_pct"].dropna().to_numpy(float)
+            blocks.append(_stats_block(b, _rel_stats(vals)))
+        fig.text(0.06, 0.915, blocks[0], ha="left", va="top",
+                 family="monospace", fontsize=9.5)
+        fig.text(0.55, 0.915, blocks[1], ha="left", va="top",
+                 family="monospace", fontsize=9.5)
+        gs = fig.add_gridspec(2, 2, left=0.06, right=0.98, top=0.755,
+                              bottom=0.09, wspace=0.34, hspace=0.66)
+        for i, b in enumerate(BRANCHES):
+            for j, metric in enumerate(("rel", "abs")):
+                _panel(fig.add_subplot(gs[i, j]), f"{b}_{s}", metric, b,
+                       fig_data)
+        path = os.path.join(outdir, f"{stem}_relerror_{name}.png")
+        fig.savefig(path, dpi=150)
+        plt.close(fig)
+        paths.append(path)
+    return paths
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
@@ -339,8 +410,6 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     ap.add_argument("--outdir", default=os.path.join(_REPO, _DEFAULT_CMP))
     ap.add_argument("--stem", default="sme50",
                     help="output file stem (default: sme50 — the official batch)")
-    ap.add_argument("--title", default="SME-50 in-house vs TEC — per-stat deviation "
-                                       "(top: relative on TEC, %; bottom: absolute)")
     args = ap.parse_args(argv)
 
     base = args.stem
@@ -362,7 +431,6 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     cell_path = os.path.join(args.outdir, f"{base}_relerror_cells.csv")
     fam_path = os.path.join(args.outdir, f"{base}_relerror_families.csv")
     hist_path = os.path.join(args.outdir, f"{base}_relerror_hist.csv")
-    png_path = os.path.join(args.outdir, f"{base}_relerror_hist.png")
 
     cell_docs = [
         ("tic/planet/sector_run", "TCE identity (join key of the two input tables)"),
@@ -407,7 +475,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             cmd, hist_docs))
         fh.write(hist.to_csv(index=False))
 
-    make_figure(fig_data, summary, png_path, args.title)
+    pngs = make_figure(cells, fig_data, args.outdir, base)
 
     # ---- console summary ----------------------------------------------------
     print(f"TCEs joined: {len(ih)} | cells: {len(cells)}")
@@ -423,8 +491,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         show[c] = show[c].map(lambda v: f"{100 * v:.0f}%" if pd.notna(v) else "-")
     print("\n" + show.to_string(index=False))
     print("\nwrote:")
-    for p in (cell_path, fam_path, hist_path, png_path):
+    for p in (cell_path, fam_path, hist_path):
         print("  " + os.path.relpath(p, _REPO))
+    print("  " + os.path.relpath(os.path.join(args.outdir,
+                                              f"{base}_relerror_<Stat>.png"), _REPO)
+        + f"   (one figure per statistic: {len(pngs)} files, e.g. "
+        + os.path.basename(pngs[0]))
     return 0
 
 
