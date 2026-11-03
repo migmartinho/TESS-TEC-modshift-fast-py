@@ -1,6 +1,8 @@
 # SME-50 batch — what causes each in-house vs TEC difference (case-by-case)
 
-Date: 2026-11-02
+Date: 2026-11-02 (initial digest) · updated 2026-11-03 (Case‑5 per‑row A/B decomposition —
+`case5_fit_equivalence` / `case5_whydiverge` / `case5_ab_chainfit`; Cases 1 & 3 visually
+demoted as closed)
 Scope: official 50-row SME batch (TCE × sector-run), TESS SPOC 2-min, sectors 14–86 federate.
 Official pass: 2026-11-02 round (after the trapezoid-fit, DMM-sign, midti/constants fixes).
 Companion to `sme50_modshift_parity_report.md` (full evidence chain, A/B replays,
@@ -25,8 +27,12 @@ Two conventions to keep straight when reading examples:
 
 **"Is the remaining work deprecated?" — no.** Every cell in every case below is
 reproducible from stored inputs; after the 2026-11-02 round, 100% of the official
-diff cells are attributed to Cases 1–4 or 5 below — zero unexplained cells. The only
-genuinely *open* work is Case 5 (per-row verification + the SME call in Case 4).
+diff cells are attributed to Cases 2–6 below — zero unexplained cells. After the
+per-row Case-5 A/B (2026-11-03) the genuinely *open* engineering work is the single
+hard residual `441808642` p1 (med page) plus the **SME policy calls in Case 4**
+(4a tie-break / 2a clause / 2b gate). The rest of what was filed as "fit-level
+residual" is now re-attributed: fit-matching rows → Cases 2/4, EB-cluster rows →
+near-degenerate basin choice + 4a label order (in-house core stats verified faithful).
 The one sense in which something is "deprecated": in the Case 2c stale-state cells it
 is **TEC's own published value** that is the unreliable artifact (measured stale state),
 not ours — those are annotated, not matched.
@@ -35,14 +41,22 @@ not ours — those are annotated, not matched.
 
 | Case | Class | Your 3 buckets | Status |
 |---|---|---|---|
-| 1 | RNG-stream / basin choice (the one real "Python vs C++" randomness channel) | our gap — **resolved** | closed (fixed + bit-verified) |
+| ~~1~~ | ~~RNG-stream / basin choice (the one real "Python vs C++" randomness channel)~~ | our gap — resolved | ✅ **closed** — context only, no live cells (fixed + bit-verified) |
 | 2 | Documented TEC defects (clause / gate / stale-state) | TEC's issue | reported, not ported; SME disposition pending |
-| 3 | Our port gaps found & fixed this campaign (DMM sign, midti/constants, TAT anchor) | our gap — **resolved** | closed (50/50 re-verified) |
+| ~~3~~ | ~~Our port gaps found & fixed this campaign (DMM sign, midti/constants, TAT anchor)~~ | our gap — resolved | ✅ **closed** — context only, no live cells (50/50 re-verified) |
 | 4 | Undecided policy (sec/ter/pos tie-break, one-sided gating, clause choice, gate policy) | neither yet — SME decision gates it | open, decision-gated |
-| 5 | Fit-level residuals on well-posed single-dip targets | our gap — **open** | under investigation |
+| 5 | Residuals on multi-dip / long-period (EB-like) targets: mostly re-attributed to 2/4; true open work = `441808642` med page | our gap — **mostly re-attributed**, 1 row open | A/B-verified: in-house core stats faithful; open = policy (4a) + `441808642` |
 | 6 | > 1% relative but \|d\| ≤ 0.05 (stats are already in depth/σ units, so the absolute leg dominates on small values) | tolerance convention — parity holds | no action |
 
+> **Visual key — closed cases are demoted.** The ~~strikethrough~~ rows (Cases **1** and **3**) are
+> **closed this campaign** and are **not** part of the live discrepancy set: they explain **none** of the
+> current 179 out-of-tolerance cells and are retained only as the audit trail of *what we fixed* (this is also
+> where your "our gap" classification bucket lands, fully resolved). The live set is Cases **2, 4, 5, 6**.
+
 ## Case 1 — Basin choice: was a port gap (RNG stream), now provably closed
+
+> **Closed this campaign — context only.** Explains **no** live cell in the current 179-diff set; retained as
+> the "randomness" classification bucket and the fix's evidence. See Appendix for the bit-verified proof.
 
 **What it is.** The trapezoid fit is a best-of-6 Nelder–Mead over a 510-point window,
 seeded `20261026`. On shallow, few-transit landscapes the *basin* picked depends on the
@@ -136,7 +150,7 @@ early return writes a *well-posed* 0 (no in-transit odd class → no signal).
   undefined; the faithful C++-on-file run reproduces **1.0**, so TEC's published 0.0 is a
   stale-state/zero-guard artifact of that branch — not ported). The med-page cluster on the
   same row (Sec/Ter/Pos TEC 5.8–7.8 vs ih 63–96; up to +1139% on-TEC) is the documented
-  §6.1 degenerate EB cluster — Case 4b/5.
+  §6.1 degenerate EB cluster — Case 4b / Case 5(c).
 - TAT zero-side (`427240420`, `286380389`): our port previously deviated (re-argmin of the
   anchor); after the Case-3 compaction fix we produce **0.0 == TEC 0.0** on those cells.
   The finite, well-posed alternative remains on record for the SME page.
@@ -146,6 +160,10 @@ reported, not ported — **here it is TEC's published number that is the unrelia
 artifact**; the SME page should annotate these cells, not treat our 0 as the mismatch.
 
 ## Case 3 — Our port gaps, found and fixed this campaign (all closed)
+
+> **Closed this campaign — context only.** Explains **no** live cell in the current 179-diff set (the two
+> surviving DMM residues are re-attributed to Case 2c/5 below). Retained as the "our gap" classification bucket
+> and the fix's evidence; the live set is Cases 2/4/5/6.
 
 | Gap (ours) | Evidence | Before → after |
 |---|---|---|
@@ -180,42 +198,107 @@ residues are `160618495 p2` med (ih 0.640 vs TEC 0.910 — Case 5 row) and
 - **4c. Clause choice (2a option i vs ii):** 17 cells (137205922 p1 ×12, 219777401 p1 med ×5).
 - **4d. Gate policy (2b rows):** report + annotate (current) vs adopt the TEC gate.
 
-## Case 5 — Fit-level residuals on well-posed targets: the remaining open work
+## Case 5 — Multi-dip / long-period (EB-like) target residuals: decomposed by A/B (2026-11-03)
 
-The rows the root-cause census labels *"genuine in-house gap (investigate)"*: these are
-**real, reproducible, not deprecated** — both engines' fits are verified the same basin on
-the checked rows, so the residue is in the stats computed from the (same) fit + the
-tie-break call (4a), and is the only thing left to close with actual engineering work.
+**What this case was.** The rows the root-cause census labelled *"genuine in-house gap
+(investigate)"* — residuals not explained by the closed port gaps (Cases 1/3) or the
+documented TEC defects (Case 2). On 2026-11-03 the per-row A/B vs the published
+`tess_trpzdfit` was run on all of them, and the old "fit-level residual on well-posed
+single-dip targets" framing is **retired**: these targets are multi-dip / long-period, and
+the residual decomposes into four sub-buckets below. Every number comes from stored,
+reproducible artifacts in `runs/tec_chain_sme50_20261029/comparison/` (scripts in
+`tests/agent/`): `case5_fit_equivalence.csv`, `case5_whydiverge.txt`,
+`case5_ab_chainfit.txt`.
 
-- **Small-amplitude tier (all cells ≤ ~15%):** `149235282 p1` (12 official diffs, ≤ 7.4%
-  on-max; e.g. med TAT 2.133 vs 1.975, +8.0% on-TEC); `346302587 p1` (9, ≤ 15.4% on-max);
-  `158387021 p1` (7, ≤ 13.7% on-TEC; med FRed 2.195 vs 1.932, +13.7% on-TEC);
-  `176058371 p1` (4 cells, 1.1–1.2%); `298787492 p1` (3 official diffs, 1.2% on
-  Pri/Pri−Ter/Pri−Pos; its TAT 0.100 vs 0.058 cell is Case 6); `219099369 p1`
-  (FRed +2.5%, TAT −6.1%, both on-TEC); `230088977 p1` (FRed −3.2%/−2.8%, on-TEC);
-  `302386283 p1` (5, alt Ter −22.2% on-TEC); `63126950 p3` (6 alt cells +1.5–1.8%
-  on-TEC; its 2 Odd-Even cells are Case 2c, its 3 pair/FRed cells are Case 6).
-- **Larger EB-cluster rows with residue beyond verified carriers** (percentages
-  on-max unless noted): `171201989 p1` (19 diffs, up to 94.5%: med Sec−Ter ih 0.0081 vs
-  TEC 0.1466, −94.5% on-TEC); `417663178 p1` (13, up to 63.9%: med FRed ih 0.711 vs TEC
-  0.257, +176.6% on-TEC); `198384864 p2` (10, up to 38.2%: alt TAT 0.771 vs 0.477,
-  +61.8% on-TEC); `160618495 p2` (10, up to 31.9%: alt TAT 0.234 vs 0.159, +47.0%
-  on-TEC; med DMM ih 0.640 vs TEC 0.910, −29.7% on-TEC); `441808642 p1` (13 med cells,
-  up to 146.3%); `137205922 p2` (5, up to 23.2% — clause ruled *out* by A/B → this
-  class); `3462120 p1` (16, up to 159.9%).
-- **TAT half-fit sensitivity** (a mechanism within this tier; parity report §5.2b): TAT
-  compares the two half-phase subsets; where label order / feature placement is close the
-  halves contain different dip mixtures — e.g. `198384864 p2` alt TAT 0.771 vs 0.477
-  (+61.8% on-TEC; |d| = 0.294, official diff), `219099369 p1` (−6.1% on-TEC;
-  |d| = 0.051 — just past the absolute leg), `298787492 p1` alt TAT 0.100 vs 0.058
-  (+73.1% on-TEC but |d| = 0.042 ≤ 0.05 → Case 6).
-- **Next step (this is the actual remaining work):** per-row A/B replay against the
-  published `tess_trpzdfit` for the rows not yet individually checked (only `427240420`,
-  `137205922 p1/p2`, `219777401` are replay-proven); then the 4a tie-break decision;
-  then implement any residual that survives both. This is exactly the comparator
-  auto-classification / production-readiness Phase 0–1 track in `production_readiness_plan.md`
-  (pass criterion: **0 UNCLASSIFIED cells**). Nothing here is deprecated: every value above
-  recomputes from stored inputs on either engine.
+**Evidence chain (three steps):**
+
+1. *Which fits agree and which differ* — `case5_fit_equivalence.csv` (C++-faithful read of
+   the `tess_trpzdfit` model column vs the in-house `stats.json` fit): 16 rows × 2 pages =
+   32 cells → **FIT-SAME 10, FIT-SAME\* 10, FIT-DIFFERENT 12**. Primary depth agrees in
+   **all 32 cells** (max +5.93 % on `171201989` alt; everything else ≤ 3.4 %). The `\*`
+   cells differ only in the flat-bottom (littleT) measure, which carries the ~1–2
+   sample-step (~10 min) quantization floor — flagged, never verdicted.
+2. *Why the 12 differing fits differ* — `case5_whydiverge.txt` (each engine's trapezoid
+   fitted to the **same shared flux**, in-transit RMS residuals compared): **all are
+   basin/feature choice, none is an in-house convergence failure**. In-house/chain
+   residual ratios: `441808642` 1.01 / 1.00, `171201989` 0.96 / 1.00, `137205922 p2`
+   1.01 / 1.01, `176058371` 1.01 / 1.00, `230088977` 1.12 (alt — the one borderline) /
+   0.90 (med — in-house better). Both engines fit their chosen multi-dip feature
+   comparably well: near-degenerate basins, not a worse local minimum.
+3. *Does the in-house stats stage reproduce C++ on the same fit?* — `case5_ab_chainfit.txt`
+   (`make_modshift_page` fed the exact `tess_trpzdfit` time/flux−1/model−1 columns + the
+   row's period + the dip centre, compared to the **published** TEC stats = C++ on that
+   same fit).
+
+**Decomposition of the 32 cells:**
+
+- **(a) 20 FIT-SAME cells — the residual is the stats / feature-selection stage → Cases 2
+  and 4** (both decision-gated). Cells: `3462120 p1` (both pages; 16 official diffs),
+  `149235282 p1` (both; 12), `158387021 p1` (both; 7), `160618495 p2` (both, `\*`; 10),
+  `63126950 p3` (both; its 2 Odd-Evn cells are 2c, pair/FRed cells are Case 6),
+  `298787492 p1` (both; 3), `219099369 p1` (both, `\*`), `302386283 p1` (both, `\*`; 5),
+  plus the mixed rows' FIT-SAME side: `346302587 p1` med, `176058371 p1` med,
+  `198384864 p2` med, `417663178 p1` alt. A/B confirmation on `149235282` (both pages
+  FIT-SAME): on the chain's fit the in-house engine reproduces **25 of 30** published
+  stats — Pri 33.4282/33.5848, FA1 4.4364/4.4349, FA2 1.3318/1.3278, DMM
+  1.0376 = 1.0376, Odd-Evn 0.8398/0.8475, TAT 0.6818/0.6577, … The 5 DIFF cells =
+  FRed 2.1185 vs 2.3017 (8.0 % on-max), Sec 3.2469 vs 3.2983 (|d| = 0.0513, just past
+  the absolute leg — its two Sec pair tests follow automatically), and med TAT
+  1.9754 vs 0.0000 (sub-bucket d).
+- **(b) Divergent EB-cluster fits = near-degenerate basin choice + Case-4a label order — with
+  the in-house core stats *verified faithful* on the chain's fit.**
+  - `171201989 p1` (period 729.5 d; 19 official diffs): med page on the chain's fit
+    reproduces **FA1 5.4878 = 5.4878 and FA2 3.3479 = 3.3479 exactly**, DMM 1.0 = 1.0,
+    Shape 0.2218/0.2231; alt FA1 5.5242/5.5268, FA2 3.4049/3.4089. The residue sits in
+    feature placement: Sec−Ter 0.2615 vs 0.1263, Sec−Pos −0.7525 vs −0.6667, Odd-Evn
+    0.5017 vs 0.6454 (alt); Pri 17.2512 vs 15.3002 (11.3 % — primary-dip ambiguity in a
+    multi-dip 729-d model, not a Pri-formula error).
+  - `137205922 p2` (5 diffs): on the chain's fit — alt FA1 4.3904/4.3903,
+    FA2 1.2100/1.2098, DMM 0.7725/0.7717; med FA1 4.4289/4.4288, FA2 1.3124/1.3121,
+    **DMM 0.6234 = 0.6234**, FRed 20.1156/20.2055 (0.4 %) — while **Sec flips sign
+    (alt: TEC −21.5049 vs in-house +13.1425)** and lands on a 3.3× stronger feature
+    (med: 6.3580 vs 21.0911). That is the Case-4a tie-break verbatim: same feature
+    multiset, different assignment. (Clause ruled out for this row by its A/B — see 2a.)
+  - Shallow-difference cells (`230088977 p1` both, `176058371 p1` alt, `346302587 p1`
+    alt, `198384864 p2` alt, `417663178 p1` med): depth −2.2 to −3.4 %, dTo ≤ 0.39 h,
+    littleT flagged (empty / quantized flat bottoms); whydiverge ratios 1.00–1.12 →
+    basin-level noise, not a structural gap.
+- **(c) The one genuinely open item: `441808642 p1` (period 306.4 d, ~2 transits),
+  med page.** The alt page reproduces on the chain's fit — Pri 17.9052/17.9001,
+  FA1 5.3136/5.3152, FA2 3.0687/3.0714, DMM 1.0000/1.0000, Odd-Evn 5.1061/5.1028 — with
+  the residue in feature placement + TAT (Sec 4.6046 vs 2.9637, Sec−Pos 0.2159 vs
+  −2.1923, TAT 1.6553 vs 0.3400; the 13 alt/med official diff cells, up to +1139 %
+  on-TEC, are this cluster). The **med-page residue survives even on the chain's fit**:
+  Pri 24.0781 vs 14.3335 (40 %), FA1 5.0789 vs 5.2784 (3.8 %), FA2 2.6696 vs 3.0107
+  (12.8 %), DMM 0.0 vs 1.0 (2c class — the faithful C++-on-file run reproduces 1.0, so
+  TEC's published 0.0 is the stale-state artifact), TAT 0.0 vs 0.6956. **Caveat:** the
+  A/B fed the dip centre as the phasing epoch; C++'s exact 6-decimal syscall
+  period/epoch for this med page are not independently stored, so an epoch-input
+  contribution is not yet excluded. **Next step (the actual remaining work):** replay at
+  the exact 6-decimals (`secband_clause_ab_sweep.py` protocol) — if FA/Pri collapse the
+  row is fully explained (epoch input + 4a); if they persist this is the single-row
+  structural residual to investigate in the in-house engine. It is the only unexplained
+  in-house cell in the batch after this decomposition.
+- **(d) TAT (and FRed) half-window sensitivity — documented mechanism (parity report
+  §5.2b), not a formula bug.** `149235282 p1` med is the extreme demo: TEC 1.9754,
+  in-house on the *chain's* fit **0.0000**, in-house on its *own* fit 2.133 (+8.0 %
+  on-TEC — the official cell): the two half-phase subsets change membership entirely for
+  a sub-0.4 h dip-centre shift, while all 14 other same-row/same-fit stats reproduce
+  (incl. DMM 2.1317 = 2.1317) — the TAT *formula* is verified; boundary membership is
+  the variable and it is a function of label order (4a). The other cells:
+  `198384864 p2` alt TAT 0.771 vs 0.477 (+61.8 % on-TEC; |d| = 0.294, official diff),
+  `219099369 p1` TAT −6.1 % on-TEC (|d| = 0.051 — just past the absolute leg),
+  `298787492 p1` alt TAT 0.100 vs 0.058 (+73.1 % on-TEC but |d| = 0.042 ≤ 0.05 →
+  Case 6).
+
+**Net.** After the A/B, of the 32 cells: **20** are stats-stage and therefore
+decision-gated (a) → Cases 2/4; the **12** divergent-fit cells (b) are documented
+near-degenerate basin choice (in-house core stats verified faithful), except
+`441808642 p1` (c), whose alt side also reproduces (feature placement + TAT) and whose
+**med page is the single remaining open engineering item** (exact-6-decimals replay —
+protocol already built and ready in `secband_clause_ab_sweep.py`). TAT/FRed sensitivity
+(d) is a documented mechanism, not a formula gap. Nothing here is deprecated: every
+value recomputes from stored inputs on either engine.
 
 ## Case 6 — > 1% relative but officially in parity (the 89 extra cells)
 
@@ -239,5 +322,5 @@ census. **No action** — this case exists so that census is not misread as 267 
 - Case 2 — reported, not ported; SME annotates or re-dispositions (2a has a concrete 17-cell fix available on request).
 - Case 3 — done; verified 50/50.
 - Case 4 — blocked on SME decisions; 4a (tie-break) is the highest-leverage one.
-- Case 5 — the real remaining engineering work; per-row replay protocol + comparator auto-classification ready.
+- Case 5 — decomposed (2026-11-03 A/B): (a) 20 cells → Cases 2/4 (decision-gated); (b) 10 cells basin choice + 4a label order (core stats verified faithful); (c) `441808642` p1 med = the single open engineering item (exact-6-decimals replay ready); (d) TAT/FRed sensitivity documented.
 - Case 6 — nothing; convention.

@@ -11,6 +11,47 @@ disallowed (AGENTS.md).
 ---
 
 
+## 2026‑11‑03
+
+### New: Case-5 per-row A/B — decomposition of the “fit-level residual” (report refined)
+
+* `inhouse/docs/iterations/sme50_discrepancy_cases.md`:
+  - Case 5 rewritten on a three-step A/B evidence chain (which fits agree vs
+    differ → *why* the differing fits differ → in-house stats stage run on the
+    chain's own published fit). The 32 row/page cells over the 16 Case-5 rows
+    decompose as: (a) 20 FIT-SAME cells → stats/feature-selection stage = Cases
+    2/4 (decision-gated; A/B sanity on `149235282` reproduces 25/30 published
+    stats on the chain's fit, DMM 1.0376 = 1.0376); (b) 12 divergent-fit cells
+    → near-degenerate basin choice (in-house/chain in-transit residual ratios
+    0.90–1.12; *not* a convergence failure), with in-house core stats verified
+    faithful on the chain's fit (`171201989` med FA1 5.4878 = 5.4878, FA2
+    3.3479 = 3.3479 exact; `137205922 p2` DMM 0.6234 = 0.6234, FRed
+    20.1156/20.2055) and the residue concentrated in Case-4a feature placement
+    (`137205922 p2` alt Sec −21.5049/+13.1425 sign flip; `171201989` Sec−Ter,
+    Sec−Pos, Odd-Evn); (c) `441808642 p1` (period 306.4 d) med page = the single
+    remaining open engineering item (residue on the chain's fit: Pri 40%, FA1
+    3.8%, FA2 12.8%, DMM 0.0/1.0 — the latter a 2c stale-state artifact —,
+    TAT 0.0/0.70; next step: exact 6-decimal syscall-constants replay per the
+    `secband_clause_ab_sweep.py` protocol); (d) TAT/FRed half-window sensitivity
+    is a documented mechanism, not a formula gap (`149235282 p1` med TAT: TEC
+    1.9754, in-house on the chain's fit 0.0000, on its own fit 2.133 — all 14
+    other same-fit stats reproduce). The old “final residual fit-level
+    difference” framing is retired.
+  - Cases 1 and 3 visually demoted as “closed this campaign — context only,
+    no live cells” (strikethrough classification-table rows + visual key +
+    per-section banners); case numbering kept stable so cross-references in the
+    parity report and TEC-issue docs still resolve.
+  - Conforming updates: “Is the remaining work deprecated?” paragraph, Case-5
+    classification row, Case 2c cross-reference, one-line answers, date line.
+* New evidence-harness scripts under `tests/agent/` (stored-artifact only, no
+  re-runs of either pipeline): `case5_fit_equivalence.py`, `case5_whydiverge.py`,
+  `case5_ab_chainfit.py`. Outputs: `runs/tec_chain_sme50_20261029/comparison/`
+  `case5_fit_equivalence.csv`, `case5_whydiverge.txt`, `case5_ab_chainfit.txt`.
+* Production-readiness consequence: after this decomposition the only open
+  engineering item in the SME-50 batch is the `441808642 p1` med-page replay;
+  the rest is SME policy (2a clause, 2b gate, 4a tie-break) plus the documented
+  TEC defects (reported, not ported).
+
 ## 2026‑11‑02
 
 ### New: case-level digest of the SME-50 in-house vs TEC discrepancies
