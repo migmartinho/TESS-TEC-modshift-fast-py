@@ -13,6 +13,11 @@ disallowed (AGENTS.md).
 
 ## 2026‑11‑02
 
+### Committed the user's AGENTS.md doc-name update
+
+* The one-line `inhouse/docs/` entry now points at
+  `inhouse/docs/inhouse_page_wrapper.md` (the wrapper doc's post-rename
+  name, consistent with the `wrapper-rename-inhouse` change).
 ### Per-cell relative-error table + per-stat histograms for the SME-50 run
 
 * New `inhouse/relerror_report.py`: joins the official SME-50 comparison
