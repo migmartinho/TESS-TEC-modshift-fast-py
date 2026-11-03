@@ -29,6 +29,10 @@ Runs the in-house TEC modshift page engine
 ExoMiner SPOC TCE vetter: one row per TCE + prediction), and writes **all
 per-run products into one folder per (target, sector-run, mode)**.
 
+> **End-to-end runbook** (inputs → run → outputs, official-batch conventions):
+> [`inhouse/docs/running_inhouse_pipeline.md`](running_inhouse_pipeline.md).
+> This document is the wrapper's detailed CLI reference.
+
 Each (target, sector-run, planet, mode) job runs in its own **worker
 process** (`ProcessPoolExecutor`), so different targets/runs execute in
 parallel on multiple cores.

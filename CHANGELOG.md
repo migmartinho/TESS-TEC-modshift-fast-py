@@ -13,6 +13,36 @@ disallowed (AGENTS.md).
 
 ## 2026‑11‑02
 
+### Added `inhouse/docs/running_inhouse_pipeline.md` — the in-house pipeline runbook
+
+* A dedicated how-to (mirroring the style of `running_tec_pipeline.md`) for
+  running the **in-house** modshift pipeline:
+  - inputs — TCE CSV contract, SPOC products (user dirs → MAST cache → live
+    MAST; mode/family rules), environment (`scripts/setup_env.sh`, uv/`.venv`);
+  - steps — seed XML → sectors → per-sector FITS → both-branch engine
+    (conditioning, `trpz_fit`, page + stats);
+  - running — dry-run, batch command, key options, exit codes, and the
+    official-pass timeout/pending-retry pattern (rows hitting
+    `--timeout-s` are re-run in the same pass and their completion times
+    are the ones used);
+  - outputs — per-job folder layout, `summary.json`,
+    `modshift_stats.csv`, the multi-launch batch re-emitter
+    (`inhouse/batch_stats_csv.py`), and the official run-dir layout
+    (`runs/tec_chain_sme50_20261029/inhouse/`);
+  - performance headline (median **7.3 s** in-house vs **1529 s** TEC core,
+    ~**128×**; per-row: `comparison/sme50_time_comparison.csv`);
+  - known-devations pointer (23/50 full parity; confirmed TEC defects in
+    `tec_issues/` are reported, never ported).
+* `tec_page_wrapper.md` gained a top-of-file pointer to the runbook (it
+  remains the wrapper's detailed CLI reference); `README.md` index updated —
+  the top level now lists the **two pipeline how-tos side by side**.
+* Naming note (no rename performed): `inhouse/tec_page_wrapper.py` keeps
+  its name because the pairing is structural — read-only
+  `code/tec_chain_wrapper.py` imports `TceRow` / `parse_csv` /
+  `resolve_seed_xml` from it. The runbook, the wrapper doc's "Which
+  wrapper runs what?" table, and the index now state the pairing
+  explicitly so the name is no longer confusing.
+* Verified: every path cited in the new doc resolves on disk.
 ### Moved the TEC-pipeline issue docs out of `iterations/` into `inhouse/docs/tec_issues/`
 
 * Rationale: `iterations/` is our engine's worklog — the TEC-pipeline issue
