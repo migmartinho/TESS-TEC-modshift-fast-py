@@ -13,6 +13,53 @@ disallowed (AGENTS.md).
 
 ## 2026‑11‑03
 
+### Fixed: zoom-panel MODEL placement — model now rides its retained data (SME-flagged, 427240420 p1 S14-86 2min flagship)
+
+* Symptom: clear horizontal model-vs-data phase deviation in the Primary /
+  Odd / Even zoom panels of the in-house pages (427240420 p1: alt Primary
+  24.6 min, alt Odd/Even 1.7 min, med Odd 6.2 min between the drawn model
+  dip and the plotted data dip) — absent from the TEC pages (≤0.02 min),
+  as confirmed by the re-opened visual comparison of both pages.
+* Root cause: `_render` (inhouse/modshift_page.py) shifted the plotted
+  model by `0.0 − mc` (Pri/Odd/Even) / `feat − mc` (Sec/Ter/Pos), where
+  `mc = tr_c` = the dip centre MEASURED FROM the plotted (retained-point)
+  model array. On a retain pool whose dip floors were MAD-rejected (multi-dip
+  rows where two dip families contaminate each other’s ±~29-min
+  local-median windows — 427240420 p1: the ~±26-36-min core around every
+  transit is rejected, leaving a “ring”) the array dip centre degenerates
+  to the innermost surviving sample (−24.97 min alt / −24.62 min med
+  here), and the shift displaced the drawn model ~25 min off the retained
+  data it is supposed to ride. TEC never re-centres on a measured dip
+  centre: modshift.cpp draws the main-run model column on Pri/Odd/Even
+  zooms at NATIVE phase (`plot 'outfile1.dat' u 1`, L1087/L1108/L1128) and
+  on Sec/Ter/Pos zooms shifted by exactly `lowtime/period` (L1132+). Since
+  the model dip sits at folded phase 0 by engine-frame construction, the
+  C++ shifts are the correct placement in all cases; `− mc` only injects
+  displacement when the array is truncated.
+* Fix (rendering-only, ZERO statistics change): Pri/Odd/Even now
+  `model_dx = 0.0`, Sec/Ter/Pos `model_dx = feat`; `mc = tr_c` is no longer
+  used for placement. Placement comments updated with the C++ references;
+  `inhouse/docs/modshift_page.md` “Centres” section updated.
+* Evidence
+  (`runs/tec_chain_sme50_20261029/inhouse/0000000427240420_S14-86_2min/phase_diag/`):
+  - pre-fix official PDFs + probe arrays archived (`prefix_alt.pdf`,
+    `prefix_med.pdf`, `prefix_zoom_phase_diag.json`,
+    `prefix_zoom_profiles.json`); official alt+med PDFs re-rendered with the
+    fix (regenerated in place).
+  - 427240420 p1: `*.stats.json` BYTE-IDENTICAL pre/post (incl. label/pdf
+    envelope); `model_dx` +0.02462/+0.02392 → 0.0; alt Primary drawn-model
+    deepest sample now coincides with the deepest retained data bin
+    (−0.02622 vs −0.02617 cycles); model/data ratio within 0.2×–5× at
+    100% of the deep bins on all six panels; PNG crops of our alt+med pages
+    vs the TEC pages confirm the same “model rides the retained data”
+    structure (incl. the TEC identically-constructed bridge across the
+    Odd/Even dip interior).
+  - Control rows 137205922 / 219777401 / 149235282 p1 S14-86 2min
+    (`tests/agent/zoom_phase_probe.py`): drawn model moved ≤0.5 min (no
+    visible change); visual model-on-data check passed on all three.
+* Artifacts: `tests/agent/zoom_phase_diag_427240420.py` (flagship-row
+  probe, re-runnable), `tests/agent/zoom_phase_probe.py` (any TIC).
+
 ### New: Case-5 per-row A/B — decomposition of the “fit-level residual” (report refined)
 
 * `inhouse/docs/iterations/sme50_discrepancy_cases.md`:

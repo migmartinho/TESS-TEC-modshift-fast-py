@@ -1375,9 +1375,21 @@ def _render(full: dict[str, Any], M: dict[str, Any], Tat: dict[str, Any],
 
     dph = full["_durophase"]
 
-    # Dip centre of the (centresymmetric) plot model for shifting the
-    # reference transit onto each zoom panel's measured feature.
-    mc = tr_c
+    # Zoom-panel MODEL PLACEMENT follows the C++ construction VERBATIM
+    # (modshift.cpp L1087/L1108/L1128 for Pri/Odd/Even, L1150/L1172/L1194
+    # for Sec/Ter/Pos): the main-run model column is drawn at its NATIVE
+    # phase (`plot 'outfile1.dat' u 1`) on Pri/Odd/Even and shifted by
+    # exactly the feature phase (`u ($1 + lowtime/period)`) on Sec/Ter/Pos.
+    # The model dip sits at folded phase 0 BY CONSTRUCTION (the frame epoch
+    # is the fitted transit, stepped whole periods), so the panels NEVER
+    # re-centre the model on an array-measured dip centre: when the
+    # retained pool's dip floor was MAD-rejected (two mutually-contaminating
+    # dip families, 427240420 p1 S14-86) the array "dip centre" degenerates
+    # to the innermost retained sample (~25 min off the transit) and a
+    # `0 - mc` / `feat - mc` shift displaced the drawn model off the
+    # retained data it is supposed to ride -- the model/data phase
+    # deviation on that page.  TEC never shows it because it never shifts
+    # by a measured dip centre.
 
     # Sec/Ter/Pos zoom panels -- faithful to TEC (modshift.cpp L1149/L1172/L1195):
     # the stats dict already stores the C++-normalised PHASE --
@@ -1414,19 +1426,21 @@ def _render(full: dict[str, Any], M: dict[str, Any], Tat: dict[str, Any],
                   abs(Tat["right"]["tdepth_ppm"]) / tref)
     # Pri/Odd/Even: the reference transit sits at folded phase 0 (the
     # fitted transit time), so centre the panel EXACTLY there -- the
-    # middle axis tick reads 0.000 -- and place the model's true dip
-    # centre (midpoint of its flat bottom) on it.  The data are already
-    # folded around the same transit (dip within a bin of 0).
+    # middle axis tick reads 0.000.  The data are folded around the same
+    # transit (dip within a bin of 0) and the model is drawn at its
+    # NATIVE phase (C++ `u 1`, model_dx = 0.0) so its x positions ARE the
+    # retained data's x positions: the model rides the data exactly as on
+    # the TEC pages (see the placement note above -- 427240420 p1).
     # Label rule (SME 2026-10-27): "Phase" only on the bottom row,
     # "Flux (ppm)" only on the leftmost panel of each row.
     _zoom(ax_pri, "Primary", 0.0, bins_full, tr_p, tr_mm,
-          [0.0], 0.0 - mc, 1.0, dph, halves=halves, window=zwin,
+          [0.0], 0.0, 1.0, dph, halves=halves, window=zwin,
           xlab=False, ylab=True)
     _zoom(ax_odd, "Odd", 0.0, b_odd, tr_p, tr_mm,
-          [0.0], 0.0 - mc, scale_odd, dph, window=zwin,
+          [0.0], 0.0, scale_odd, dph, window=zwin,
           xlab=False, ylab=False)
     _zoom(ax_even, "Even", 0.0, b_even, tr_p, tr_mm,
-          [0.0], 0.0 - mc, scale_even, dph, window=zwin,
+          [0.0], 0.0, scale_even, dph, window=zwin,
           xlab=False, ylab=False)
     # SME (2026-10-27): the Primary/Odd/Even flux panels share one common
     # y-range (the union of the three per-panel autoscaled ranges), so the
@@ -1440,11 +1454,11 @@ def _render(full: dict[str, Any], M: dict[str, Any], Tat: dict[str, Any],
     for _ax in (ax_pri, ax_odd, ax_even):
         _ax.set_ylim(_lo, _hi)
     _zoom(ax_sec, "Secondary", sec_f, bins_full, tr_p, tr_mm,
-          [-1.0, 0.0, 1.0], sec_f - mc, sec_scale, dph, window=zwin,
+          [-1.0, 0.0, 1.0], sec_f, sec_scale, dph, window=zwin,
           xlab=True, ylab=True)
     if full.get("ter_found", True):
         _zoom(ax_ter, "Tertiary", ter_f, bins_full, tr_p, tr_mm,
-              [-1.0, 0.0, 1.0], ter_f - mc, ter_scale, dph, window=zwin,
+              [-1.0, 0.0, 1.0], ter_f, ter_scale, dph, window=zwin,
               xlab=True, ylab=False)
     else:
         # No tertiary event found (sigter = 0): TEC omits this panel entirely
@@ -1454,7 +1468,7 @@ def _render(full: dict[str, Any], M: dict[str, Any], Tat: dict[str, Any],
         ax_ter.axis("off")
     if full.get("pos_found", True):
         _zoom(ax_pos, "Positive", pos_f, bins_full, tr_p, tr_mm,
-              [-1.0, 0.0, 1.0], pos_f - mc, pos_scale, dph, window=zwin,
+              [-1.0, 0.0, 1.0], pos_f, pos_scale, dph, window=zwin,
               xlab=True, ylab=False)
     else:
         # No positive peak found (sigpos = 0): same as the tertiary panel
@@ -1746,11 +1760,15 @@ def _zoom(ax: plt.Axes, title: str, center: float,
           xlab: bool = True, ylab: bool = True) -> None:
     """Zoom panel centred on the engine-detected feature phase `center`
     (feature time / period, exactly as TEC builds `lowtime/period` -- the
-    model is NOT snapped to any local data extremum).
+    model is NOT snapped to any local data extremum or array dip centre).
 
     The binned data (error bars, folded curve via `bins_dx` offsets) and the
-    transit model (shifted by `model_dx` so its dip sits at `center`, scaled
-    by `scale` = the chi2 depth-factor) are drawn as in TEC.
+    transit model (drawn at `model_phase + model_dx`, scaled by `scale` =
+    the chi2 depth-factor) are drawn as in TEC: Pri/Odd/Even pass
+    model_dx = 0.0 (native phase, C++ `u 1`) and Sec/Ter/Pos pass the
+    feature phase (C++ `u ($1 + lowtime/period)`); the model dip sits at
+    folded phase 0 by construction, so no measured-dip re-centring is
+    applied (see the _render placement note -- 427240420 p1).
     The panel window defaults to `center +- 1.5*durophase`; if `window`
     = (lo, hi) offsets are given (C++ L1075: xrange = feat + 3*tstart/period
     .. feat + 3*tend/period, where tstart/tend need not be symmetric) those
