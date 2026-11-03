@@ -22,7 +22,7 @@ live here**, so nothing important is lost in volatile `/tmp`.
   carries the `219777401` med residual: C++ semantics (base + −P copies
   only) replay reproduces the TEC-published sec/ter/pos to ≤0.05 %;
   in-house three-copy semantics reproduces the in-house values. Provenance
-  for `inhouse/docs/tec_modshift_secplus_clause_bug.md` Evidence A.
+  for `inhouse/docs/iterations/tec_modshift_secplus_clause_bug.md` Evidence A.
 - `secband_clause_ab_sweep.py` — A/B replay of the C++-faithful DO_SHIFT
   across the clause-flagged pages (`219777401 p1`, `137205922 p1/p2`,
   `427240420 med`), variants differing only in the secondary-band copy set.

@@ -13,6 +13,25 @@ disallowed (AGENTS.md).
 
 ## 2026‑11‑02
 
+### Restructured `inhouse/docs/`: how-to + reference docs at top level, worklog under `iterations/`
+
+* Moved 11 iteration/worklog docs into `inhouse/docs/iterations/` via
+  `git mv` (history preserved): `comparison_TIC64214215.md`,
+  `decision_inhouse_vs_tec.md`, `reproduce_evidence.md`,
+  `sme50_modshift_parity_report.md`, `speed_inhouse_vs_tec.md`,
+  `tat_p2_258827113.md`, `tec_issues_summary_report.md`,
+  `tec_modshift_gate_bug.md`, `tec_modshift_secplus_clause_bug.md`,
+  `tec_pipeline_issues.md`, `tec_tat_oob_bug.md`.
+* `inhouse/docs/` top level now holds the pipeline how-tos
+  (`running_tec_pipeline.md` — TEC pipeline; `tec_page_wrapper.md` — in-house
+  page wrapper), the stable reference docs (`modshift_page.md` — page spec,
+  `stat_tests.md` — the 15 statistics), and a new `README.md` index.
+* Rewired 53 cross-references to the moved docs across 17 live files
+  (`inhouse/docs/*.md`, `inhouse/modshift_page.py`, `tests/agent/`) plus 3
+  bare-filename citations expanded to full paths. Verified: zero stale
+  `inhouse/docs/<moved>.md` forms remain outside the moved files, and every
+  `inhouse/docs/…` citation in the live tree resolves on disk. Historical
+  `CHANGELOG.md` entries intentionally keep their old paths.
 ### Fixed 16 `runs/…` evidence citations in `inhouse/docs/` to point at `runs/archive/…`
 
 * The 2026‑11‑02 run‑directory cleanup moved the October run batches

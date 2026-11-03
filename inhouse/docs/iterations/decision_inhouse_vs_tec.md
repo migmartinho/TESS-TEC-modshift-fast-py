@@ -51,7 +51,7 @@ Rationale for the three options considered:
   silently ignored by Nelder‑Mead, SES >10 min/TCE with silent-drop
   under any shorter wall cap, numpy≥2 0-d crashes, hardcoded `/pdo`
   contracts, `S{sector}` and `cadPerHr=6` implicit handoffs, self-
-  deleting plot scratch. Full catalogue: `inhouse/docs/tec_pipeline_issues.md`.
+  deleting plot scratch. Full catalogue: `inhouse/docs/iterations/tec_pipeline_issues.md`.
 - **Goal fit:** the project exists to *port* the TEC modshift page into
   the in-house TESS-ExoClass engine; the TEC chain is the ground-truth
   yardstick for that port (AGENTS.md: TEC statistics are the ground
@@ -85,7 +85,7 @@ unexplained engineering divergence remains:
    **Per the 2026‑10‑26 user ruling — replicate TEC results but do not port
    TEC bugs — the in‑house engine keeps the model‑faithful window
    (min/max of the deviant extent of the blob crossing phase 0); the
-   finding is reported upstream:** `inhouse/docs/tec_modshift_gate_bug.md`.
+   finding is reported upstream:** `inhouse/docs/iterations/tec_modshift_gate_bug.md`.
    `inhouse/` code was **not** changed for this.
 2. **Fit‑basin / epoch surface (expected, both sides).** The two fits
    (in‑house vs seeded TEC chain) land on slightly different (P, To); the
@@ -163,7 +163,7 @@ against the as‑run C++ binary + the in‑house engine, per item:
    (it reproduces the oracle at measured precision); the code comment
    now states exactly what is implemented and what was measured. The
    C‑side finding is also extracted as a standalone forwardable
-   report: `inhouse/docs/tec_tat_oob_bug.md`.
+   report: `inhouse/docs/iterations/tec_tat_oob_bug.md`.
 3. **Conventions (not bugs).** Phase frame [−0.25P, +0.75P),
    `baseflux = MODE(model)`, flat-OOT shift search, MAD outlier
    rejection, and the OE epoch-stepping are deliberate matches of the
@@ -295,7 +295,7 @@ explicitly flagged, never masked by float equality.
  (18269802) and is the worst parity case; where the requested candidate is
  vetted out as a secondary detection (the other p2+/p5 rows) the chain keeps
  the primary, a **triage-gating difference** (the `SecondaryOfPN_*` /
- `AltDetFail` codes in `inhouse/docs/tec_pipeline_issues.md`), not an
+ `AltDetFail` codes in `inhouse/docs/iterations/tec_pipeline_issues.md`), not an
  engine defect.  Core-statistics parity holds across the full phenomenology
  exercised here (EB-like, blends, shallow, bright and faint).
 
@@ -304,7 +304,7 @@ explicitly flagged, never masked by float equality.
  residual `engine_gap` separated from fit-basin differences) lives in
  `tests/agent/engine_check_all_15tce.py` (planet-aware; `EC_CHAIN` /
  `EC_ARTS` / `EC_CSV` / `EC_OUT`), with the runbook in
- `inhouse/docs/reproduce_evidence.md`.
+ `inhouse/docs/iterations/reproduce_evidence.md`.
 
  ## Consequences / guardrails
 
@@ -327,7 +327,7 @@ explicitly flagged, never masked by float equality.
    defect in the TEC implementation itself (e.g. the tstart/tend
    parity-stride scan, §Engine-parity adjudication), we do **not** port
    the defect into `inhouse/`; it is reported to the TEC team
-   (`inhouse/docs/tec_modshift_gate_bug.md`) and the in-house
+   (`inhouse/docs/iterations/tec_modshift_gate_bug.md`) and the in-house
    model-faithful behavior is retained and documented.
 4. **Accepted residuals** stay accepted unless re-opened with evidence;
    they live in the in-house docs and the CHANGELOG.
@@ -464,17 +464,17 @@ scope:
 ## Related records
 
 - **TEC tstart/tend scan defect report (for forwarding upstream):**
-  `inhouse/docs/tec_modshift_gate_bug.md` (2026-10-26), with repro
+  `inhouse/docs/iterations/tec_modshift_gate_bug.md` (2026-10-26), with repro
   scripts `tests/agent/c_gate_sim.py`, `tests/agent/d_gate_inventory.py`.
 - **TEC TAT (right-half) out-of-bounds read report (for forwarding
-  upstream):** `inhouse/docs/tec_tat_oob_bug.md` (2026-10-26), with repro
+  upstream):** `inhouse/docs/iterations/tec_tat_oob_bug.md` (2026-10-26), with repro
   scripts `tests/agent/gate_branch_probe.py`,
   `tests/agent/tat_sminus1_perturb.py`.
 - Per-TCE speed advantage of the in-house run (measured, with the SES
-  wall-time evidence): `inhouse/docs/speed_inhouse_vs_tec.md`.
-- Non-determinism finding + draw table: `inhouse/docs/tec_pipeline_issues.md` §1,
+  wall-time evidence): `inhouse/docs/iterations/speed_inhouse_vs_tec.md`.
+- Non-determinism finding + draw table: `inhouse/docs/iterations/tec_pipeline_issues.md` §1,
   CHANGELOG 2026-10-26.
-- SES wall-time / silent-drop: `inhouse/docs/tec_pipeline_issues.md` §5.8
+- SES wall-time / silent-drop: `inhouse/docs/iterations/tec_pipeline_issues.md` §5.8
   (2026-10-26 batch evidence).
 - Seed change + validation: commit `0cec43e`,
   `tests/agent/tec_ref_verify_anchor.py`.
@@ -489,7 +489,7 @@ scope:
   rollup `tests/agent/strata_parity_summary.py` (paging matrix +
   per-candidate classes + comparable parity; JSON at
   `<scratch>/strata_parity_summary.json`).
-- Reproducibility: `inhouse/docs/reproduce_evidence.md` runbook +
+- Reproducibility: `inhouse/docs/iterations/reproduce_evidence.md` runbook +
   `tests/agent/agent_env.py` (TEC_REPO / TEC_SCRATCH / EC_REF
   indirection; evidence scripts carry no unoverridable node paths).
 - In-house wrapper cold-cache MAST resolution bug (astroquery

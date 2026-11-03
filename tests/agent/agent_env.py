@@ -15,7 +15,7 @@ environment on this node yields byte-identical paths.
 The one-off historical debug scripts (``b_decomp_*``, ``*347538174.py``,
 ``*38680052.py``) reference frozen job dirs from their original evidence
 sessions; they are deliberately left untouched (see the evidence table in
-``inhouse/docs/reproduce_evidence.md``).
+``inhouse/docs/iterations/reproduce_evidence.md``).
 """
 
 import os

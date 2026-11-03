@@ -274,7 +274,7 @@ not of the stats code.
 * The in‑house conditioned flux arrays are **identical** to the TEC chain's own
   fit inputs (`modshift_{1,2}_runstart.pkl` → `normts/normlc`), element‑wise at
   ≤ 2e‑7 on the mirror rows (evidence: §9 of
-  `inhouse/docs/reproduce_evidence.md`).
+  `inhouse/docs/iterations/reproduce_evidence.md`).
 * The TEC chain's trapezoid = **best‑of‑6 Nelder‑Mead** in bounded space, seeded
   `np.random.seed(20261026)` right before the setup (user‑approved commit
   `0cec43e`), over the 510‑point `fitdata` window with DV‑epoch bounds
@@ -663,7 +663,7 @@ residual — see report", consistent with the *not‑ported* gate disposition.
    Evidence B of §6.5): the clause is verified as carrier of 17 of the
    179 non-gate residual cells (137205922 p1, 219777401 p1); the
    candidate-defect report is
-   `inhouse/docs/tec_modshift_secplus_clause_bug.md`.
+   `inhouse/docs/iterations/tec_modshift_secplus_clause_bug.md`.
 3. Finalize the annotations for the C++ stale‑state cells (§7 bullet 2), the
    gate policy (§6.3), and the clause‑class cells (§6.5) with the SMEs.
 
@@ -706,7 +706,7 @@ comparison), `inhouse/sme50_row_metadata.py` (per‑row target context),
 `tests/agent/sme50_dmm_geometry_probe.py` (C++‑exact DMM reproduction +
 per‑row attribution), `inhouse/sme50_residual_rootcause.py`
 (dip‑structure classification of the residual rows),
-`inhouse/docs/reproduce_evidence.md` (§9 gate policy, §10 diagnosis and fix,
+`inhouse/docs/iterations/reproduce_evidence.md` (§9 gate policy, §10 diagnosis and fix,
 §11 DMM sign fix + TAT/OE stale‑state evidence), `CHANGELOG.md`.
 The instrumented C++ build used for the stale‑state evidence lives in
 `/tmp/opencode/dbg/` (`ms.cpp` + `ms_dbg`; compile `g++ -std=c++11 -O2

@@ -4,7 +4,7 @@ Reference doc for running the TESS-ExoClass (TEC) pipeline — in particular its
 **modshift stage**, which produces the `tess_<tic>_<pn>[-_med]-modshift.pdf`
 pages and the `spoc_modshift[_med]_*.txt` statistic tables. Written for the
 S75 run (TIC 64214215 / TOI-3530); the same steps apply to any sector.
-Companion to `inhouse/docs/comparison_TIC64214215.md`.
+Companion to `inhouse/docs/iterations/comparison_TIC64214215.md`.
 
 > **Running it locally (2026-10-26 onward, official reference path):**
 > `code/tec_chain_wrapper.py` runs the chain **as-is** per job (federated
@@ -12,8 +12,8 @@ Companion to `inhouse/docs/comparison_TIC64214215.md`.
 > `--no-skyline`, with per-step wall caps `--req-timeout` / `--opt-timeout`
 > set above the per-TCE `ses_mes` wall time, and a user-approved per-TCE RNG
 > seed in `code/modshift_test.py` (the only TEC-source change). See
-> `inhouse/docs/tec_pipeline_issues.md` §1/§5.8/§6 and
-> `inhouse/docs/decision_inhouse_vs_tec.md`. The manual per-sector steps
+> `inhouse/docs/iterations/tec_pipeline_issues.md` §1/§5.8/§6 and
+> `inhouse/docs/iterations/decision_inhouse_vs_tec.md`. The manual per-sector steps
 > below document the production sequence itself (`code/tec_commands.dat`).
 
 ## 1. What the pipeline is
@@ -328,7 +328,7 @@ TIC 64214215 run, per TCE:
 
 `inhouse/modshift_tess.py` + `inhouse/modshift_page.py` reproduce the two TEC pages
 (and their numbers, to well inside the fit's own parameter uncertainties —
-see `inhouse/docs/comparison_TIC64214215.md`) from public SPOC products with
+see `inhouse/docs/iterations/comparison_TIC64214215.md`) from public SPOC products with
 **no** C++ build, **no** gnuplot, **no** `/pdo`, and **no** other pipeline
 stages:
 
