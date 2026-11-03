@@ -13,6 +13,22 @@ disallowed (AGENTS.md).
 
 ## 2026‑11‑02
 
+### Fixed 16 `runs/…` evidence citations in `inhouse/docs/` to point at `runs/archive/…`
+
+* The 2026‑11‑02 run‑directory cleanup moved the October run batches
+  (`inhouse_15tce_2026-10-16`, `inhouse_15tce_2026-10-25_ticksfix`,
+  `inhouse_15tce_2026-10-26_framefix`, `tecref_10-16-2026`,
+  `tec_chain_15tce_2026-10-16`, `tec_chain_15tce_2026-10-23`,
+  `tec_chain_15tce_seeded_2026-10-26`,
+  `tec_chain_s14_86_strata_2026-10-27`) under `runs/archive/`.
+* Rewrote 16 citations across six
+  docs (`modshift_page.md`, `tec_page_wrapper.md`, `speed_inhouse_vs_tec.md`,
+  `tec_pipeline_issues.md`, `decision_inhouse_vs_tec.md`,
+  `tat_p2_258827113.md`) — a mechanical path rewrite only; no content or
+  claim changes.
+* Verified: every `runs/…` token cited in `inhouse/docs/` now resolves on
+  disk (the single non-resolving token is the intentional `<date>` template
+  placeholder in `reproduce_evidence.md`'s repro recipe).
 ### uv dependency audit: declared what the codebase uses, pruned venv to the lock
 
 * AST-level import sweep of `inhouse/`, `tests/`, `scripts/`, and `code/`
