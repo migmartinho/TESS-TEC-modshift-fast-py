@@ -23,7 +23,7 @@ import subprocess
 # Paths
 JOB = "/tmp/opencode/chain_15tce_seeded/0000000038680052_p1_S1-69_2min"
 ART = ("/nobackupp19/msaragoc/work_dir/TESS-ExoClass/"
-       "runs/tec_chain_15tce_seeded_2026-10-26/0000000038680052_p1_S1-69_2min/"
+       "runs/archive/tec_chain_15tce_seeded_2026-10-26/0000000038680052_p1_S1-69_2min/"
        "artifacts/spocvet/sector1-69/S-1/38680")
 TIC16 = "0000000038680052"
 OUT = "/tmp/opencode/b_decomp_38680052.json"

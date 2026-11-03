@@ -18,7 +18,7 @@ import sys
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), os.pardir, os.pardir))
 TIC = "0000000064214215"
-REF_DIR = os.path.join(REPO, "runs", "tec_chain_15tce_2026-10-16",
+REF_DIR = os.path.join(REPO, "runs", "archive", "tec_chain_15tce_2026-10-16",
                        "0000000064214215_S14-86_2min")
 KEYS = ["pri", "sec", "ter", "pos", "oe", "dmm", "shape", "tat", "fa1", "fa2", "fred"]
 

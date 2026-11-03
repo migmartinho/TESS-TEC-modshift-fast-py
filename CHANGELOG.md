@@ -4,7 +4,7 @@ Historical record of major changes and milestones, with the associated
 commits and (where relevant) the `runs/` evidence. Newest first.
 
 Conventions: commit hashes are from this repo's history; `runs/…` folders are
-git-ignored disk artifacts (kept on the compute node) that hold the parity
+git-ignored disk artifacts that hold the parity
 evidence. Branch policy: feature branches only; direct pushes to `main` are
 disallowed (AGENTS.md).
 
@@ -13,6 +13,28 @@ disallowed (AGENTS.md).
 
 ## 2026‑11‑02
 
+### Repointed `tests/agent/` data paths at the archived October run batches (`runs/archive/…`)
+
+* A full audit of `tests/agent/` found **44 stale references** across 20
+  files pointing at October run batches that the 2026‑11‑02 cleanup moved
+  under `runs/archive/` (`inhouse_15tce_2026-10-16/-10-23/-10-25/
+  -10-25_ticksfix/-10-26_framefix/-10-26_seedfix`,
+  `tec_chain_15tce_2026-10-16`, `tec_chain_15tce_seeded_2026-10-26`,
+  `tec_chain_s14_86_strata_2026-10-27`, `tecref_10-16-2026`).
+* Rewrote all 44 in both forms — string (`runs/<dir>`) and
+  `os.path.join(REPO, "runs", "<dir>")` (incl. one f-string variant) — so
+  the historical probe scripts are re-runnable against the archived data.
+* Deliberately **un**changed: the `DEST = …/runs/tec_chain_15tce_2026-10-23`
+  write targets in `tec_ref_1023_assemble.py` / `tec_ref_1023_finalize.py`
+  (and the two README lines documenting them) — a re-run should create a
+  fresh output dir, not write into the archive.
+* Excluded false positive: `sector_runs/multi-sector/…` is a SPOC product
+  path under `spoc_2min/dv/xml_files/`, not a `runs/` directory.
+* Verified: `py_compile` 19/19 OK; every input path resolves under
+  `runs/archive/` (incl. all seven cited job subdirs); the only
+  non-resolving refs are the intended write targets. Refs to the current
+  official run `runs/tec_chain_sme50_20261029` (5 scripts) were already
+  correct and are untouched.
 ### Restructured `inhouse/docs/`: how-to + reference docs at top level, worklog under `iterations/`
 
 * Moved 11 iteration/worklog docs into `inhouse/docs/iterations/` via

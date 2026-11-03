@@ -9,18 +9,18 @@ Facts
   AGENTS.md).  Inputs are the same federated DV products both in-house
   batches consumed.  => the 10-16 TEC chain numbers ARE the TEC reference.
 * In-house engine generations (same inputs everywhere):
-    IH16 = runs/inhouse_15tce_2026-10-16   (pre-all-fixes)
-    IH23 = runs/inhouse_15tce_2026-10-23   (215866e W* chi2 fix only;
+    IH16 = runs/archive/inhouse_15tce_2026-10-16   (pre-all-fixes)
+    IH23 = runs/archive/inhouse_15tce_2026-10-23   (215866e W* chi2 fix only;
            run #2 of 10-23 = '14-86' label variant, 18:31; run #1 = 'S14-86')
-    IH25 = runs/inhouse_15tce_2026-10-25   (HEAD: + f251000 DMM/TAT/MAD fix)
+    IH25 = runs/archive/inhouse_15tce_2026-10-25   (HEAD: + f251000 DMM/TAT/MAD fix)
 """
 import json, glob, os, shutil
 
 REPO = "/nobackupp19/msaragoc/work_dir/TESS-ExoClass"
-TEC16 = os.path.join(REPO, "runs", "tec_chain_15tce_2026-10-16")
-IH16 = os.path.join(REPO, "runs", "inhouse_15tce_2026-10-16")
-IH23 = os.path.join(REPO, "runs", "inhouse_15tce_2026-10-23")
-IH25 = os.path.join(REPO, "runs", "inhouse_15tce_2026-10-25")
+TEC16 = os.path.join(REPO, "runs", "archive", "tec_chain_15tce_2026-10-16")
+IH16 = os.path.join(REPO, "runs", "archive", "inhouse_15tce_2026-10-16")
+IH23 = os.path.join(REPO, "runs", "archive", "inhouse_15tce_2026-10-23")
+IH25 = os.path.join(REPO, "runs", "archive", "inhouse_15tce_2026-10-25")
 DEST = os.path.join(REPO, "runs", "tec_chain_15tce_2026-10-23")
 os.makedirs(DEST, exist_ok=True)
 
@@ -79,10 +79,10 @@ for d in dirs:
     results.append(r)
 
 json.dump({"n_tce": len(results),
-           "tec_reference": "runs/tec_chain_15tce_2026-10-16 (C++ chain; chain code + inputs unchanged since)",
-           "inhouse": {"ih16": "runs/inhouse_15tce_2026-10-16 (pre-fixes)",
-                       "ih23": "runs/inhouse_15tce_2026-10-23 (W* chi2 fix; 18:31 variant)",
-                       "ih25": "runs/inhouse_15tce_2026-10-25 (HEAD: W* + DMM/TAT/MAD fixes)"},
+           "tec_reference": "runs/archive/tec_chain_15tce_2026-10-16 (C++ chain; chain code + inputs unchanged since)",
+           "inhouse": {"ih16": "runs/archive/inhouse_15tce_2026-10-16 (pre-fixes)",
+                       "ih23": "runs/archive/inhouse_15tce_2026-10-23 (W* chi2 fix; 18:31 variant)",
+                       "ih25": "runs/archive/inhouse_15tce_2026-10-25 (HEAD: W* + DMM/TAT/MAD fixes)"},
            "results": results},
           open(os.path.join(DEST, "summary.json"), "w"), indent=1)
 
@@ -102,7 +102,7 @@ L.append("# TEC chain (C++) vs in-house engine - 15 TCE one-to-one (rebuilt 2026
 L.append("")
 L.append("TEC reference: production C++ chain batch (driver + pgmcmc + `modshift`), rows in `spoc_modshift_row_{alt,med}.txt`,")
 L.append("pages `tess_*-modshift.pdf` in each TCE dir.  The chain code and the DV inputs are unchanged since 10-16,")
-L.append("so these ARE the TEC ground-truth numbers for this TCE set (copied verbatim from `runs/tec_chain_15tce_2026-10-16/`).")
+L.append("so these ARE the TEC ground-truth numbers for this TCE set (copied verbatim from `runs/archive/tec_chain_15tce_2026-10-16/`).")
 L.append("")
 L.append("In-house engine generations (identical inputs):  `IH16` = pre-fix, `IH23` = W\\* chi2 fix (`215866e`),")
 L.append("`IH25` = HEAD with the DMM/TAT/MAD parity fix (`f251000`).  The 10-23 in-house folder holds two pre-`f251000`")

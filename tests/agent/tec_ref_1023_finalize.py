@@ -12,10 +12,10 @@ Layout decision
 import json, glob, os, shutil
 
 REPO  = "/nobackupp19/msaragoc/work_dir/TESS-ExoClass"
-TEC16 = os.path.join(REPO, "runs", "tec_chain_15tce_2026-10-16")
-IH16  = os.path.join(REPO, "runs", "inhouse_15tce_2026-10-16")
-IH23  = os.path.join(REPO, "runs", "inhouse_15tce_2026-10-23")
-IH25  = os.path.join(REPO, "runs", "inhouse_15tce_2026-10-25")
+TEC16 = os.path.join(REPO, "runs", "archive", "tec_chain_15tce_2026-10-16")
+IH16  = os.path.join(REPO, "runs", "archive", "inhouse_15tce_2026-10-16")
+IH23  = os.path.join(REPO, "runs", "archive", "inhouse_15tce_2026-10-23")
+IH25  = os.path.join(REPO, "runs", "archive", "inhouse_15tce_2026-10-25")
 DEST  = os.path.join(REPO, "runs", "tec_chain_15tce_2026-10-23")
 TB6   = "/tmp/opencode/tecbatch6"
 S69   = ["0000000038680052", "0000000070785910", "0000000156002449",

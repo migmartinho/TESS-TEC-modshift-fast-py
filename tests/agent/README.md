@@ -44,7 +44,7 @@ evidence, not live tooling).
 
 | file | original location | purpose | produced |
 |---|---|---|---|
-| `tec_ref_00810_build_inputs.py` | `/tmp/opencode/tecbatch6/build_inputs.py` | Build the TEC-chain inputs (seeds h5, vet file, `tec_used_params` with `singlesector=True`, sector 69, `resamp=1`, flux under `spocvet/run_s1s69b/S69/`) for the 6 S1‑69 TCEs on the 00810 products — bit‑identical flux to the in‑house runs (same `dvt_fluxes.make_fluxes` call) | the TEC chain runs inside `runs/tec_chain_15tce_2026-10-23/` (S1‑69 rows) |
+| `tec_ref_00810_build_inputs.py` | `/tmp/opencode/tecbatch6/build_inputs.py` | Build the TEC-chain inputs (seeds h5, vet file, `tec_used_params` with `singlesector=True`, sector 69, `resamp=1`, flux under `spocvet/run_s1s69b/S69/`) for the 6 S1‑69 TCEs on the 00810 products — bit‑identical flux to the in‑house runs (same `dvt_fluxes.make_fluxes` call) | the TEC chain runs inside `runs/archive/tec_chain_15tce_2026-10-23/` (S1‑69 rows) |
 | `tec_ref_modshift_local.py` | `/tmp/opencode/tecbatch6/S1-69/modshift_local.py` | Local copy of the TEC `modshift_test.py` driver used to launch the pgmcmc fit + C++ `modshift` for those inputs (3 documented local patches: spocvet path, binary path, numpy≥2 0‑d guard) | the `tess_trpzdfit_*` + `spoc_modshift_row_*.txt` artifacts |
 | `tec_ref_1023_assemble.py` | `/tmp/opencode/build_tec_chain_1023.py` | Assemble `runs/tec_chain_15tce_2026-10-23/` (pair TEC rows with IH16/IH23/IH25) | the comparison rows in `summary.json` |
 | `tec_ref_1023_finalize.py` | `/tmp/opencode/finalize_tec_chain_1023.py` | Final layout of the 10‑23 reference folder + one‑to‑one comparison writeup | `runs/tec_chain_15tce_2026-10-23/` incl. `COMPARISON_vs_inhouse_2026-10-23.md` |
@@ -58,12 +58,12 @@ for what a faithful staging of federated products looks like (single‑sector
 job, `resamp=1`, `dvnum` dummies, flux under `S69/`) when the chain wrapper
 itself is validated.
 
-Related history (unchanged, in `runs/`):
-- `runs/tecref_10-16-2026/` — anchor head‑to‑head (C++ vs in‑house, same
+Related history (unchanged, in `runs/archive/`):
+- `runs/archive/tecref_10-16-2026/` — anchor head‑to‑head (C++ vs in‑house, same
   conditioning + model), incl. the "Local sky caveat" (full chain with
   skyline vetted the anchor out).
-- `runs/tec_chain_15tce_2026-10-16/` — the 10‑16 chain batch (TEC reference
+- `runs/archive/tec_chain_15tce_2026-10-16/` — the 10‑16 chain batch (TEC reference
   for 9 TCEs) — its staging script (`chainrun.py`) is **lost** (was in
   `/tmp/opencode`); the 10‑23 README records what it did.
-- `runs/tec_chain_15tce_2026-10-23/` — failed `tec_chain_wrapper.py` 10‑23
+- `runs/archive/tec_chain_15tce_2026-10-23/` — failed `tec_chain_wrapper.py` 10‑23
   attempt (15/15 product‑resolution misses) + the 00810 chain reference.

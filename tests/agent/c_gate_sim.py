@@ -31,7 +31,7 @@ import agent_env  # noqa: E402  (local tests/agent support module)
 
 REPO = agent_env.repo()
 SCRATCH = agent_env.scratch()
-ART = REPO + "/runs/tec_chain_15tce_seeded_2026-10-26"
+ART = REPO + "/runs/archive/tec_chain_15tce_seeded_2026-10-26"
 
 
 def load(tic16: str, lab: str, idx: int) -> np.ndarray:

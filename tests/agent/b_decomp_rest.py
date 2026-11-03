@@ -17,7 +17,7 @@ import subprocess
 
 REPO = "/nobackupp19/msaragoc/work_dir/TESS-ExoClass"
 JD = "/tmp/opencode/chain_15tce_seeded"
-ART = (REPO + "/runs/tec_chain_15tce_seeded_2026-10-26")
+ART = (REPO + "/runs/archive/tec_chain_15tce_seeded_2026-10-26")
 CWD = "/tmp/opencode/b_decomp_rest"
 OUT = "/tmp/opencode/b_decomp_rest.json"
 KEYS = ["pri", "sec", "ter", "pos", "oe", "dmm", "shape", "lr",
@@ -51,7 +51,7 @@ def oracle_row(tic16: str, lab: str, page: str) -> dict:
 
 
 def ih_prod(tic16: str, lab: str, page: str) -> dict:
-    base = (f"{REPO}/runs/inhouse_15tce_2026-10-26_framefix/"
+    base = (f"{REPO}/runs/archive/inhouse_15tce_2026-10-26_framefix/"
             f"{tic16}_S{lab}_2min")
     import glob
     pattern = (f"modshift_{tic16}_01_S{lab}_2min_{page}.stats.json")

@@ -25,7 +25,7 @@ DVT = ("/tmp/opencode/mastcache/tess_phot_0000000347538174/"
 XML = ("/u/msaragoc/work_dir/Kepler-TESS_exoplanet/data/FITS_files/TESS/"
        "spoc_2min/dv/xml_files/sector_runs/multi-sector/multisector_s0014-s0086/"
        "tess2019199201929-s0014-s0086-0000000347538174-00971_dvr.xml")
-TRPZ = ("runs/tec_chain_15tce_seeded_2026-10-26/0000000347538174_p1_S14-86_2min/"
+TRPZ = ("runs/archive/tec_chain_15tce_seeded_2026-10-26/0000000347538174_p1_S14-86_2min/"
         "artifacts/spocvet/sector14-86/S-1/347538/"
         "tess_trpzdfit_0000000347538174_01_1.txt")
 
