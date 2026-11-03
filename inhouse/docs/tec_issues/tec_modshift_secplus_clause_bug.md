@@ -8,7 +8,7 @@ below and in `tests/agent/secband_clause_ab_sweep.py` (A/B replay) and
 
 **Disposition (pending SME):** identical decision class to the reported
 `tstart/tend` gate defect
-(`inhouse/docs/iterations/tec_modshift_gate_bug.md`) — either (i) adopt the C++-actual
+(`inhouse/docs/tec_issues/tec_modshift_gate_bug.md`) — either (i) adopt the C++-actual
 clause semantics in the in-house engine for full parity, or (ii) keep the
 *intended* three-copy semantics and document the divergence on the affected
 rows. In-house currently implements the intended semantics (see

@@ -13,6 +13,25 @@ disallowed (AGENTS.md).
 
 ## 2026‑11‑02
 
+### Moved the TEC-pipeline issue docs out of `iterations/` into `inhouse/docs/tec_issues/`
+
+* Rationale: `iterations/` is our engine's worklog — the TEC-pipeline issue
+  docs are about the ground-truth TEC code, which we are *not* iterating on.
+* `git mv`'d 5 docs (history preserved) from `inhouse/docs/iterations/` to
+  `inhouse/docs/tec_issues/`: `tec_modshift_gate_bug.md`,
+  `tec_tat_oob_bug.md`, `tec_modshift_secplus_clause_bug.md` (confirmed
+  defects), `tec_issues_summary_report.md` (consolidated SME handoff),
+  `tec_pipeline_issues.md` (TEC pipeline issues catalogue).
+* `iterations/` now holds only our worklog: the SME-50 parity report,
+  `comparison_TIC64214215.md`, `decision_inhouse_vs_tec.md`,
+  `reproduce_evidence.md`, `speed_inhouse_vs_tec.md`, and
+  `tat_p2_258827113.md` (per-TCE case study).
+* Rewired 28 cross-references (13 files in `inhouse/docs/`,
+  `tests/agent/`) plus 5 bare-filename citations expanded to full
+  `inhouse/docs/tec_issues/…` paths; `README.md` index updated to describe
+  the three-level layout.
+* Verified: every `inhouse/docs/…` citation in the live tree resolves; no
+  ambiguous `docs/<name>.md` short forms remain.
 ### Repointed `tests/agent/` data paths at the archived October run batches (`runs/archive/…`)
 
 * A full audit of `tests/agent/` found **44 stale references** across 20

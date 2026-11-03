@@ -17,7 +17,7 @@ candidate shift of the flux curve relative to the trapezoid model, the total
  - `nintrans` = number of in‑transit points, i.e. the points whose phase lies
    in the transit window `(tstart, tend)` (`L729-741`); the window itself is
    set by the deviation‑blob scan at `L193-228` — see
-   `inhouse/docs/iterations/tec_modshift_gate_bug.md` for the identified defect in that
+   `inhouse/docs/tec_issues/tec_modshift_gate_bug.md` for the identified defect in that
    scan (index‑parity stride + first‑base stop + mirror) and the fact that
    the in‑house engine instead uses the model‑faithful window (outermost
    deviant extent of the blob crossing phase 0);

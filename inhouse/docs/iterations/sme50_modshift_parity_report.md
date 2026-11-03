@@ -446,7 +446,7 @@ measured sub‑classes:
 | Sub‑class (measured) | Evidence |
 |---|---|
 | **Label swap among comparable features** (12 of 13 rows) | The sec/ter/pos *feature set* is the same multiset, permuted across slots. `219777401`: pri/sec/ter/pos identical to 3 s.f. (172 / 3.87 / 2.53 / 2.99) yet the sec/ter *phases* disagree by 0.3–0.4; same within ~1–10 % on `160618495 p1`, `302386283`, `137205922 p1`, `305160955` alt, `417663178` alt. Swapped features are often below FA1 (weak), but on `427240420` they form a comparable **above**‑threshold pair at 9–15 σ — the swap never changes the verdict (Pri, DMM, feature existence); it changes the reported slot values and the sign of the pairwise tests (`Sec−Ter`: TEC −1.8 vs in‑house +3.3 on `427240420`). |
-| **Stats from the (same) fit** — mechanism RESOLVED 2026‑11‑01 ⚠ | On `427240420` **both engines fit the same basin** (plateau 117 382 / 118 376 ppm; To agrees to ~4e‑6 d) and the flux/model/time inputs agree to ≤5e‑7, yet Pri was 49 % off (ih 1386.66 vs TEC 927.0887 alt / 1136.42 vs 772.73 med). The gap is **decomposed fully** into in‑house deviations from what the C++ tool actually consumed: **(i) `midti` anchor bookkeeping** — C++ *compacts* the pre‑rejection anchor index (kept successor in phase order); the in‑house port re‑ran argmin over the kept array. On this multi‑dip page the anchor itself is outlier‑rejected, so the two rules land on *different transits* (t=1761.659, model 51 391 ppm, vs t=3566.561, model 75 763 ppm) — scales and kept sets are identical (s1 0.999988, 2485 rejected, s2 1.025568); **(ii) stats‑stage constants** — the chain invokes the C++ binary with period/epoch in Python `{:f}` (6 decimals: **0.694208 / 1738.728885**, `teccode/modshift_test.py` L528‑529; epoch = the fitted To), which set every phase window; in‑house phased at full precision; **(iii) the `tstart/tend` gate class** (C++ stride‑2 scan + mirror fallback — the *already‑reported* TEC gate defect, `tec_modshift_gate_bug.md`, dispositioned **not ported**). Fixed (i)+(ii) in‑house: Pri → **953.81 (alt, was 1386.66) / 784.04 (med, was 1136.42)**; the residual 2.9 %/1.5 % sits inside the reported gate class (a C++‑faithful replay at the true syscall constants reproduces the published 927.0887 / depsig 56.8493 ppm exactly — provenance `tests/agent/s1_flux_parity_427240420.py`). The formerly documented TAT gap (old in‑house 189.96 / 169.88 vs TEC 0) is also closed by the compaction fix — §5.2(a): the in‑house left half now lands on the same zero‑model point (compacted anchor), giving TAT 0.0 == TEC 0.0 on both pages; the `Sec−Ter` sign remains the tie‑break class. And `137205922 p2` Pri is **in agreement** in the official comparison — its earlier "91 % off" was a planet↔candidate misalign; its real residual is `med_sec` −34 %. |
+| **Stats from the (same) fit** — mechanism RESOLVED 2026‑11‑01 ⚠ | On `427240420` **both engines fit the same basin** (plateau 117 382 / 118 376 ppm; To agrees to ~4e‑6 d) and the flux/model/time inputs agree to ≤5e‑7, yet Pri was 49 % off (ih 1386.66 vs TEC 927.0887 alt / 1136.42 vs 772.73 med). The gap is **decomposed fully** into in‑house deviations from what the C++ tool actually consumed: **(i) `midti` anchor bookkeeping** — C++ *compacts* the pre‑rejection anchor index (kept successor in phase order); the in‑house port re‑ran argmin over the kept array. On this multi‑dip page the anchor itself is outlier‑rejected, so the two rules land on *different transits* (t=1761.659, model 51 391 ppm, vs t=3566.561, model 75 763 ppm) — scales and kept sets are identical (s1 0.999988, 2485 rejected, s2 1.025568); **(ii) stats‑stage constants** — the chain invokes the C++ binary with period/epoch in Python `{:f}` (6 decimals: **0.694208 / 1738.728885**, `teccode/modshift_test.py` L528‑529; epoch = the fitted To), which set every phase window; in‑house phased at full precision; **(iii) the `tstart/tend` gate class** (C++ stride‑2 scan + mirror fallback — the *already‑reported* TEC gate defect, `inhouse/docs/tec_issues/tec_modshift_gate_bug.md`, dispositioned **not ported**). Fixed (i)+(ii) in‑house: Pri → **953.81 (alt, was 1386.66) / 784.04 (med, was 1136.42)**; the residual 2.9 %/1.5 % sits inside the reported gate class (a C++‑faithful replay at the true syscall constants reproduces the published 927.0887 / depsig 56.8493 ppm exactly — provenance `tests/agent/s1_flux_parity_427240420.py`). The formerly documented TAT gap (old in‑house 189.96 / 169.88 vs TEC 0) is also closed by the compaction fix — §5.2(a): the in‑house left half now lands on the same zero‑model point (compacted anchor), giving TAT 0.0 == TEC 0.0 on both pages; the `Sec−Ter` sign remains the tie‑break class. And `137205922 p2` Pri is **in agreement** in the official comparison — its earlier "91 % off" was a planet↔candidate misalign; its real residual is `med_sec` −34 %. |
 | **One‑sided gating of marginal features** | Feature present on one side, absent on the other: `305160955` med ter 2.67 vs 0; `3462120` med; `160618495 p2` sec (sign flip); `441808642` med 7–8 vs 63–96. |
 
 Seeding is **already shared and proven**: both engines seed `20261026`, and
@@ -536,7 +536,7 @@ implements the *intended* three‑copy exclusion
 (`inhouse/modshift_page.py` L505–L524) — the two engines diverge exactly when
 the `+period` copy of the secondary band falls inside the C++ phase frame
 `[−0.25, 0.75)·P`.  This is a candidate TEC defect (C operator‑precedence
-typo), formally reported in `docs/tec_modshift_secplus_clause_bug.md` — the
+typo), formally reported in `inhouse/docs/tec_issues/tec_modshift_secplus_clause_bug.md` — the
 same disposition class as the reported gate defect.
 
 **Screen (all 27 residual rows / 269 cells).**
@@ -626,7 +626,7 @@ residual — see report", consistent with the *not‑ported* gate disposition.
   compacts the anchor index after outlier rejection). Both are fixed in‑house
   (2026‑11‑02); `427240420` Pri moved 1386.66 → 953.81 (alt) / 1136.42 →
   784.04 (med) vs TEC 927.09/772.73, with the remainder inside the *reported*
-  gate class (`tec_modshift_gate_bug.md`); its TAT zero‑side cells are in
+  gate class (`inhouse/docs/tec_issues/tec_modshift_gate_bug.md`); its TAT zero‑side cells are in
   parity and the OE cells on the other §6.2 rows are the documented stale‑state
   class. Because the fits already agree and the seed is shared +
   proven (§6.4), the remaining parity calls here are: (a) the
@@ -663,7 +663,7 @@ residual — see report", consistent with the *not‑ported* gate disposition.
    Evidence B of §6.5): the clause is verified as carrier of 17 of the
    179 non-gate residual cells (137205922 p1, 219777401 p1); the
    candidate-defect report is
-   `inhouse/docs/iterations/tec_modshift_secplus_clause_bug.md`.
+   `inhouse/docs/tec_issues/tec_modshift_secplus_clause_bug.md`.
 3. Finalize the annotations for the C++ stale‑state cells (§7 bullet 2), the
    gate policy (§6.3), and the clause‑class cells (§6.5) with the SMEs.
 

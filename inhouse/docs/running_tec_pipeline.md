@@ -12,7 +12,7 @@ Companion to `inhouse/docs/iterations/comparison_TIC64214215.md`.
 > `--no-skyline`, with per-step wall caps `--req-timeout` / `--opt-timeout`
 > set above the per-TCE `ses_mes` wall time, and a user-approved per-TCE RNG
 > seed in `code/modshift_test.py` (the only TEC-source change). See
-> `inhouse/docs/iterations/tec_pipeline_issues.md` §1/§5.8/§6 and
+> `inhouse/docs/tec_issues/tec_pipeline_issues.md` §1/§5.8/§6 and
 > `inhouse/docs/iterations/decision_inhouse_vs_tec.md`. The manual per-sector steps
 > below document the production sequence itself (`code/tec_commands.dat`).
 
