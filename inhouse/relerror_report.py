@@ -85,6 +85,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 from matplotlib.ticker import MaxNLocator  # noqa: E402
+from matplotlib.patches import Patch      # noqa: E402
 import numpy as np                       # noqa: E402
 import pandas as pd                      # noqa: E402
 
@@ -376,11 +377,16 @@ def make_figure(cells: pd.DataFrame,
         fig.suptitle(f"{name} — in-house vs TEC deviation "
                      f"(relative error normalized on TEC)",
                      fontsize=13, y=0.99)
-        fig.text(0.5, 0.952,
-                 "bar color (relative-% panels only):  green = |rel| ≤ 1 %   "
-                 "amber = |rel| ≤ 10 %   red = |rel| > 10 %    "
-                 "(absolute-error panels carry no gate — single color)",
-                 ha="center", va="top", fontsize=9.5, color="#333333")
+        legend_handles = [
+            Patch(facecolor="#3d8b5f", edgecolor="none", label="≤ 1 %"),
+            Patch(facecolor="#d9a441", edgecolor="none", label="≤ 10 %"),
+            Patch(facecolor="#c25b4e", edgecolor="none", label="> 10 %"),
+            Patch(facecolor="#5b7fb0", edgecolor="none",
+                  label="absolute panels (no gate)"),
+        ]
+        fig.legend(handles=legend_handles, loc="upper center",
+                   bbox_to_anchor=(0.5, 0.962), ncol=4, frameon=False,
+                   fontsize=9.5, handletextpad=0.4, columnspacing=1.4)
         blocks = []
         for b in BRANCHES:
             vals = cells.loc[(cells.stat == s) & (cells.branch == b),
