@@ -353,7 +353,7 @@ def _panel(ax: plt.Axes, family: str, metric: str, branch: str,
     ax.set_xticklabels([_fmt_edge(sel_edges[i]) for i in range(m + 1)],
                        rotation=45, ha="right", fontsize=7.5)
     ax.yaxis.set_major_locator(MaxNLocator(integer=True))
-    ax.set_ylabel("cells", fontsize=9)
+    ax.set_ylabel("SPOC TCE Count", fontsize=9)
     ax.set_xlabel(xlabel, fontsize=9)
     ax.tick_params(axis="y", labelsize=8)
     ax.grid(axis="y", alpha=0.25)
