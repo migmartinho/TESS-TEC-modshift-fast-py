@@ -15,9 +15,16 @@ dependencies = [
     "h5py>=3.10",          # h5 products (pgmcmc / wavelet modules)
     "statsmodels>=0.15.0",
     "spectrum>=0.10.0",
+    "pyyaml>=6.0.3",
+    "requests>=2.34.2",
 ]
 
 [tool.uv]
 # Script-only repository: uv must NOT try to build/install "tess-exoclass"
 # itself — just install the dependencies above into .venv.
 package = false
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]
