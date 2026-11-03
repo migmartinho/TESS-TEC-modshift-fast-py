@@ -16,10 +16,10 @@ Output: a CSV with one line per batch row (plus a console summary).
 
 Usage::
 
-    .venv/bin/python tests/agent/sme50_row_metadata.py \
+    ./.venv/bin/python inhouse/sme50_row_metadata.py \
         --csv data/tec_run_sample-spoc-s14s86-from-tev_10-28-2026_0955.csv \
-        --tec-workdir runs/tec_chain_sme50_20261029 \
-        [-o /tmp/opencode/sme_batch/sme50_metadata.csv]
+        --tec-workdir runs/tec_chain_sme50_20261029/tec \
+        -o runs/tec_chain_sme50_20261029/comparison/sme50_metadata.csv
 """
 
 from __future__ import annotations
@@ -32,6 +32,47 @@ import re
 import sys
 
 import h5py
+
+# "#"-comment header written before the CSV header row (documents the
+# file, its generator, and every column).  Not written for stdout output.
+CSV_HEADER_COMMENT = """# ======================================================================
+# TESS-ExoClass SME-50 batch -- per-row target metadata (one row per TCE)
+#
+# What this is: per-row context for the parity campaign: the DV-TCE
+# record values (period, depth, implied Rp/Rs, SNR, validity/efflux,
+# transit count), the TEC flux-triage verdict, and flags for whether the
+# TEC spocvet modshift page(s) / stat rows exist for the row.
+#
+# generated_by  : inhouse/sme50_row_metadata.py (moved from
+#                 tests/agent/sme50_row_metadata.py, 2026-11-02)
+# regenerate    : ./.venv/bin/python inhouse/sme50_row_metadata.py \\
+#                     --csv data/tec_run_sample-spoc-s14s86-from-tev_10-28-2026_0955.csv \\
+#                     --tec-workdir runs/tec_chain_sme50_20261029/tec \\
+#                     -o runs/tec_chain_sme50_20261029/comparison/sme50_metadata.csv
+#
+# Columns (paths, where present, RELATIVE TO THE CODEBASE ROOT):
+#   uid          : batch row id '<tic>-<planet>-S14-86'
+#   tic16        : TIC ID, zero-padded to 16 digits
+#   planet       : TCE planet number (zero-padded to 2 digits)
+#   jobdir       : TEC chain job dir for the row
+#                  (runs/tec_chain_sme50_20261029/tec/<row>)
+#   period_d     : DV-TCE transit period (days)
+#   depth_ppm    : DV-TCE transit depth (parts per million)
+#   rp_over_rs   : implied companion/star radius ratio (empty when the
+#                  DV TCE carries none)
+#   dv_snr       : DV-TCE fit SNR
+#   at_valid     : DV transitleast-valid flag (1/0)
+#   at_effflux   : DV effective flux (relative units)
+#   ntransits    : number of transits in the DV solution
+#   triage       : TEC flux-triage verdict for the row's planet
+#                  (e.g. PASS; '?' when absent)
+#   tec_alt_page : 1 if the TEC ALT modshift page PDF exists, else 0
+#   tec_med_page : 1 if the TEC MED modshift page PDF exists, else 0
+#   tec_alt_stats: 1 if the TEC ALT stat row exists, else 0
+#   tec_med_stats: 1 if the TEC MED stat row exists, else 0
+#   tec_no_page  : 1 if NEITHER TEC page exists (row vetted out), else 0
+# ======================================================================
+"""
 
 
 def _find_jobdir(workdir: str, tic16: str, planet: int) -> str | None:
@@ -147,6 +188,7 @@ def main() -> None:
     out = args.out
     if out:
         with open(out, "w", newline="") as f:
+            f.write(CSV_HEADER_COMMENT)
             w = csv.DictWriter(f, fieldnames=fields)
             w.writeheader()
             w.writerows(out_rows)

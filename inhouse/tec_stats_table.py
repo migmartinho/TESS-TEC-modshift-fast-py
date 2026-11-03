@@ -36,10 +36,10 @@ legitimately vetoed the TCE (flux triage FAIL -> no modshift row) are listed
 with a ``status`` of ``vetted-out`` and empty stat blocks.
 
 Run (after a ``tec_chain_wrapper.py`` batch):
-    .venv/bin/python tests/agent/tec_stats_table.py \
-        --tec-workdir runs/tec_chain_sme_50_<date> \
+    ./.venv/bin/python inhouse/tec_stats_table.py \
+        --tec-workdir runs/tec_chain_sme50_20261029/tec \
         --csv data/tec_run_sample-spoc-s14s86-from-tev_10-28-2026_0955.csv \
-        --out /path/to/tec_stats.csv
+        --out runs/tec_chain_sme50_20261029/comparison/tec_stats_50.csv
 
 Optionally compare against the in-house table:
         --inhouse stats_csv_from_sme_batch
@@ -52,6 +52,71 @@ import os
 import re
 import sys
 from typing import Dict, List, Optional, Sequence
+
+# "#"-comment header written before the CSV header row: what the file is,
+# which script generated it, how to regenerate it, and a description of
+# every column (style matches inhouse_50_stats.csv).
+CSV_HEADER_COMMENT = """# ======================================================================
+# TESS-ExoClass SME-50 batch -- TEC pipeline modshift page statistics
+#
+# What this is: the TEC pipeline's modshift STATISTICS for the 50-row SME
+# parity batch (batch CSV:
+# data/tec_run_sample-spoc-s14s86-from-tev_10-28-2026_0955.csv), expressed
+# in the SAME table layout as the in-house stats CSV in this directory
+# (identity columns + one 15-statistic block per page variant, alt_ then
+# med_).  This is the ground-truth side of the head-to-head comparison
+# (sme50_full_comparison.txt).
+#
+# Source: the per-job C++ stat rows written by the TEC chain (2026-10-29
+# run) into its job dirs under runs/tec_chain_sme50_20261029/tec/<row>/:
+#   spoc_modshift_<file>.txt      -- ALT page (iteration 2)
+#   spoc_modshift_med_<file>.txt  -- MED page (iteration 1)
+# Values are taken at full source precision.  The four difference
+# statistics (Pri-Ter, Pri-Pos, Sec-Ter, Sec-Pos) are NOT stored by TEC;
+# they are derived here as base - other at %.10g (see module docstring).
+#
+# generated_by  : inhouse/tec_stats_table.py (moved from
+#                 tests/agent/tec_stats_table.py, 2026-11-02)
+# regenerate    : ./.venv/bin/python inhouse/tec_stats_table.py \\
+#                     --tec-workdir runs/tec_chain_sme50_20261029/tec \\
+#                     --csv data/tec_run_sample-spoc-s14s86-from-tev_10-28-2026_0955.csv \\
+#                     --out runs/tec_chain_sme50_20261029/comparison/tec_stats_50.csv
+# n_rows        : 50 (47 ok; 3 vetted-out by TEC flux triage -- empty stat
+#                 blocks, verdict in the flux_triage column)
+#
+# Columns:
+#   tic        : TIC ID, zero-padded to 16 digits
+#   planet     : TCE planet number (SPOC candidate number, 1-based)
+#   sector_run : sector run label of the DV-TCE product (e.g. 14-86)
+#   status     : ok | vetted-out (TEC triage rejected the TCE -> no stat
+#                row) | missing-stats | no-tec-job-dir
+#   alt_<stat> : statistic on the _alt page (as-delivered DV-TCE flux)
+#   med_<stat> : statistic on the _med page (median-conditioned flux)
+#   (an empty block means that page was not produced for the row)
+#
+# The 15 statistics per block (SAME names, order and definitions as
+# inhouse_50_stats.csv, which also documents the fail thresholds):
+#   pri        <Pri>  primary-transit depth significance (sigma)
+#   sec        <Sec>  secondary-event significance (sigma)
+#   ter        <Ter>  tertiary-event significance (sigma)
+#   pos        <Pos>  positive-peak (flux-bump) significance (sigma)
+#   fa1        <FA1>  FA1 false-alarm threshold (sigma)
+#   fa2        <FA2>  FA2 false-alarm threshold (sigma)
+#   fred       <FRed>  Gaussian vs out-of-transit systematic noise ratio
+#   pri_ter    <Pri-Ter>  pri - ter (primary vs tertiary magnitude)
+#   pri_pos    <Pri-Pos>  pri - pos (primary vs positive-peak magnitude)
+#   sec_ter    <Sec-Ter>  sec - ter (secondary vs tertiary magnitude)
+#   sec_pos    <Sec-Pos>  sec - pos (secondary vs positive-peak magnitude)
+#   odd_evn    <Odd-Evn>  odd/even transit-depth asymmetry (sigma)
+#   dmm        <DMM>  per-transit depth mean/median ratio (1 = consistent)
+#   shape      <Shape>  convolved-depth asymmetry about 0 (0.5 = balanced)
+#   tat        <TAT>  ingress/egress depth asymmetry (sigma)
+#
+#   flux_triage: contents of the TEC flux-triage artifact for the job --
+#                'tic pn candidate verdict' records, pipe-joined (all
+#                candidates of the job; empty when TEC ran no triage)
+# ======================================================================
+"""
 
 # The 15 statistics, in the shared (in-house) table order.
 STATS: List[str] = [
@@ -214,6 +279,7 @@ def build_tec_table(tec_workdir: str, rows: Sequence[Dict[str, str]],
         cols += [f"{blk}_{s}" for s in STATS]
     cols += ["flux_triage"]
     with open(out_path, "w", newline="") as fh:
+        fh.write(CSV_HEADER_COMMENT)
         w = csv.DictWriter(fh, fieldnames=cols, extrasaction="ignore")
         w.writeheader()
         for row in out:

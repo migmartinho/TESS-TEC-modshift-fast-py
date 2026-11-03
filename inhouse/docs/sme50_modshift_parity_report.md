@@ -105,12 +105,13 @@ that class, annotate those rows with "engine‑differences pending".
   same detrend/resampling as before), workdir `/tmp/opencode/sme_batch/workdir`
   (re‑run 2026‑10‑31 with the §4 fit fix; 50/50 ok).
 * **Comparison harness:**
-  `tests/agent/inhouse_batch_stats_csv.py` (in‑house table),
-  `tests/agent/tec_stats_table.py` (TEC table in the same layout),
+  `inhouse/batch_stats_csv.py` (in‑house table),
+  `inhouse/tec_stats_table.py` (TEC table in the same layout),
   `tests/agent/compare_inhouse_tec_stats.py` (join + diff).
 * **Persistent evidence copies:** `runs/tec_chain_sme50_20261029/comparison/`
   (`inhouse_50_stats.csv`, `tec_stats_50.csv`, `sme50_full_comparison.txt`,
-  `sme50_metadata.csv`, plus `*_prefitfix.*` snapshots for before/after).
+  `sme50_metadata.csv`, plus the `*_pre*.*` round snapshots (now in
+  `runs/archive/sme50_20261029_pre_snapshots/`).
 
 ---
 
@@ -687,13 +688,13 @@ residual — see report", consistent with the *not‑ported* gate disposition.
   --nproc 8 --retries 3 --timeout-s 3600
 
 # tables + comparison
-./.venv/bin/python tests/agent/inhouse_batch_stats_csv.py \
-  --workdir /tmp/opencode/sme_batch/workdir --cache /tmp/opencode/sme_batch/cache \
-  -o /tmp/opencode/sme_batch/inhouse_50_stats.csv
-./.venv/bin/python tests/agent/tec_stats_table.py \
-  --tec-workdir runs/tec_chain_sme50_20261029 \
+./.venv/bin/python inhouse/batch_stats_csv.py \
+  --workdir runs/tec_chain_sme50_20261029/inhouse --cache <shared MAST product cache> \
+  -o runs/tec_chain_sme50_20261029/comparison/inhouse_50_stats.csv
+./.venv/bin/python inhouse/tec_stats_table.py \
+  --tec-workdir runs/tec_chain_sme50_20261029/tec \
   --csv data/tec_run_sample-spoc-s14s86-from-tev_10-28-2026_0955.csv \
-  --out /tmp/opencode/sme_batch/tec_stats_50.csv
+  --out runs/tec_chain_sme50_20261029/comparison/tec_stats_50.csv
 ./.venv/bin/python tests/agent/compare_inhouse_tec_stats.py \
   --inhouse /tmp/opencode/sme_batch/inhouse_50_stats.csv \
   --tec /tmp/opencode/sme_batch/tec_stats_50.csv
@@ -701,9 +702,9 @@ residual — see report", consistent with the *not‑ported* gate disposition.
 
 Diagnostics kept in‑repo: `tests/agent/fit_basin_diff.py` (chain‑vs‑in‑house
 minimizer comparison), `tests/agent/branch_flux_diff.py` (flux/array
-comparison), `tests/agent/sme50_row_metadata.py` (per‑row target context),
+comparison), `inhouse/sme50_row_metadata.py` (per‑row target context),
 `tests/agent/sme50_dmm_geometry_probe.py` (C++‑exact DMM reproduction +
-per‑row attribution), `tests/agent/sme50_residual_rootcause.py`
+per‑row attribution), `inhouse/sme50_residual_rootcause.py`
 (dip‑structure classification of the residual rows),
 `inhouse/docs/reproduce_evidence.md` (§9 gate policy, §10 diagnosis and fix,
 §11 DMM sign fix + TAT/OE stale‑state evidence), `CHANGELOG.md`.

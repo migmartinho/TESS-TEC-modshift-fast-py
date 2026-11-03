@@ -27,11 +27,13 @@ median speedup (``tec_core_s / inhouse_s``) and per-sector normalised totals.
 
 Usage::
 
-    .venv/bin/python tests/agent/sme50_time_comparison.py \
-        --inhouse-log /tmp/opencode/sme_batch/inhouse_batch_fixfit.log \
-        --inhouse-workdir /tmp/opencode/sme_batch/workdir \
+    ./.venv/bin/python inhouse/sme50_time_comparison.py \
+        --inhouse-log <driver log of the official in-house pass> \
+        --inhouse-workdir runs/tec_chain_sme50_20261029/inhouse \
         --tec-summary runs/tec_chain_sme50_20261029/tec/summary.json \
-        --out /tmp/opencode/sme_batch/sme50_time_comparison.csv
+        --tec-summary-extra runs/tec_chain_sme50_20261029/tec/summary_230013820_p2.json \
+        --batch-csv data/tec_run_sample-spoc-s14s86-from-tev_10-28-2026_0955.csv \
+        --out runs/tec_chain_sme50_20261029/comparison/sme50_time_comparison.csv
 """
 from __future__ import annotations
 
@@ -57,7 +59,8 @@ _JOB_LINE = re.compile(
     r"\S+\s+([0-9.]+)s\b", re.MULTILINE)
 
 # Descriptive "#"-comment header written before the CSV header row
-# (style matches inhouse_50_stats.csv; documents every column).
+# (style matches inhouse_50_stats.csv; documents every column; paths
+# relative to the codebase root).
 CSV_HEADER_COMMENT = """# =====================================================================
 # TESS-ExoClass SME-50 batch -- time comparison: in-house pipeline vs
 # TEC pipeline, ONE RUN PER PIPELINE PER (TIC, planet) ROW
@@ -75,17 +78,19 @@ CSV_HEADER_COMMENT = """# ======================================================
 #   tec_status          : status of this row in the TEC chain run
 #                         (ok / ok-vetted-out / error)
 #
-# In-house pipeline -- one run (the official batch pass that produced
-# the batch's inhouse stats CSV; rows hitting the driver timeout in that
-# pass carry their same-pass completion re-run time, not the timeout):
+# In-house pipeline -- one run (the official 2026-11-02 pass, the same
+# pass that produced the official inhouse_50_stats.csv):
 #   inhouse_s           : wall time (seconds) of one in-house per-row job:
 #                         conditioning (alt + med) + two trapezoid fits +
 #                         two modshift pages/stats; warm local MAST cache,
-#                         no network
+#                         no network. The 6 rows that hit the driver
+#                         timeout in that pass carry their same-pass
+#                         completion re-run time (pending logs), not the
+#                         timeout.
 #   inhouse_s_per_sector: inhouse_s / n_sectors
 #
-# TEC pipeline -- one run (the chain run; per-step wall_s from the
-# wrapper's summary.json):
+# TEC pipeline -- one run (the 2026-10-29 chain run; per-step wall_s
+# from the wrapper's summary.json):
 #   tec_core_s          : sum of the REQUIRED chain steps needed for the
 #                         modshift page + statistics (gather, dvts,
 #                         ses_mes, flux_triage, modshift1, modshift2)
@@ -98,11 +103,28 @@ CSV_HEADER_COMMENT = """# ======================================================
 # Derived:
 #   speedup_core        : tec_core_s / inhouse_s
 #
-# Provenance: the batch CSV, the in-house driver log(s), and the TEC
-# summary.json are the command-line inputs of the generating run
-# (batch_csv -> batch_csv --inhouse-log --tec-summary); this batch's
-# canonical artifacts live alongside this file in the batch's
-# comparison/ directory.
+# Provenance (paths RELATIVE TO THE CODEBASE ROOT):
+#   batch_csv           : data/tec_run_sample-spoc-s14s86-from-tev_10-28-2026_0955.csv
+#   inhouse_run         : runs/tec_chain_sme50_20261029/inhouse/workdir_midtifix_batch.log
+#                         + workdir_midtifix_pending1.log +
+#                         workdir_midtifix_pending5.log (official 2026-11-02
+#                         driver pass; the pending logs carry the same-pass
+#                         completion re-runs of the 6 timed-out rows)
+#   inhouse_jobs        : runs/tec_chain_sme50_20261029/inhouse/<tic>_S14-86_2min/
+#                         (per-job run logs: source of n_sectors / span_days)
+#   tec_run             : runs/tec_chain_sme50_20261029/tec/summary.json
+#                         (chain run of 2026-10-29; row 230013820 p2 from
+#                         tec/summary_230013820_p2.json)
+#   generated_by        : inhouse/sme50_time_comparison.py (moved from
+#                         tests/agent/, 2026-11-02)
+#   regenerate          : ./.venv/bin/python inhouse/sme50_time_comparison.py \\
+#                             --inhouse-log <cat of the three inhouse_run logs> \\
+#                             --inhouse-workdir runs/tec_chain_sme50_20261029/inhouse \\
+#                             --tec-summary runs/tec_chain_sme50_20261029/tec/summary.json \\
+#                             --tec-summary-extra runs/tec_chain_sme50_20261029/tec/summary_230013820_p2.json \\
+#                             --batch-csv data/tec_run_sample-spoc-s14s86-from-tev_10-28-2026_0955.csv \\
+#                             --out runs/tec_chain_sme50_20261029/comparison/sme50_time_comparison.csv
+#   batch_50_stats      : tec_stats_50.csv / inhouse_50_stats.csv (this directory)
 # =====================================================================
 """
 _SECTOR_BLOCKS = re.compile(
