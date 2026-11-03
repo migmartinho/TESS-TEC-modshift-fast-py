@@ -13,6 +13,28 @@ disallowed (AGENTS.md).
 
 ## 2026‑11‑02
 
+### Added the production-readiness plan for the in-house modshift engine
+
+* New planning doc `inhouse/docs/iterations/production_readiness_plan.md`:
+  the case for replacing the TEC chain's modshift stage in production.
+  Records the established baseline (SME-50 head-to-head: 23/50 full parity,
+  all 269 residual cells root-caused into known classes; the three in-house
+  fixes verified on full re-runs; ~128x median speedup; the four documented
+  TEC-side issues), then the gaps the production case must fill (population
+  coverage, EB-like incidence, open SME decisions, run-length diversity,
+  drift control).
+* Defines the benchmark under construction: a stratified S1-S98 2-min TCE
+  sample (period, TCEs-per-target, run structure, TESS mag, SG1
+  photometric disposition), rule-of-three sizing, identical-input dual runs
+  (in-house wrapper vs `code/tec_chain_wrapper.py`), and the comparator
+  extension that auto-classifies every divergent cell (tie-break, clause,
+  gate/superset, stale-state, one-sided, UNCLASSIFIED) — the acceptance
+  criterion is 0 unclassified cells, not raw diff count.
+* Draft acceptance gates G1-G8 and Phase 0-4 sequencing (SME decisions ->
+  2-min benchmark -> FFI -> newer/longer runs -> shadow run + cutover),
+  plus the go/no-go criteria.
+* `inhouse/docs/README.md` index: the plan doc is now listed under
+  `iterations/`. Docs-only change; no code touched.
 ### Renamed the in-house page wrapper: `tec_page_wrapper.py` → `inhouse_page_wrapper.py`
 
 * `git mv` of the script and its doc (rename detection, history preserved):
