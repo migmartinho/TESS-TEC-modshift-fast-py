@@ -51,7 +51,7 @@ flowchart TB
     end
 
     subgraph BATCH["Batch layer"]
-        WR["tec_page_wrapper.py<br/>CSV to per-TCE jobs - N workers - per-job summary.json"]:::drv
+        WR["inhouse_page_wrapper.py<br/>CSV to per-TCE jobs - N workers - per-job summary.json"]:::drv
     end
 
     subgraph JOB["Per-TCE job - driver: modshift_tess.py"]
@@ -107,7 +107,7 @@ Mapping to the TEC chain it mirrors:
 
 | in-house module | TEC chain stage mirrored |
 |---|---|
-| `tec_page_wrapper.py` | batch/staging layer (`parallel -n 20`) + `code/tec_chain_wrapper.py` for the reference run |
+| `inhouse_page_wrapper.py` | batch/staging layer (`parallel -n 20`) + `code/tec_chain_wrapper.py` for the reference run |
 | `tec_products.py` | product staging: DV XML + federated DVT (one per TCE per run) |
 | `dvt_fluxes.py` (resample, masks) | `dvts_bulk_resamp.py` |
 | `dvt_fluxes.py` `1 + LC_DETREND` conditioning | iteration 1 flux of `modshift_test.py 1` |
@@ -643,8 +643,8 @@ quote the band, not the point.
 
 The wrapper can now break that wall time down natively: `modshift_tess.py
 --timing-out` times conditioning / trapezoid fit / page render per detrend
-into a per-job `timing.json`, and `tec_page_wrapper.py --timing` prints a
-cost‑centre table across the batch (`inhouse/docs/tec_page_wrapper.md` §3–4). On the
+into a per-job `timing.json`, and `inhouse_page_wrapper.py --timing` prints a
+cost‑centre table across the batch (`inhouse/docs/inhouse_page_wrapper.md` §3–4). On the
 15‑TCE 2min batch (production ~10‑min grid, 3 workers) the per‑job
 end‑to‑end wall is **3.0–19.6 s** (median 5.5 s) — flux conditioning is the
 largest single stage (≈1.8 s/job), the two trapezoid fits together are
@@ -695,16 +695,16 @@ not a regression).
   (`inhouse/docs/iterations/comparison_TIC64214215.md` §5). End‑to‑end (own fit, same seeds) the
   self‑contained model‑builder now closes the independent‑fit delta — the page
   matches the chain to ≤ 0.01 on the core stats on the production grid (§11).
-- **Batch repro & timing.** `tec_page_wrapper.py` folds the driver's
+- **Batch repro & timing.** `inhouse_page_wrapper.py` folds the driver's
   per‑stage timing into each job's `summary.json` (and prints a cost‑centre
-  table with `--timing`; `inhouse/docs/tec_page_wrapper.md` §3–4). A complete 15‑TCE
+  table with `--timing`; `inhouse/docs/inhouse_page_wrapper.md` §3–4). A complete 15‑TCE
   2min batch run with per‐stage timings lives under
   `runs/archive/inhouse_15tce_2026-10-16/` (`summary.json` + `TIMING_REPORT.md`; the
   latest parity batch is `runs/archive/inhouse_15tce_2026-10-25_ticksfix/`).
 
 ## 13. Batch statistics CSV (`modshift_stats.csv`)
 
-`tec_page_wrapper.py` writes, right after `summary.json`, a machine-readable
+`inhouse_page_wrapper.py` writes, right after `summary.json`, a machine-readable
 CSV of the page statistics (module spec: `inhouse/modshift_stats_csv.py`):
 
 - **One data row per TCE (per job)** — both pages are collapsed onto the
@@ -791,7 +791,7 @@ file and nowhere else as a hidden literal:
   - each `<page>.stats.json` carries the resolved config under its
     `config` key and the source under `config_source`, so page,
     statistics and knobs travel together into handoff;
-  - the batch wrapper (`tec_page_wrapper.py --config …`) forwards a
+  - the batch wrapper (`inhouse_page_wrapper.py --config …`) forwards a
     config file to every job and records it in the job summary; the
     stats‑CSV flag rules read each page's own `flag_dmm_max` /
     `flag_shape_max` when embedded (parity defaults otherwise).

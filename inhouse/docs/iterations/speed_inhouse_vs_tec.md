@@ -7,7 +7,7 @@
 
 | Pipeline | Per-TCE wall time (both `_med` + `alt` pages) |
 |---|---|
-| **In-house** (`inhouse/tec_page_wrapper.py`, 15-TCE framefix batch) | **mean 10.9 s / median 7.1 s / min 5.1 s / max 27.3 s** |
+| **In-house** (`inhouse/inhouse_page_wrapper.py`, 15-TCE framefix batch) | **mean 10.9 s / median 7.1 s / min 5.1 s / max 27.3 s** |
 | **TEC chain** (as-is production chain via `code/tec_chain_wrapper.py`) | **SES stage alone 133–591 s uncontended; 2521 s under 6-worker contention**; first 15-TCE pass lost **7/15 TCEs** to the 600 s required-step cap (silent drop — no page, no error) |
 
 So the in-house run is **~60–100× faster per TCE**, and the gap is a
@@ -39,7 +39,7 @@ silently.
 The in-house wrapper is a **single Python driver per TCE**: product
 resolution → flux conditioning → trapezoid fit → modshift statistics → page
 render are plain function calls on in-memory arrays
-(`inhouse/tec_page_wrapper.py` → `modshift_tess.py` →
+(`inhouse/inhouse_page_wrapper.py` → `modshift_tess.py` →
 `dvt_fluxes.py` / `trpz_fit` → `modshift_page.py`). No intermediate files are
 required for the product (the `stats.json` + PDF are the *outputs*).
 

@@ -495,4 +495,4 @@ scope:
 - In-house wrapper cold-cache MAST resolution bug (astroquery
   `Observations.download_file` local-write failure): §Population-
   coverage sample v2, decision (2) — pre-staging is the mitigation; a
-  code fix in `inhouse/tec_page_wrapper.py` is tracked as follow-up.
+  code fix in `inhouse/inhouse_page_wrapper.py` is tracked as follow-up.

@@ -1,6 +1,6 @@
 """modshift_stats_csv.py -- machine-readable statistics for modshift pages.
 
-Turns the per-run ``summary.json`` (as written by ``tec_page_wrapper.py``)
+Turns the per-run ``summary.json`` (as written by ``inhouse_page_wrapper.py``)
 plus each page's ``*.stats.json`` into ONE CSV file with:
 
 * a comment header (lines starting with ``#``) carrying the run timestamp,
@@ -31,7 +31,7 @@ asserts the two agree on real runs (``tests/agent/test_stats_csv.py``).
 
 Usage
 -----
-1. Automatically: ``tec_page_wrapper.py`` writes ``modshift_stats.csv``
+1. Automatically: ``inhouse_page_wrapper.py`` writes ``modshift_stats.csv``
    into the batch workdir right after ``summary.json``.
 2. Standalone (re-emit for an existing batch without re-running):
 
@@ -214,7 +214,7 @@ def rows_from_result(result: Mapping[str, Any]) -> List[Dict[str, Any]]:
     Parameters
     ----------
     result : dict
-        A ``run_one_page`` result dict (see ``tec_page_wrapper.py``);
+        A ``run_one_page`` result dict (see ``inhouse_page_wrapper.py``);
         needs ``tic``, ``planet``, ``run``, ``stats`` (map of detrend ->
         stats-JSON path for ``alt``/``med``), ``seed_xml``, and the
         DVT/FITS bookkeeping.
@@ -436,7 +436,7 @@ def from_summary(summary_json: str, out_csv: str) -> Tuple[str, int]:
     Parameters
     ----------
     summary_json : str
-        Path of the batch ``summary.json`` (``tec_page_wrapper.py`` output).
+        Path of the batch ``summary.json`` (``inhouse_page_wrapper.py`` output).
     out_csv : str
         Destination CSV path.
 

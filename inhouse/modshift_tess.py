@@ -439,7 +439,7 @@ def _write_page_stats(out_pdf: str, period: float, epoch: float, time_ref: str,
     its source (``config_source``), so every page's numbers travel with the
     knobs that produced them.
 
-    Batch consumers (e.g. ``tec_page_wrapper.py``) read these instead of
+    Batch consumers (e.g. ``inhouse_page_wrapper.py``) read these instead of
     parsing the console output.
 
     Parameters

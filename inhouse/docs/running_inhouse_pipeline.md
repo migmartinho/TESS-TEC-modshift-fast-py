@@ -11,7 +11,7 @@ chain (no gather / resample / SES / flux triage / federation, no C++
 > in-house pass ran this one batch command
 >
 > ```bash
-> ./.venv/bin/python inhouse/tec_page_wrapper.py \
+> ./.venv/bin/python inhouse/inhouse_page_wrapper.py \
 >   --csv data/tec_run_sample-spoc-s14s86-from-tev_10-28-2026_0955.csv \
 >   --workdir <batch workdir> \
 >   --cache-dir <shared MAST product cache> \
@@ -29,19 +29,19 @@ chain (no gather / resample / SES / flux triage / federation, no C++
 
 | script | what it runs |
 |---|---|
-| `inhouse/tec_page_wrapper.py` | **the in-house pipeline** — page stage only: ephemeris + flux → the two modshift pages + statistics |
-| `code/tec_chain_wrapper.py` | the **reference TEC production chain** (C++ `modshift`), incl. flux-triage vetting; it *reuses* the in-house CSV contract and product-acquisition layer by design (it imports `TceRow`, `parse_csv`, `resolve_seed_xml` from `inhouse/tec_page_wrapper.py`, plus `tec_products`) |
+| `inhouse/inhouse_page_wrapper.py` | **the in-house pipeline** — page stage only: ephemeris + flux → the two modshift pages + statistics |
+| `code/tec_chain_wrapper.py` | the **reference TEC production chain** (C++ `modshift`), incl. flux-triage vetting; it *reuses* the in-house CSV contract and product-acquisition layer by design (it imports `TceRow`, `parse_csv`, `resolve_seed_xml` from the `inhouse/tec_page_wrapper.py` compatibility shim, which re-exports them from `inhouse/inhouse_page_wrapper.py`; plus `tec_products`) |
 
-The in-house wrapper's name looks like a TEC one — it is the paired half of
-it. The name is structural: `code/tec_chain_wrapper.py` (read-only ground
-truth) imports from `inhouse/tec_page_wrapper.py`, so the file name is a
-cross-boundary contract, not a free choice. Read the wrapper doc's
-"Which wrapper runs what?" table (`inhouse/docs/tec_page_wrapper.md`) for
-the full pairing.
+Naming note: the in-house wrapper was called `tec_page_wrapper.py` (the
+TEC-side paired half) until it was renamed `inhouse_page_wrapper.py`
+(2026‑11‑02). The read-only `code/` boundary is kept working by the thin
+compatibility shim `inhouse/tec_page_wrapper.py` — `code/` itself is
+untouched. Read the wrapper doc's "Which wrapper runs what?" table
+(`inhouse/docs/inhouse_page_wrapper.md`) for the full pairing.
 
 Companion references:
 
-- `inhouse/docs/tec_page_wrapper.md` — detailed CLI reference for the in-house wrapper
+- `inhouse/docs/inhouse_page_wrapper.md` — detailed CLI reference for the in-house wrapper
 - `inhouse/docs/modshift_page.md` — panel-by-panel spec of the pages produced
 - `inhouse/docs/stat_tests.md` — definitions of the 15 statistics
 - `inhouse/docs/running_tec_pipeline.md` — the TEC pipeline (ground truth)
@@ -70,7 +70,7 @@ live MAST download** (shared layer: `inhouse/tec_products.py`):
 
 `2min` and `ffi` correspond to different SPOC filename conventions — the
 mode is a *family selector* (same-family products preferred, pairings and
-newest-reprocessing-run rules in `tec_page_wrapper.md` §"Mode and SPOC
+newest-reprocessing-run rules in `inhouse_page_wrapper.md` §"Mode and SPOC
 families"). With local products: `--xml-dir … --fits-dir … --local-only`
 (zero network); without, the wrapper downloads into `--cache-dir`.
 
@@ -100,14 +100,14 @@ What each page panel and each of the 15 statistics exactly is:
 
 ```bash
 # 1) see the plan (parse + group + print, run nothing)
-./.venv/bin/python inhouse/tec_page_wrapper.py --csv tce_list.csv --dry-run
+./.venv/bin/python inhouse/inhouse_page_wrapper.py --csv tce_list.csv --dry-run
 
 # 2) the batch (default: DV-XML sectors, MAST as needed)
-./.venv/bin/python inhouse/tec_page_wrapper.py \
+./.venv/bin/python inhouse/inhouse_page_wrapper.py \
     --csv tce_list.csv --workdir <workdir> --nproc 8
 ```
 
-Key options (full table in `tec_page_wrapper.md` §3): `--xml-dir` /
+Key options (full table in `inhouse_page_wrapper.md` §3): `--xml-dir` /
 `--fits-dir` (repeatable, searched before MAST), `--cache-dir`, `--mode`,
 `--sectors`, `--local-only`, `--retries`, `--timeout-s` (per-job wall
 timeout, default 1800 s), `--label`, `--timing` (per-stage wall times in
@@ -189,7 +189,7 @@ ordering / fit-level differences. Per-row attribution:
 
 ## See also
 
-- `inhouse/docs/tec_page_wrapper.md` — the detailed in-house wrapper
+- `inhouse/docs/inhouse_page_wrapper.md` — the detailed in-house wrapper
   reference (CSV contract, full CLI, job outputs, mode/family rules,
   caveats, validation record)
 - `inhouse/docs/running_tec_pipeline.md` — the TEC pipeline

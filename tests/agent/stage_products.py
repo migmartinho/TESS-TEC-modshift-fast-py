@@ -41,7 +41,7 @@ import agent_env  # noqa: E402  (local tests/agent support module)
 
 REPO = agent_env.repo()
 sys.path.insert(0, os.path.join(REPO, "inhouse"))
-import tec_page_wrapper as tw  # noqa: E402
+import inhouse_page_wrapper as tw  # noqa: E402
 import tec_products  # noqa: E402
 
 
