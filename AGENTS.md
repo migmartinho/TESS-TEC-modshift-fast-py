@@ -10,6 +10,7 @@ When writing logic or evaluating signals, prioritize the following:
 - If you think you found a bug in the TEC pipeline, report before changing anything. We have to explore deeper these potential bugs.
 - The statistical tests of interest are: "Pri", "Sec", "Ter", "Pos", "FA1", "FA2", "FRed", "Pri-Ter", "Pri-Pos", "Sec-Ter", "Sec-Pos", "Odd-Evn", "DMM", "Shape", "TAT"
 - Table summarizing what these tests are: `inhouse/docs/stat_tests.md`.
+- A Threshold Crossing Event (TCE) is the base unit of analysis of a pipeline run. It is a transit-like signal detected by the TESS SPOC pipeline for a target in a given sector run. It should always be identified using the format <tic_id>-<planet-number>-S<sector-run>, where sector run can be a single number when the TCE comes from a single sector run (e.g., '6' for S6) or two numbers separated by a dash for a multisector run TCE (e.g., '14-86').
 
 ## System Architecture & Deployment
 - **Local Dev:** macOS Apple Silicon (M2 Max) with 96GB memory and using local LLMs.
