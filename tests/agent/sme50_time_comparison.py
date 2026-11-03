@@ -55,6 +55,56 @@ TEC_REQUIRED_MODSHIFT_STEPS = (
 _JOB_LINE = re.compile(
     r"^\[(\d+)/(\d+)\]\s+(ok|FAIL|skip\S*)\s+TIC(\d+)\s+p(\d+)\s+\S+\s+"
     r"\S+\s+([0-9.]+)s\b", re.MULTILINE)
+
+# Descriptive "#"-comment header written before the CSV header row
+# (style matches inhouse_50_stats.csv; documents every column).
+CSV_HEADER_COMMENT = """# =====================================================================
+# TESS-ExoClass SME-50 batch -- time comparison: in-house pipeline vs
+# TEC pipeline, ONE RUN PER PIPELINE PER (TIC, planet) ROW
+#
+# Question answered: for the same target, how long does each pipeline
+# take to produce the modshift page + its statistics?
+#
+# Identity / context columns:
+#   tic                 : TIC ID, zero-padded to 16 digits
+#   planet              : TCE planet number (1-based)
+#   n_sectors           : number of TESS sector blocks the target was
+#                         observed in (DV-XML sector blocks; identical on
+#                         both pipelines -- same input file)
+#   span_days           : time span (days) of the valid data
+#   tec_status          : status of this row in the TEC chain run
+#                         (ok / ok-vetted-out / error)
+#
+# In-house pipeline -- one run (the official batch pass that produced
+# the batch's inhouse stats CSV; rows hitting the driver timeout in that
+# pass carry their same-pass completion re-run time, not the timeout):
+#   inhouse_s           : wall time (seconds) of one in-house per-row job:
+#                         conditioning (alt + med) + two trapezoid fits +
+#                         two modshift pages/stats; warm local MAST cache,
+#                         no network
+#   inhouse_s_per_sector: inhouse_s / n_sectors
+#
+# TEC pipeline -- one run (the chain run; per-step wall_s from the
+# wrapper's summary.json):
+#   tec_core_s          : sum of the REQUIRED chain steps needed for the
+#                         modshift page + statistics (gather, dvts,
+#                         ses_mes, flux_triage, modshift1, modshift2)
+#   tec_full_s          : total job wall time (includes product
+#                         resolution/staging plus the optional report /
+#                         federation steps)
+#   tec_ses_mes_s       : wall time of the ses_mes step (reference)
+#   tec_core_s_per_sector: tec_core_s / n_sectors
+#
+# Derived:
+#   speedup_core        : tec_core_s / inhouse_s
+#
+# Provenance: the batch CSV, the in-house driver log(s), and the TEC
+# summary.json are the command-line inputs of the generating run
+# (batch_csv -> batch_csv --inhouse-log --tec-summary); this batch's
+# canonical artifacts live alongside this file in the batch's
+# comparison/ directory.
+# =====================================================================
+"""
 _SECTOR_BLOCKS = re.compile(
     r"sector blocks from DV XML:\s*\[(?P<blocks>[^\]]*)\]")
 _SPAN = re.compile(r"n=(\d+)\s+span=([0-9.]+)\s+d\s+valid=(\d+)")
@@ -191,6 +241,7 @@ def main(argv=None) -> int:
 
     cols = list(rows[0].keys())
     with open(args.out, "w", newline="", encoding="utf-8") as fh:
+        fh.write(CSV_HEADER_COMMENT)
         w = csv.DictWriter(fh, fieldnames=cols)
         w.writeheader()
         w.writerows(rows)
