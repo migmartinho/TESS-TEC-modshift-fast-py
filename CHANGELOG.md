@@ -13,6 +13,10 @@ disallowed (AGENTS.md).
 
 ## 2026‑11‑02
 
+### `runs/` cleaned up — superseded batch evidence moved to `runs/archive/`
+
+* On SME request, all 19 pre-SME-50 batch folders in `runs/` (10‑16 … 10‑27 15‑TCE comparison pairs, TEC reference/batch runs, run inputs, SME layout check, strata/ext chains, anchor probes; ~290 MB total) were **moved** (not deleted, same-filesystem `mv`) to `runs/archive/`, with a `runs/archive/README.md` explaining each folder. `runs/` now holds only the current analysis, `tec_chain_sme50_20261029/` (5.0 GB), plus `archive/`.
+* Consequence: `runs/<name>/…` paths cited in older docs/scripts now resolve under `runs/archive/<name>/`; quoted numbers are frozen conclusions and unaffected.
 ### Time-comparison CSV: single run per pipeline + documented column header
 
 * `runs/tec_chain_sme50_20261029/comparison/sme50_time_comparison.csv` rebuilt per SME request: **one run per pipeline** per (TIC, planet) row. `inhouse_s` is now the single official 2026-11-02 pass (44 ok rows of `/tmp/opencode/sme_batch/workdir_midtifix_batch.log` + the 6 same-pass timeout completions from `workdir_midtifix_pending1/5.log`). The ad-hoc `inhouse_s_run1`/`inhouse_s_run2` (two 2026-10-31 passes, pre/post DMM fix) and the undefined `inhouse_s_perf`/`speedup_core_perf` columns are dropped; `speedup_core` and `inhouse_s_per_sector` recomputed. A `#`-comment header now documents every column (style-matched to `inhouse_50_stats.csv`).
