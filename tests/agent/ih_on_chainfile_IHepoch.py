@@ -34,7 +34,7 @@ STATS = ("pri", "lr", "pos", "sec", "ter", "oe")
 out = {}
 for tic16, lab, page, p, to in PAIRS:
     f = os.path.join(
-        REPO, "runs", f"tec_chain_15tce_seeded_2026-10-26",
+        REPO, "runs", "archive", f"tec_chain_15tce_seeded_2026-10-26",
         f"{tic16}_p1_S{lab}_2min", "artifacts", "spocvet",
         f"sector{lab}", "S-1", str(int(tic16) // 1000),
         f"tess_trpzdfit_{tic16}_01_{IDX[page]}.txt")

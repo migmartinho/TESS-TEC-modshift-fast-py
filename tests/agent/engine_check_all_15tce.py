@@ -66,7 +66,7 @@ CHAIN = os.path.abspath(os.environ.get(
     "EC_CHAIN", os.path.join(SCRATCH, "chain_15tce_seeded")))
 ARTS = os.path.abspath(os.environ.get(
     "EC_ARTS", os.path.join(
-        REPO, "runs", "tec_chain_15tce_seeded_2026-10-26")))
+        REPO, "runs", "archive", "tec_chain_15tce_seeded_2026-10-26")))
 CSVF = os.path.abspath(os.environ.get(
     "EC_CSV", os.path.join(
         REPO, "data", "tec_run_inputs_10-15-2026_1056.csv")))
@@ -371,7 +371,7 @@ def main() -> None:
         jd = jobdir_of(tic16, lab, pn)
         # in-house production batch dir for the fit-gap column
         ih_art = os.path.join(
-            REPO, "runs", "inhouse_15tce_2026-10-26_framefix",
+            REPO, "runs", "archive", "inhouse_15tce_2026-10-26_framefix",
             "%s_S%s_2min" % (tic16, lab),
         )
         p_seed, to_seed = seed_params(jd)

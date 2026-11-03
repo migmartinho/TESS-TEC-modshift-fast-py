@@ -23,7 +23,7 @@ from c_gate_sim import c_phase, cpp_scan, ih_gate, load  # noqa: E402
 
 REPO = agent_env.repo()
 SCRATCH = agent_env.scratch()
-IH = REPO + "/runs/inhouse_15tce_2026-10-26_framefix"
+IH = REPO + "/runs/archive/inhouse_15tce_2026-10-26_framefix"
 
 TCE = {
     "0000000012938488": "14-86", "0000000038680052": "1-69",

@@ -31,7 +31,7 @@ sys.path.insert(0, os.path.join(_REPO, "inhouse"))
 import modshift_stats_csv as msc  # noqa: E402
 
 # A real production batch with 15 ok jobs (30 pages).
-BATCH = os.path.join(_REPO, "runs", "inhouse_15tce_2026-10-25_ticksfix")
+BATCH = os.path.join(_REPO, "runs", "archive", "inhouse_15tce_2026-10-25_ticksfix")
 SUMMARY = os.path.join(BATCH, "summary.json")
 
 

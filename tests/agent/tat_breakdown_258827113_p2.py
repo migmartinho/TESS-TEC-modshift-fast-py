@@ -58,7 +58,7 @@ TIC = "0000000258827113"
 PAGENO = 2  # the "p2" candidate row in the strata sample
 os.environ["EC_CHAIN"] = "/tmp/opencode/chain_s14_86_strata"
 os.environ["EC_ARTS"] = os.path.join(
-    REPO, "runs", "tec_chain_s14_86_strata_2026-10-27")
+    REPO, "runs", "archive", "tec_chain_s14_86_strata_2026-10-27")
 sys.path.insert(0, os.path.join(REPO, "tests", "agent"))
 sys.path.insert(0, os.path.join(REPO, "inhouse"))
 

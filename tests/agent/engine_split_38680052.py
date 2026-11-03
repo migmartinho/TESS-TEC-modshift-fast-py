@@ -6,12 +6,12 @@ import sys, os
 import numpy as np
 REPO = "/nobackupp19/msaragoc/work_dir/TESS-ExoClass"
 sys.path.insert(0, os.path.join(REPO, "inhouse"))
-TRPZ = (REPO + "/runs/tec_chain_15tce_seeded_2026-10-26/0000000038680052_p1_S1-69_2min/"
+TRPZ = (REPO + "/runs/archive/tec_chain_15tce_seeded_2026-10-26/0000000038680052_p1_S1-69_2min/"
         "artifacts/spocvet/sector1-69/S-1/38680/"
         "tess_trpzdfit_0000000038680052_01_2.txt")
 
 import json
-ihfit = json.load(open(REPO + "/runs/inhouse_15tce_2026-10-26_seedfix/"
+ihfit = json.load(open(REPO + "/runs/archive/inhouse_15tce_2026-10-26_seedfix/"
                        "0000000038680052_S1-69_2min/"
                        "modshift_0000000038680052_01_S1-69_2min_med.stats.json"))
 per = float(ihfit["period_days"]); epc = float(ihfit["epoch_days"])

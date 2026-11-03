@@ -8,7 +8,7 @@ import numpy as np
 
 REPO = "/nobackupp19/msaragoc/work_dir/TESS-ExoClass"
 sys.path.insert(0, os.path.join(REPO, "inhouse"))
-TRPZ = os.path.join(REPO, "runs/tec_chain_15tce_seeded_2026-10-26",
+TRPZ = os.path.join(REPO, "runs/archive/tec_chain_15tce_seeded_2026-10-26",
                     "0000000347538174_p1_S14-86_2min/artifacts/spocvet/",
                     "sector14-86/S-1/347538/tess_trpzdfit_0000000347538174_01_1.txt")
 
