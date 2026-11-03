@@ -34,12 +34,14 @@ Inputs (defaults: the official SME-50 comparison tables)
 The join key is ``(tic, planet)``; the 3 TEC gate (vetted-out) rows carry
 empty TEC statistics and land in the table as ``no_tec`` cells.
 
-Outputs (``--outdir``, default: the same comparison directory)
+Outputs (``--outdir``, default: the same comparison directory; the
+per-statistic figures go into ``<outdir>/figures/``)
 ---------------------------------------------------------------
 - ``sme50_relerror_cells.csv``    — the per-cell deviation table (``#`` block)
 - ``sme50_relerror_families.csv`` — per (branch, stat) summary + gates (``#`` block)
 - ``sme50_relerror_hist.csv``     — histogram bin counts per family/metric (``#`` block)
-- **one figure per statistic**, ``sme50_relerror_<Stat>.png`` — at the top:
+- **one figure per statistic**, ``sme50_relerror_<Stat>.png`` (in
+  ``<outdir>/figures/``) — at the top:
   the mean, std, median, MAD, min and max of the relative error, one block
   per page (alt | med); below: a 2x2 grid of histogram panels
   (top row alt / bottom row med; left column relative-error %, right column
@@ -486,7 +488,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             cmd, hist_docs))
         fh.write(hist.to_csv(index=False))
 
-    pngs = make_figure(cells, fig_data, args.outdir, base)
+    figdir = os.path.join(args.outdir, "figures")
+    os.makedirs(figdir, exist_ok=True)
+    pngs = make_figure(cells, fig_data, figdir, base)
 
     # ---- console summary ----------------------------------------------------
     print(f"TCEs joined: {len(ih)} | cells: {len(cells)}")
@@ -504,7 +508,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     print("\nwrote:")
     for p in (cell_path, fam_path, hist_path):
         print("  " + os.path.relpath(p, _REPO))
-    print("  " + os.path.relpath(os.path.join(args.outdir,
+    print("  " + os.path.relpath(os.path.join(figdir,
                                               f"{base}_relerror_<Stat>.png"), _REPO)
         + f"   (one figure per statistic: {len(pngs)} files, e.g. "
         + os.path.basename(pngs[0]))

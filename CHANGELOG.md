@@ -45,8 +45,14 @@ disallowed (AGENTS.md).
     classification row, Case 2c cross-reference, one-line answers, date line.
 * New evidence-harness scripts under `tests/agent/` (stored-artifact only, no
   re-runs of either pipeline): `case5_fit_equivalence.py`, `case5_whydiverge.py`,
-  `case5_ab_chainfit.py`. Outputs: `runs/tec_chain_sme50_20261029/comparison/`
-  `case5_fit_equivalence.csv`, `case5_whydiverge.txt`, `case5_ab_chainfit.txt`.
+  `case5_ab_chainfit.py`. Outputs: `runs/tec_chain_sme50_20261029/comparison/case5/`
+  (`case5_fit_equivalence.csv`, `case5_whydiverge.txt`, `case5_ab_chainfit.txt`).
+* Cleanup: `runs/tec_chain_sme50_20261029/comparison/` organized into subfolders —
+  the 15 per-statistic figures `sme50_relerror_<Stat>.png` moved to
+  `comparison/figures/` (and `inhouse/relerror_report.py` now writes figures there by
+  default; its CSV outputs stay in `comparison/`) and the three Case-5 A/B outputs
+  moved to `comparison/case5/` (`case5_fit_equivalence.py` writes there, creating the
+  folder if needed). All doc/citation paths updated to match.
 * Production-readiness consequence: after this decomposition the only open
   engineering item in the SME-50 batch is the `441808642 p1` med-page replay;
   the rest is SME policy (2a clause, 2b gate, 4a tie-break) plus the documented

@@ -51,7 +51,7 @@ REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 os.chdir(REPO)
 
 RUN = os.path.join(REPO, "runs", "tec_chain_sme50_20261029")
-OUT_CSV = os.path.join(RUN, "comparison", "case5_fit_equivalence.csv")
+OUT_CSV = os.path.join(RUN, "comparison", "case5", "case5_fit_equivalence.csv")
 
 # (tic16, planet) -- the Case-5 rows (small-amplitude tier + larger cluster),
 # per inhouse/docs/iterations/sme50_discrepancy_cases.md (2026-11-02).
@@ -216,6 +216,7 @@ def main() -> int:
                   f"{tf['To_days']:12.5f} {f['To_days']:12.5f} {d_to_h:8.4f}  "
                   f"{tf['depth_ppm']:9.3f} {f['depth_ppm']:9.3f} {d_dep_pct:7.2f}  "
                   f"{d_big_pct:7.2f} {d_lit_pct:7.2f}  {verdict}")
+    os.makedirs(os.path.dirname(OUT_CSV), exist_ok=True)
     with open(OUT_CSV, "w", newline="", encoding="utf-8") as fh:
         keys = sorted({k for r in rows_out for k in r})
         w = csv.DictWriter(fh, fieldnames=keys)

@@ -206,7 +206,7 @@ documented TEC defects (Case 2). On 2026-11-03 the per-row A/B vs the published
 `tess_trpzdfit` was run on all of them, and the old "fit-level residual on well-posed
 single-dip targets" framing is **retired**: these targets are multi-dip / long-period, and
 the residual decomposes into four sub-buckets below. Every number comes from stored,
-reproducible artifacts in `runs/tec_chain_sme50_20261029/comparison/` (scripts in
+reproducible artifacts in `runs/tec_chain_sme50_20261029/comparison/case5/` (scripts in
 `tests/agent/`): `case5_fit_equivalence.csv`, `case5_whydiverge.txt`,
 `case5_ab_chainfit.txt`.
 
