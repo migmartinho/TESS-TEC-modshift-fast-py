@@ -13,6 +13,31 @@ disallowed (AGENTS.md).
 
 ## 2026‑11‑02
 
+### Per-cell relative-error table + per-stat histograms for the SME-50 run
+
+* New `inhouse/relerror_report.py`: joins the official SME-50 comparison
+  tables (`inhouse_50_stats.csv` vs `tec_stats_50.csv`, key (tic, planet))
+  and, for every TCE x branch x statistic (1500 cells), gives the absolute
+  deviation and the **relative error normalized on the TEC output** — as a
+  fraction (`rel_err`) and as a percentage (`rel_err_pct`) — with per-cell
+  flags (`ok` / `both_zero` / `denom_zero` (TEC=0, rel undefined) / `no_tec`
+  (the 3 gate rows) / `no_ih`) and 1%/5% gate columns.
+* Per-statistic (branch x stat, 30 families) summary: median/p90/max |rel|,
+  the worst cell, within-1%/5% shares — and **histograms of both the
+  normalized (fixed log-scale % bins) and the un-normalized (per-family
+  quantile bins) deviations**.
+* Outputs (git-ignored `runs/`, with the standard `#` provenance blocks):
+  `runs/tec_chain_sme50_20261029/comparison/sme50_relerror_cells.csv`,
+  `sme50_relerror_families.csv`, `sme50_relerror_hist.csv`, and the panel
+  figure `sme50_relerror_hist.png` (15 stats x {relative %, absolute}).
+* Verified: 1500 cells — flags ok 1354 / both_zero 55 / denom_zero 1 /
+  no_tec 90; 81.1% of rel-defined cells within 1%, 92.6% within 5%; spot
+  checks reproduce the parity-report values (427240420 alt_pri +2.88%,
+  441808642 med_dmm TEC-zero, the four in-house-0 Odd-Evn stale-state cells
+  at -100%, 427240420/286380389 TAT both zero) and `rel_err` recomputes
+  from tec/ih with 0 mismatches.
+* Reusable for future batches via `--inhouse/--tec/--outdir/--stem`
+  (e.g. the upcoming S1-S98 benchmark).
 ### Built the S1-S98 2-min stratified benchmark sample (builder + first sample)
 
 * New `inhouse/build_bench_sample.py` — stratified sampler over the full SPOC
