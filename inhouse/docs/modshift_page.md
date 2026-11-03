@@ -649,8 +649,8 @@ cost‑centre table across the batch (`inhouse/docs/tec_page_wrapper.md` §3–4
 end‑to‑end wall is **3.0–19.6 s** (median 5.5 s) — flux conditioning is the
 largest single stage (≈1.8 s/job), the two trapezoid fits together are
 ≈2.9 s/job, and the two page renders + statistics ≈2.3 s/job
-(`runs/inhouse_15tce_2026-10-16/TIMING_REPORT.md`; current page-parity
-batch: `runs/inhouse_15tce_2026-10-25_ticksfix/`).
+(`runs/archive/inhouse_15tce_2026-10-16/TIMING_REPORT.md`; current page-parity
+batch: `runs/archive/inhouse_15tce_2026-10-25_ticksfix/`).
 
 **Model-builder = the chain's own minimiser (a self-contained port).**
 `trpz_fit` (`modshift_page.py` L710) was originally an independent
@@ -699,8 +699,8 @@ not a regression).
   per‑stage timing into each job's `summary.json` (and prints a cost‑centre
   table with `--timing`; `inhouse/docs/tec_page_wrapper.md` §3–4). A complete 15‑TCE
   2min batch run with per‐stage timings lives under
-  `runs/inhouse_15tce_2026-10-16/` (`summary.json` + `TIMING_REPORT.md`; the
-  latest parity batch is `runs/inhouse_15tce_2026-10-25_ticksfix/`).
+  `runs/archive/inhouse_15tce_2026-10-16/` (`summary.json` + `TIMING_REPORT.md`; the
+  latest parity batch is `runs/archive/inhouse_15tce_2026-10-25_ticksfix/`).
 
 ## 13. Batch statistics CSV (`modshift_stats.csv`)
 

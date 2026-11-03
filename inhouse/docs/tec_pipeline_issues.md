@@ -162,7 +162,7 @@ triage's own stochasticity) not yet isolated.
   window around each bad time → zero in‑transit points → the trapezoid fit
   cannot converge (reproduced in‑house as `KeyError(conv_ppm)`; documented in
   `inhouse/dvt_fluxes.py` module docstring and
-  `runs/tecref_10-16-2026/README.md` "Local sky caveat"). The production
+  `runs/archive/tecref_10-16-2026/README.md` "Local sky caveat"). The production
   pages for the same runs *keep* the transits (pri ≈ 42), i.e. production
   effectively does not excise — so the faithful local condition is
   skyline‑off (wrapper `--no-skyline`), which is now also the reference mode.
@@ -282,13 +282,13 @@ through `code/tec_chain_wrapper.py`, which per job:
 |-------|----------|
 | §1 stochastic fit | `pgmcmc.py` L816–859; `modshift_test.py` L488; draw table in `CHANGELOG.md` (2026‑10‑26); repro: "re‑draw only the fit" block above; 10 draws logged in `/tmp/alt_*.log`, `/tmp/seedA/B_*.log` |
 | §1 conditioning ruled out | in‑house `make_fluxes` alt vs chain SES `altDetrend`: mean\|Δ\|=3.6e‑08, corr 1.0, n=10439 (2026‑10‑26 session, anchor) |
-| §1 production parity | `data/tec-s1086-0000000064214215-00001_dvm_modshift.pdf` (42.3/5.83/2.91/1.56/3.27); `runs/tec_chain_15tce_2026-10-16/0000000064214215_S14-86_2min/spoc_modshift_row_{med,alt}.txt` |
+| §1 production parity | `data/tec-s1086-0000000064214215-00001_dvm_modshift.pdf` (42.3/5.83/2.91/1.56/3.27); `runs/archive/tec_chain_15tce_2026-10-16/0000000064214215_S14-86_2min/spoc_modshift_row_{med,alt}.txt` |
 | §2 ignored tolerances | `pgmcmc.py` L848–852; `OptimizeWarning: Unknown solver options: xtol, ftol` in every `steps/modshift{1,2}.log` |
 | §3 numpy 0‑d | `NP_PATCHES` in `code/tec_chain_wrapper.py`; reproduced `IndexError` trace in `/tmp/alt_rerun_*.log`; `modshift_test.py` L317–330 |
 | §3 `<cmath>` | `modshift.cpp` L11–15 vs L1493; `tec_chain_wrapper.py` L361–364 |
 | §3 self‑deletion | `modshift.cpp` L1211–1215 |
-| §3 skyline degeneracy | `inhouse/dvt_fluxes.py` docstring (repro `KeyError(conv_ppm)`); `runs/tecref_10-16-2026/README.md` §Local sky caveat; `skyline_spoc.py` L99–126 |
-| §4 S{sector} | `dvts_bulk_resamp.py` `S{0:02d}` write; `ses_mes_stats.py` L304; `modshift_test.py` L310/L407; 2026‑10‑23 failure: `runs/tec_chain_15tce_2026-10-23/README.md` |
+| §3 skyline degeneracy | `inhouse/dvt_fluxes.py` docstring (repro `KeyError(conv_ppm)`); `runs/archive/tecref_10-16-2026/README.md` §Local sky caveat; `skyline_spoc.py` L99–126 |
+| §4 S{sector} | `dvts_bulk_resamp.py` `S{0:02d}` write; `ses_mes_stats.py` L304; `modshift_test.py` L310/L407; 2026‑10‑23 failure: `runs/archive/tec_chain_15tce_2026-10-23/README.md` |
 | §4 cadence | `ses_mes_stats.py` L326; `tec_make_params.py` L61/L86; 50‑min degeneration A/B in `inhouse/dvt_fluxes.py::_auto_resamp` docstring |
 | seed fix + validation | per‑TCE seed in `code/modshift_test.py` (commit `0cec43e`); `tests/agent/tec_ref_verify_anchor.py`, `tests/agent/tec_ref_compare_15tce.py`; `/tmp/opencode/chain_anchor_seeded/` (deterministic: two re‑runs bit‑identical at 42.3294/42.9170) |
 | §5.8 SES wall time | `/tmp/opencode/chain_15tce_seeded/summary.json` (7× `ses_mes` FAIL, `rc=None`, `wall_s≈600.01`; completed jobs 132.92–590.77 s per `summary.json`); `steps/ses_mes.log` of 12938488 (cut mid‑detrend, `fluxts_conditioning.py:40` warning) |

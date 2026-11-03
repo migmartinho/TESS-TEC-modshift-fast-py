@@ -26,7 +26,7 @@ Rationale for the three options considered:
 - **Parity:** seeded TEC chain (official reference path, `--no-skyline`,
   seeded per-TCE fit) vs in-house batch, 8 paged TCE×2 iterations
   (`/tmp/opencode/chain_15tce_seeded/` vs
-  `runs/inhouse_15tce_2026-10-25_ticksfix/`):
+  `runs/archive/inhouse_15tce_2026-10-25_ticksfix/`):
 
   | TCE (S14‑86) | vs 10‑16 TEC ref (max headline Δ) | vs in‑house (max headline Δ) |
   |---|---|---|

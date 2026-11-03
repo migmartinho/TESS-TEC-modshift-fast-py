@@ -215,9 +215,9 @@ conditioning, the trapezoid fit and the page render (per detrend), plus the
 driver total and interpreter overhead; with `--timing`, `summary.json` folds
 each job's `timing` block in and the wrapper prints a batch cost‑centre table
 (min/median/mean/max/sum per stage + end-to-end driver wall). A full 15-TCE
-2min run with timings lives under `runs/inhouse_15tce_2026-10-16/`
+2min run with timings lives under `runs/archive/inhouse_15tce_2026-10-16/`
 (`summary.json` + `TIMING_REPORT.md`); the current page-parity batch is
-`runs/inhouse_15tce_2026-10-25_ticksfix/`.
+`runs/archive/inhouse_15tce_2026-10-25_ticksfix/`.
 
 ## 5. Notes and caveats
 

@@ -14,10 +14,10 @@ So the in-house run is **~60–100× faster per TCE**, and the gap is a
 property of the *architecture*, not of Python-vs-C++ (see §"What it is not").
 
 Evidence:
-- `runs/inhouse_15tce_2026-10-26_framefix/summary.json` (`wall_s` per job)
+- `runs/archive/inhouse_15tce_2026-10-26_framefix/summary.json` (`wall_s` per job)
   and per-job `timing.json` (per-stage split: conditioning 2.1–3.7 s,
   fits 1.4–11.2 s, pages 2.1–12.0 s).
-- `runs/tec_chain_15tce_seeded_2026-10-26/README.md` (chain batch run +
+- `runs/archive/tec_chain_15tce_seeded_2026-10-26/README.md` (chain batch run +
   retry round with `--req-timeout 3600`).
 - `inhouse/docs/tec_pipeline_issues.md` §5.8 (SES wall time 132.92–590.77 s;
   7× `ses_mes` FAIL at `wall_s≈600.01`; "per-visit work is serial and
@@ -107,5 +107,5 @@ the 15-TCE chain batch needed a **second run** (`--req-timeout 3600`,
 - Production/oracle decision: `inhouse/docs/decision_inhouse_vs_tec.md`
 - TEC chain issue catalogue: `inhouse/docs/tec_pipeline_issues.md`
   (§2 tolerances, §5.4 grid handoff, §5.8 SES wall time)
-- Measurements: `runs/inhouse_15tce_2026-10-26_framefix/`,
-  `runs/tec_chain_15tce_seeded_2026-10-26/`
+- Measurements: `runs/archive/inhouse_15tce_2026-10-26_framefix/`,
+  `runs/archive/tec_chain_15tce_seeded_2026-10-26/`
