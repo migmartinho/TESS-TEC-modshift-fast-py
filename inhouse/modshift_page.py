@@ -239,7 +239,7 @@ def _center_and_geometry(t: np.ndarray, flux: np.ndarray, model: np.ndarray,
         # NOTE (2026-10-26 edge-behavior audit): C++ mirrors the window when
         # the deviant blob is found on one side (modshift.cpp L219-222);
         # that fallback is part of the reported gate-scan defect and was
-        # removed here (see decision_inhouse_vs_tec.md, "Edge-behavior
+        # removed here (see inhouse/docs/iterations/decision_inhouse_vs_tec.md, "Edge-behavior
         # audit").  It is also unreachable for this engine -- the
         # trapezoid is centered on the epoch, so the deviant blob always
         # surrounds phase 0 and the gate satisfies tstart < 0 < tend
@@ -357,7 +357,7 @@ def _do_shift(t: np.ndarray, flux_rel: np.ndarray, model_rel: np.ndarray,
     # <=0.065).  Co-response check under right-in-transit flux
     # perturbations: tests/agent/tat_sminus1_perturb.py.  Disposition
     # (keep the ported behavior, 2026-10-26 audit):
-    # inhouse/docs/decision_inhouse_vs_tec.md.
+    # inhouse/docs/iterations/decision_inhouse_vs_tec.md.
     startti = endti = 0
     sw1 = 0
     for j in range(n):

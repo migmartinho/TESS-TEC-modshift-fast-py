@@ -3,7 +3,7 @@
 **Status:** finding, ready to forward to the TEC team (2026-10-26).
 Project policy: TEC statistics are the reference for our port, but suspected
 TEC bugs are **reported upstream, not replicated in our code**
-(`inhouse/docs/decision_inhouse_vs_tec.md`).
+(`inhouse/docs/iterations/decision_inhouse_vs_tec.md`).
 
 **One paragraph:** the transit-asymmetry statistic (TAT / `siglr`) measures
 the ingress side of a transit against the egress side, each with its own noise
@@ -119,7 +119,7 @@ The out-of-bounds access is L717 executed with `j = −1`:
   genuine in-transit terms there; measured impact ≤ ~0.1 in TAT (above),
   inside the batch parity band (TAT gaps ≤ 0.065). This is documented in
   the code (`PARITY CRITICAL` block) and in
-  `inhouse/docs/decision_inhouse_vs_tec.md` ("Edge-behavior audit").
+  `inhouse/docs/iterations/decision_inhouse_vs_tec.md` ("Edge-behavior audit").
 - Reproducer scripts (run the as-is C++ binary + our engine; read-only):
   `tests/agent/gate_branch_probe.py`, `tests/agent/tat_sminus1_perturb.py`.
 

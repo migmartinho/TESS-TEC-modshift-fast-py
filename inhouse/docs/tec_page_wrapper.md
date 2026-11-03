@@ -14,7 +14,7 @@
 > Reference condition for the chain wrapper: `--no-skyline`, and a
 > required-step wall cap (`--req-timeout`) set **above** the per-TCE
 > `ses_mes` wall time (2026-10-26: 7/15 TCEs exceeded 600 s) — see
-> `inhouse/docs/tec_pipeline_issues.md` §5.8 and §6.
+> `inhouse/docs/iterations/tec_pipeline_issues.md` §5.8 and §6.
 >
 > Page suffixes (both wrappers, both iterations): `_med` = median detrend
 > (iteration 1), `_alt` = altDetrend (iteration 2).
@@ -254,7 +254,7 @@ each job's `timing` block in and the wrapper prints a batch cost‑centre table
     `tess…s0055…vt.fits` + the two (non-SPOC-named) S75/S82 products —
     **bit-identical** page statistics (fit block, full stat vector,
     flags) to the single-page reference runs
-    (`inhouse/docs/comparison_TIC64214215.md`) for the identical configuration;
+    (`inhouse/docs/iterations/comparison_TIC64214215.md`) for the identical configuration;
   - `mode=ffi`, run S55: seed XML = the FFI S55 `hlsp…dvr.xml`
     (`pipelineTaskId` 3870) + FFI S55 `hlsp…vt.fits`, valid separate
     product set in its own folder;

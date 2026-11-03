@@ -30,7 +30,7 @@ actually consumed (all provenance-verified on the published tess arrays):
 
   3. the tstart/tend gate (C++ MAIN L197-228 stride-2 scan + L219-222
      mirror fallback): ALREADY REPORTED upstream as a TEC defect (see
-     inhouse/docs/tec_modshift_gate_bug.md) and dispositioned NOT ported.
+     inhouse/docs/iterations/tec_modshift_gate_bug.md) and dispositioned NOT ported.
      The in-house min/max gate stays; the residue on this row (~1 % on
      Pri, 0.3-0.6 ppm-class depsig) sits inside that documented class.
 
@@ -430,7 +430,7 @@ def main() -> None:
     # dispositioned-not-ported gate (stride-2 scan + mirror).  If it
     # reproduces the published TEC values (and the in-house A/B values sit
     # between them, with the gap explained by the gate window), the residual
-    # on this row is inside the reported gate class (tec_modshift_gate_bug.md).
+    # on this row is inside the reported gate class (inhouse/docs/iterations/tec_modshift_gate_bug.md).
     PUB = {"alt": (927.0887, 56.8493), "med": (772.7310, 69.9843)}
     for pg in ("alt", "med"):
         f = fits[pg]

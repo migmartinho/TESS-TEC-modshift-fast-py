@@ -6,7 +6,7 @@
 **Framing.** TEC statistics are the reference for our port. Where we can show that a
 published TEC number is a by‑product of a defect in `code/modshift.cpp`, project policy
 is to **report it and not replicate it in our engine** (we compute the well‑posed value
-on those cells) — `inhouse/docs/decision_inhouse_vs_tec.md`. This document consolidates
+on those cells) — `inhouse/docs/iterations/decision_inhouse_vs_tec.md`. This document consolidates
 all four confirmed TEC‑side issues plus one under‑specified interface, in order of
 impact. Each entry gives: the code (line‑cited), what it does vs. what it should do,
 1–2 measured examples, and where the reproduction lives.
@@ -99,7 +99,7 @@ gap on that row.
 **Reproduce:** `tests/agent/c_gate_sim.py` (exact scan simulation; reproduces the
 binary's gates 1:1), `tests/agent/d_gate_inventory.py` (per‑page table: 22 of 30 pages
 disagree, 19 by exactly one in‑transit point), `tests/agent/s1_flux_parity_427240420.py`.
-Full detail + suggested fix: `inhouse/docs/tec_modshift_gate_bug.md`.
+Full detail + suggested fix: `inhouse/docs/iterations/tec_modshift_gate_bug.md`.
 
 ---
 
@@ -147,7 +147,7 @@ upstream, with a TAT re‑baseline, since published values inherit the term.
 
 **Reproduce:** `tests/agent/gate_branch_probe.py` (shows `startti = −1` on all 30
 pages), `tests/agent/tat_sminus1_perturb.py`. Full detail + suggested fixes:
-`inhouse/docs/tec_tat_oob_bug.md` (status "ready to forward", 2026‑10‑26).
+`inhouse/docs/iterations/tec_tat_oob_bug.md` (status "ready to forward", 2026‑10‑26).
 
 ---
 
@@ -203,7 +203,7 @@ comparison — `… || data[i+midti].phase > results.seclowtime+widthfac*tend+pe
 **Reproduce:** `tests/agent/secband_clause_ab_sweep.py` (the table above),
 `tests/agent/secband_clause_probe_219777401.py` (single‑row mechanism),
 `tests/agent/secband_plus_copy_sweep.py` (signature screen across the 27 residual
-rows). Full detail: `inhouse/docs/tec_modshift_secplus_clause_bug.md`.
+rows). Full detail: `inhouse/docs/iterations/tec_modshift_secplus_clause_bug.md`.
 
 ---
 
@@ -259,7 +259,7 @@ All other statistics on these rows are within ~2 %.
 
 **Where it lives:** instrumented build source `tests/agent/modshift_dbg.cpp` (built
 binary kept under `/tmp/opencode/dbg/`); measured evidence:
-`inhouse/docs/sme50_modshift_parity_report.md` §§ 5.3 and 6.2.
+`inhouse/docs/iterations/sme50_modshift_parity_report.md` §§ 5.3 and 6.2.
 
 ---
 
@@ -295,7 +295,7 @@ FA1 threshold and no verdict‑level statistic (Pri, DMM, feature existence) eve
 changes.
 
 **Reproduce:** `inhouse/sme50_residual_rootcause.py` (per‑row dip‑structure
-classification); context: `inhouse/docs/sme50_modshift_parity_report.md` § 6.1.
+classification); context: `inhouse/docs/iterations/sme50_modshift_parity_report.md` § 6.1.
 
 ---
 

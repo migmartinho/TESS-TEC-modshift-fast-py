@@ -477,7 +477,7 @@ while a **significant secondary** at phase ≈ 0.50 is flagged on both pages
 (`Sec 5.25 / 8.26`, `Ter 2.82 / 2.62`, `Pos 1.57 / 2.23`, `FA1 4.70`, `FA2 1.94–1.95`,
 `FRed 1.06 / 1.12`, `Odd‑Evn 2.74 / 1.19`, `DMM 0.985 / 0.97`, `Shape 0.068 / 0.055`,
 `TAT 0.395 / 1.25` — TAT is the To-sensitive one, see §12 and
-inhouse/docs/comparison_TIC64214215.md §7.1). Flags: `Sec`, `Sec–Ter`, `Sec–Pos`.
+inhouse/docs/iterations/comparison_TIC64214215.md §7.1). Flags: `Sec`, `Sec–Ter`, `Sec–Pos`.
 
 ---
 
@@ -515,7 +515,7 @@ inhouse/docs/comparison_TIC64214215.md §7.1). Flags: `Sec`, `Sec–Ter`, `Sec�
   statistic on the page — its numerator is the difference of two correlated
   ~full-depth half-transit measurements, so a sub-second epoch spread between
   independently fitted epochs can change it from 0.03 to ~1 while every other
-  statistic moves < 1 % (see inhouse/docs/comparison_TIC64214215.md §7.1).
+  statistic moves < 1 % (see inhouse/docs/iterations/comparison_TIC64214215.md §7.1).
 
 ---
 
@@ -554,7 +554,7 @@ phase ≈ 0.50, i.e. the pipeline's albedo/dayside candidate, `calbedo` ≈
 183–420 ppm) is seed-robust.
 
 **Agreement with the real TEC output for this TCE** (full tables, timing and
-verdict in `inhouse/docs/comparison_TIC64214215.md`):
+verdict in `inhouse/docs/iterations/comparison_TIC64214215.md`):
 
 | | mine (this page) | TEC pipeline | engine vs C++ *with TEC's own model/To* |
 |---|---|---|---|
@@ -612,7 +612,7 @@ pipeline modshift stage: **4.32 s (it1) + 4.65 s (it2) = 8.97 s** for fit +
 C++ + gnuplot per iteration, *excluding* the flux-conditioning stage that the
 engine includes. So the standalone path is ≈1.6× faster than the pipeline's
 modshift stage alone for one TCE — a modest gain, not an order of magnitude
-(see `inhouse/docs/comparison_TIC64214215.md` §8–9 for the measured breakdown and the
+(see `inhouse/docs/iterations/comparison_TIC64214215.md` §8–9 for the measured breakdown and the
 run-TEC-vs-use-page verdict at scale).
 
 **Fair batch comparison — “up to the modshift page” only (2026-10-27).**
@@ -692,7 +692,7 @@ not a regression).
 - **Reference parity.** With TEC's own fitted model + To, the engine
   reproduces the C++ `modshift` outputs to 0.01–1 % on the core statistics,
   10⁻⁵ % on the FA thresholds and <0.0015 % on the odd/even class depths
-  (`inhouse/docs/comparison_TIC64214215.md` §5). End‑to‑end (own fit, same seeds) the
+  (`inhouse/docs/iterations/comparison_TIC64214215.md` §5). End‑to‑end (own fit, same seeds) the
   self‑contained model‑builder now closes the independent‑fit delta — the page
   matches the chain to ≤ 0.01 on the core stats on the production grid (§11).
 - **Batch repro & timing.** `tec_page_wrapper.py` folds the driver's

@@ -23,7 +23,7 @@ and prints, per batch row and branch (med = trpzdfit ``_1``, alt = ``_2``):
 
   * C++ geometry    vs the in-house geometry (deviants within +/-0.25P only,
                      min/max of that set, NO mirror -- the deliberate
-                     in-house deviation, decision_inhouse_vs_tec.md)
+                     in-house deviation, inhouse/docs/iterations/decision_inhouse_vs_tec.md)
   * C++-exact DMM   vs the TEC page value (spoc_modshift* txt, field 6)
                      vs the in-house stats.json DMM
 

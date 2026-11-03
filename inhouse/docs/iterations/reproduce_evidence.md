@@ -2,7 +2,7 @@
 
 How to re-run every piece of evidence behind the
 "in-house = production, TEC chain = oracle" decision
-(`inhouse/docs/decision_inhouse_vs_tec.md`) on this node or another.
+(`inhouse/docs/iterations/decision_inhouse_vs_tec.md`) on this node or another.
 
 **Principle** (2026-10-27, hardening #4): no script in the evidence
 chain hard-codes a machine-specific path that is not overridable.
@@ -83,7 +83,7 @@ Bench: 0.703 s -> 0.163 s on the 6 pages (4.3x), NaN -> fallback loop.
 - `tests/agent/c_gate_sim.py` — the tstart/tend scan defect on the
   347538174 alt page (simulated C++ scan vs in-house model-faithful
   gate; variant file for the real binary).  Full report:
-  `inhouse/docs/tec_modshift_gate_bug.md`.
+  `inhouse/docs/iterations/tec_modshift_gate_bug.md`.
 - `tests/agent/d_gate_inventory.py` — same comparison, all 15 TCEs x 2
   pages at each page's in-house production (P, To); writes
   `$TEC_SCRATCH/gate_inventory_15tce.json`.
@@ -96,7 +96,7 @@ Bench: 0.703 s -> 0.163 s on the 6 pages (4.3x), NaN -> fallback loop.
 .venv/bin/python tests/agent/tat_sminus1_perturb.py
 ```
 Run the as-is C++ binary on the s=-1 perturbed inputs; writes under
-`$TEC_SCRATCH/tat_perturb`.  Report: `inhouse/docs/tec_tat_oob_bug.md`.
+`$TEC_SCRATCH/tat_perturb`.  Report: `inhouse/docs/iterations/tec_tat_oob_bug.md`.
 
 ## 7. Out-of-batch S14-86 sample (wave 1 + class-stratified wave 2)
 
@@ -170,7 +170,7 @@ EC_OUT=$TEC_SCRATCH/engine_check_s14_86_strata.json \
    (`219788862`, `259002982`; borderline `461498857`) push the TEC
    chain's `ses_mes` past 1 h; raise `--req-timeout` (7200 s) and drop
    `--nproc` (8) for re-runs of those rows (recorded in
-   `inhouse/docs/tec_pipeline_issues.md` §5.9 + §1 extension: a
+   `inhouse/docs/iterations/tec_pipeline_issues.md` §5.9 + §1 extension: a
    flux-triage decision *flipped between two identical chain runs*).
 3. **CPU starvation, not defect.** The in-house trapezoid minimizer is
    O(restarts x maxfev x oN x samplen) numpy; on 2-6k-transit TCEs it is
@@ -432,7 +432,7 @@ few‑transit signals the two optimizers settle in different local minima.
   10 rows moved from divergent to clean (incl. 417604820, 199162630, 63126950 p1,
   399787571, 459873029); 3 rows are TEC gate rows (no TEC stats, policy — §9);
   the 29 residual rows are characterized in
-  `inhouse/docs/sme50_modshift_parity_report.md` §5–§6 (systematic
+  `inhouse/docs/iterations/sme50_modshift_parity_report.md` §5–§6 (systematic
   DMM‑up/TAT‑down bias in off‑anchor/multi‑dip systems; OE boundary;
   EB‑like multi‑stat clusters; TEC‑degenerate 0.0 stats). Evidence bundle:
   `runs/tec_chain_sme50_20261029/comparison/` (post‑fix stats tables + full

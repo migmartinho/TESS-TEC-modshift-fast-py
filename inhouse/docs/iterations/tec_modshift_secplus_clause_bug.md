@@ -8,7 +8,7 @@ below and in `tests/agent/secband_clause_ab_sweep.py` (A/B replay) and
 
 **Disposition (pending SME):** identical decision class to the reported
 `tstart/tend` gate defect
-(`inhouse/docs/tec_modshift_gate_bug.md`) — either (i) adopt the C++-actual
+(`inhouse/docs/iterations/tec_modshift_gate_bug.md`) — either (i) adopt the C++-actual
 clause semantics in the in-house engine for full parity, or (ii) keep the
 *intended* three-copy semantics and document the divergence on the affected
 rows. In-house currently implements the intended semantics (see
@@ -134,7 +134,7 @@ cells) is **ruled out** (CXX ≡ IH).  Adopting the C++-actual clause can
 therefore close the rows `137205922 p1` and `219777401 p1` outright
 (23 → 25/50 full parity), and (together with the gate re-disposition)
 `427240420`; `137205922 p2` stays residual in a different class (fit /
-tie-break) per `inhouse/docs/sme50_modshift_parity_report.md`.
+tie-break) per `inhouse/docs/iterations/sme50_modshift_parity_report.md`.
 
 ## Why in-house deliberately differs
 
@@ -145,7 +145,7 @@ more well-defined choice; it is flagged in-code
 (`inhouse/modshift_page.py` L502–L524).  Whether to replicate the C++
 actual behavior in order to match the TEC-published statistics on the
 affected rows is a disposition call for the SME, per the same policy that
-governed the gate defect (see `inhouse/docs/decision_inhouse_vs_tec.md`).
+governed the gate defect (see `inhouse/docs/iterations/decision_inhouse_vs_tec.md`).
 
 ## Suggested fix (upstream, for the TEC team)
 
