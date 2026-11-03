@@ -13,6 +13,27 @@ disallowed (AGENTS.md).
 
 ## 2026‑11‑02
 
+### Corrected the in-house bullet in the SME-50 parity report to name the official pass
+
+* Determined from repo evidence (CHANGELOG timeline + artifact timestamps +
+  the timing-CSV rebuild entry) that the **official in-house pass is the
+  2026‑11‑02 round** (`workdir_midtifix` batch): 44 ok jobs in the batch log
+  (Nov 1 23:53–23:55), 6 same-pass timeout completions (Nov 2 00:21–00:24),
+  `summary.json` Nov 2 00:24, official comparator output Nov 2 00:30
+  (269 diffs, 23/50 full parity). The two 2026‑10‑31 in-house passes (after
+  the §4 fit fix; pre-/post-DMM-sign-fix) were intermediate rounds — the
+  2026‑11‑02 timing-CSV entry explicitly drops their timing columns ("ad-hoc
+  `inhouse_s_run1`/`inhouse_s_run2` (two 2026‑10‑31 passes, pre/post DMM
+  fix) … dropped"), and their comparison snapshots survive as
+  `*_pre20261102.*`.
+* The parity report's "How each engine was run" **In-house** bullet still
+  attributed the run to the 2026‑10‑31 re-run (workdir
+  `/tmp/opencode/sme_batch/workdir`); it now names the 2026‑11‑02 round as
+  the official pass (50/50 = 44 ok + 6 pending-log completions), marks the
+  10‑31 re-runs as intermediate rounds, and points at the durable location
+  `runs/tec_chain_sme50_20261029/inhouse/`.
+* The §9 reproduction recipe was left as-is: its `--workdir` is a fresh
+  output directory for a re-run, which it legitimately is.
 ### Fixed the TEC driver name in the SME-50 parity report
 
 * `iterations/sme50_modshift_parity_report.md`, "How each engine was run",

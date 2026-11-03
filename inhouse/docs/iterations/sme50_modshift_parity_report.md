@@ -102,8 +102,13 @@ that class, annotate those rows with "engine‑differences pending".
   job dirs + summaries under `runs/tec_chain_sme50_20261029/tec/` (47 of 50 rows produced stats; the 3
   gate rows in §6.3 produced triage only).
 * **In‑house:** `inhouse/tec_page_wrapper.py` per‑row jobs (`--dvt` flux path,
-  same detrend/resampling as before), workdir `/tmp/opencode/sme_batch/workdir`
-  (re‑run 2026‑10‑31 with the §4 fit fix; 50/50 ok).
+  same detrend/resampling as before). **Official pass: the 2026-11-02 round**
+  (after the §6.1 midti-anchor + constants fixes) — 50/50 jobs: 44 ok in the
+  batch log, plus 6 same-pass timeout completions from the pending-log re-runs.
+  The two 2026-10-31 re-runs (after the §4 fit fix, and after the DMM-sign fix)
+  were intermediate rounds (their comparison snapshots are kept as `*_pre20261102.*`).
+  Durable job dirs, `summary.json` and driver logs:
+  `runs/tec_chain_sme50_20261029/inhouse/`.
 * **Comparison harness:**
   `inhouse/batch_stats_csv.py` (in‑house table),
   `inhouse/tec_stats_table.py` (TEC table in the same layout),
