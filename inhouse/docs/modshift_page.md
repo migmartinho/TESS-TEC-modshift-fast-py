@@ -372,12 +372,15 @@ x‑ticks, exactly at `centre − T14/P`, `centre`, `centre + T14/P`.
 **Centres (`centre`):**
 - **Primary / Odd / Even** — exactly **phase 0.0** (the folded reference
   transit), so the middle tick reads `0.000`. The data are already folded to
-  this transit; the model’s dip centre (midpoint of its flat bottom) is
-  placed on 0.0.
+  this transit, and the model is drawn at its **native phase** (the C++
+  `plot 'outfile1.dat' u 1` construction — no dip-centre re-centring), so
+  the model’s x positions are the retained data’s x positions and the model
+  rides the data, exactly as on the TEC pages.
 - **Secondary / Tertiary / Positive** — the **visible extremum in the binned
   curve** (lowest bin, or highest bin for Positive) within ±0.5·T14/P of the
-  engine’s χ²‑detected feature phase; the model’s dip centre is placed on it,
-  so the model sits on the data, and a noise bin far away cannot capture the
+  engine’s χ²‑detected feature phase; the model is shifted by **exactly that
+  feature phase** (the C++ `u ($1 + lowtime/period)` construction — no
+  dip-centre re-centring), and a noise bin far away cannot capture the
   centre.
 
 **Models:**
