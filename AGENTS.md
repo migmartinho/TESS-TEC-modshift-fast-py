@@ -30,7 +30,7 @@ When writing logic or evaluating signals, prioritize the following:
 - `code/` - Contains TEC's pipeline code. Treat the `code/` and `doc/` directories as strictly READ-ONLY. Do not attempt to refactor or modify the ground-truth TEC pipeline UNLESS I SAY SO.
 - `doc/` - Contains TEC's pipeline documentation.
 - `inhouse/` - Contains our code and documentation.
-- `inhouse/docs/` - Useful documentation. `inhouse/docs/running_tec_pipeline.md` explains how to run the TEC pipeline; `inhouse/docs/modshift_page.md` explains the modshift page that our code produces; `inhouse/docs/tec_page_wrapper.md` explains how to run the TEC pipeline wrapper code that we have written.
+- `inhouse/docs/` - Useful documentation. `inhouse/docs/running_tec_pipeline.md` explains how to run the TEC pipeline; `inhouse/docs/modshift_page.md` explains the modshift page that our code produces; `inhouse/docs/inhouse_page_wrapper.md` explains how to run the TEC pipeline wrapper code that we have written.
 - `scripts/` - Shell scripts needed for environment installation, along with miscellaneous scripts. 
 - `tests/` - Contains test scripts. `tests/agent` contains scripts created by AI agent.
 - `runs/` - Output from running the code. Results of runs for both inhouse pipeline and TEC should be stored here and not any temporary directory. Only intermediate files and data should go into a temporary directory.
