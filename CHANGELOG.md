@@ -13,6 +13,28 @@ disallowed (AGENTS.md).
 
 ## 2026‑11‑02
 
+### New: case-level digest of the SME-50 in-house vs TEC discrepancies
+
+* `inhouse/docs/iterations/sme50_discrepancy_cases.md`: short case-level digest
+  classifying every in-house vs TEC difference in the official 50-row batch into
+  six cases, each with a plain explanation, 1–2 verified TCE examples, and a
+  disposition: (1) RNG-stream/basin choice — was our port bug, fixed and
+  bit-verified (closed); (2) documented TEC defects — clause, gate, stale-state
+  (reported, not ported; SME disposition pending); (3) our port gaps found and
+  fixed this campaign — DMM sign, midti constants, TAT anchor (closed, 50/50
+  re-verified); (4) undecided policy — sec/ter/pos tie-break, one-sided gating,
+  clause choice, gate policy (SME decision-gated); (5) fit-level residuals on
+  well-posed targets (the genuinely open work; per-row A/B replay is next);
+  (6) >1% relative but passing the comparator's |d| ≤ 0.05 absolute leg
+  (convention; parity holds). The two relative-error denominator conventions
+  (on-TEC vs on-max) and the comparator's absolute leg are made explicit
+  throughout.
+* Headline: official tally 23/50 full parity; 179 official diff cells, 100%
+  attributed (zero unexplained); the 267-cell ">1% relative" census = 178
+  official failures + 89 absolute-leg passes. Nothing is deprecated: every cell
+  recomputes from stored inputs; only the Case 2c stale-state cells carry an
+  unreliable (TEC-side) published value, which is annotated rather than matched.
+
 ### Relerror figures: text legend replaced by color-rectangle legend (user feedback)
 
 * `inhouse/relerror_report.py`: the prose bar-color legend line under the
