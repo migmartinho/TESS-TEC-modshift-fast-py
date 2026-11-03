@@ -17,7 +17,9 @@
   not the subject of our iterations): the confirmed-defect reports (gate
   mirror, TAT out-of-bounds term, `+period` clause), the consolidated SME
   handoff report, and the TEC pipeline issues catalogue
-- `iterations/` — our engine's worklog: the SME-50 parity report, per-TCE
-  case studies, decision records, the evidence trail, and speed analyses
+- `iterations/` — our engine's worklog: the SME-50 parity report, the
+  **production readiness plan** (benchmark design, acceptance gates,
+  phase sequencing through shadow run), per-TCE case studies, decision
+  records, the evidence trail, and speed analyses
 
 All paths cited in the docs are relative to the repository root.
