@@ -13,6 +13,34 @@ disallowed (AGENTS.md).
 
 ## 2026‑11‑02
 
+### uv dependency audit: declared what the codebase uses, pruned venv to the lock
+
+* AST-level import sweep of `inhouse/`, `tests/`, `scripts/`, and `code/`
+  (TEC pipeline) established the actual third-party surface:
+  `numpy`, `scipy`, `matplotlib`, `astropy`, `astroquery`, `lightkurve`,
+  `h5py`, `statsmodels`, `spectrum` (TEC: `code/fluxts_conditioning.py`),
+  `pyyaml` (`inhouse/config.py`), `requests` (`inhouse/tec_products.py`),
+  and `pytest` (`tests/agent/test_engine_parity.py`).  (`httplib` /
+  `urllib2` / `urlparse` imports are Py2-era TEC legacy, not py3 packages.)
+* `pyproject.toml` now declares **exactly** the used runtime deps: added
+  `pyyaml>=6.0.3` and `requests>=2.34.2` via `uv add` (both previously
+  reached the venv only transitively via lightkurve/astroquery); all
+  previously declared deps were confirmed in use (none removed).
+* New `[dependency-groups] dev = ["pytest>=9.2.0"]` via
+  `uv add --group dev pytest` — test tooling is now declared, not ad-hoc.
+* `uv sync` aligned `.venv` with `uv.lock` (90 packages): removed the 14
+  ad-hoc packages not used by the codebase (autopep8, batman, boto3,
+  s3transfer, pypdf, stevedore, virtualenv / virtualenv-clone /
+  virtualenvwrapper, distlib, python-discovery, pycodestyle, pip),
+  downgraded `botocore` 1.43.121 -> 1.43.106 (lock version), and re-pinned
+  `pytest` 9.1.1 -> 9.2.0 (lock version).
+* Verified: `uv lock --check` (lock matches pyproject) and
+  `uv sync --check` ("Would make no changes") both pass; import smoke test
+  OK for all 11 runtime packages + pytest, the in-house entry points
+  (`config`, `dvt_fluxes`, `modshift_page`, `tec_products`,
+  `batch_stats_csv`), and the TEC-side `spectrum` consumer
+  (`code/fluxts_conditioning.py`).
+
 ### Comparison-CSV headers, codebase-relative paths, builders into the in-house code tree
 
 * Per SME request, every CSV in `runs/tec_chain_sme50_20261029/comparison/` now
