@@ -13,6 +13,31 @@ disallowed (AGENTS.md).
 
 ## 2026‑11‑02
 
+### Renamed the in-house page wrapper: `tec_page_wrapper.py` → `inhouse_page_wrapper.py`
+
+* `git mv` of the script and its doc (rename detection, history preserved):
+  `inhouse/tec_page_wrapper.py` → `inhouse/inhouse_page_wrapper.py`,
+  `inhouse/docs/tec_page_wrapper.md` →
+  `inhouse/docs/inhouse_page_wrapper.md`. The module docstring / usage
+  examples and the doc's H1 / "which wrapper" table / usage sections now use
+  the new name.
+* New **compatibility shim** `inhouse/tec_page_wrapper.py`: re-exports
+  `TceRow`, `parse_csv`, `resolve_seed_xml` from `inhouse_page_wrapper`
+  (same objects) so read-only `code/tec_chain_wrapper.py`
+  (`from tec_page_wrapper import …`, L79) keeps importing unchanged.
+* Rewired 33 references across 13 files: in-house docs, in-house code
+  docstrings (`modshift_tess.py`, `modshift_stats_csv.py`,
+  `tec_products.py`), the runbook pairing section (rewritten: rename
+  history + shim explained), the `docs/README.md` index,
+  `scripts/setup_env.sh`, and the `tests/agent` imports
+  (`test_sector_resolution.py`, `stage_products.py`).
+* `AGENTS.md` (user-managed) keeps its docs-name edit uncommitted in the
+  working tree — it was not part of this commit.
+* Verified: `py_compile` 4/4; the TEC-side import pattern through the shim
+  resolves with object identity; **`code/tec_chain_wrapper.py` imports
+  unchanged** and exposes the contract names; dry-run smoke (2 rows of the
+  official 50-row input) passes on the new entry point. `code/` and `doc/`
+  untouched.
 ### Corrected the in-house bullet in the SME-50 parity report to name the official pass
 
 * Determined from repo evidence (CHANGELOG timeline + artifact timestamps +

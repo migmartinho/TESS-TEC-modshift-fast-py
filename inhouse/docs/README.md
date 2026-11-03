@@ -7,9 +7,9 @@
     inputs, steps, outputs (modshift stage in particular)
   - `running_inhouse_pipeline.md` — how to run the **in-house** modshift
     pipeline end to end (inputs, run, outputs, official-batch conventions)
-  - `tec_page_wrapper.md` — detailed CLI reference for the in-house wrapper
-    (`inhouse/tec_page_wrapper.py`), paired with the reference TEC chain
-    wrapper (`code/tec_chain_wrapper.py`)
+  - `inhouse_page_wrapper.md` — detailed CLI reference for the in-house
+    wrapper (`inhouse/inhouse_page_wrapper.py`), paired with the reference
+    TEC chain wrapper (`code/tec_chain_wrapper.py`)
   - `modshift_page.md` — panel-by-panel spec of the modshift pages our code
     produces
   - `stat_tests.md` — reference definitions of the 15 modshift statistics

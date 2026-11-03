@@ -127,7 +127,7 @@ Full chain, in the intended order (all node-local scratch):
     --nproc 20 --no-skyline --req-timeout 7200
 
 # 7.4  in-house pages (production) — offline by construction
-.venv/bin/python inhouse/tec_page_wrapper.py \
+.venv/bin/python inhouse/inhouse_page_wrapper.py \
     --csv data/tec_run_inputs_s14_86_strata_20261027.csv \
     --workdir $TEC_SCRATCH/inhouse_s14_86_strata \
     --xml-dir $TEC_SCRATCH/s14_86_strata_products \

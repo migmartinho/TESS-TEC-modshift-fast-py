@@ -28,7 +28,7 @@ import tempfile
 _REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(_REPO, "inhouse"))
 
-import tec_page_wrapper as w  # noqa: E402
+import inhouse_page_wrapper as w  # noqa: E402
 
 
 def _write_dvxml(sector_bits: list[int], planet: int,

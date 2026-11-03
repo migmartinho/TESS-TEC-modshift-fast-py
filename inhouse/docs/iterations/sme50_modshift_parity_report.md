@@ -101,7 +101,7 @@ that class, annotate those rows with "engine‑differences pending".
 * **TEC:** `code/tec_chain_wrapper.py` (the reference chain wrapper) — one federate job per row,
   job dirs + summaries under `runs/tec_chain_sme50_20261029/tec/` (47 of 50 rows produced stats; the 3
   gate rows in §6.3 produced triage only).
-* **In‑house:** `inhouse/tec_page_wrapper.py` per‑row jobs (`--dvt` flux path,
+* **In‑house:** `inhouse/inhouse_page_wrapper.py` per‑row jobs (`--dvt` flux path,
   same detrend/resampling as before). **Official pass: the 2026-11-02 round**
   (after the §6.1 midti-anchor + constants fixes) — 50/50 jobs: 44 ok in the
   batch log, plus 6 same-pass timeout completions from the pending-log re-runs.
@@ -686,7 +686,7 @@ residual — see report", consistent with the *not‑ported* gate disposition.
 
 ```
 # in-house batch (50 rows)
-./.venv/bin/python inhouse/tec_page_wrapper.py \
+./.venv/bin/python inhouse/inhouse_page_wrapper.py \
   --csv data/tec_run_sample-spoc-s14s86-from-tev_10-28-2026_0955.csv \
   --workdir /tmp/opencode/sme_batch/workdir \
   --cache-dir /tmp/opencode/sme_batch/cache \
