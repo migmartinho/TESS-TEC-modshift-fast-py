@@ -13,6 +13,11 @@ disallowed (AGENTS.md).
 
 ## 2026‑11‑02
 
+### `comparison/` slimmed to final deliverables — pre-fix snapshots archived
+
+* On SME request, the 7 pre-fix round-trip snapshots of the SME-50 batch (`inhouse_50_stats_{prefitfix,predmmfix,pre20261102}.csv`, `sme50_full_comparison_{prefitfix,predmmfix,pre20261102}.txt`, `tec_stats_50_prefitfix.csv` — the latter byte-identical to the final `tec_stats_50.csv`) were moved (not deleted) to `runs/archive/sme50_20261029_pre_snapshots/`, with a README explaining each.
+* `runs/tec_chain_sme50_20261029/comparison/` now holds exactly 7 files: the two per-pipeline stats CSVs (`tec_stats_50.csv`, `inhouse_50_stats.csv`), `sme50_full_comparison.txt` (official tally), `sme50_time_comparison.csv`, `pages_index_50.csv`, `sme50_metadata.csv`, `sme50_residual_rootcause.csv`.
+* `inhouse/docs/sme50_modshift_parity_report.md`: the two snapshot path references updated to the archive location.
 ### `runs/tec_chain_sme50_20261029/` reorganized — one directory per pipeline
 
 * Per SME request, pipeline results are no longer mixed at the run-dir top level: **`tec/`** now holds the 51 TEC chain job dirs plus the three wrapper summaries (`summary.json`, `summary_230013820_p2.json`, `summary_63126950_p3_retry.json`); **`inhouse/`** holds the 45 in-house job dirs (copied from the volatile `/tmp/opencode` workdir; alt/med PDFs, `.stats.json`, config, timing, logs) plus the in-house batch `summary.json`.

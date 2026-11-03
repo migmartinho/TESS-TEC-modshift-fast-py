@@ -172,8 +172,8 @@ from divergent to full parity; `160618495 p01` and `230013820 p02` were moved by
 the 2026‑11‑02 midti/constants fix.)
 
 (Per‑row detail for the 24 divergent rows: `comparison/sme50_full_comparison.txt`;
-previous‑round snapshot: `comparison/sme50_full_comparison_pre20261102.txt`;
-pre‑DMM‑fix snapshot: `comparison/sme50_full_comparison_predmmfix.txt`; context
+previous‑round snapshot: `runs/archive/sme50_20261029_pre_snapshots/sme50_full_comparison_pre20261102.txt`;
+pre‑DMM‑fix snapshot: `runs/archive/sme50_20261029_pre_snapshots/sme50_full_comparison_predmmfix.txt`; context
 metadata: `comparison/sme50_metadata.csv`.)
 
 ---
