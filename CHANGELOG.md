@@ -13,6 +13,12 @@ disallowed (AGENTS.md).
 
 ## 2026‑11‑02
 
+### Relerror figures: bar-color legend under the title
+
+* `inhouse/relerror_report.py`: each per-stat figure now states below the
+  title what the bar colors mean — relative-% panels: green = |rel| ≤ 1 %,
+  amber = |rel| ≤ 10 %, red = |rel| > 10 %; absolute-error panels carry no
+  gate (single color). All 15 SME-50 figures regenerated.
 ### Relerror figures: y-axis label renamed to ``SPOC TCE Count``
 
 * `inhouse/relerror_report.py`: the histogram panels' y-axis label is now
