@@ -308,7 +308,7 @@ def parse_csv(path: str, default_sectors: Optional[Tuple[int, ...]] = None,
     ----------
     path : str
         Path to the CSV (header row required; see the module docstring for
-        the columns).
+        the columns). Comment lines starting with ``#`` are ignored.
     default_sectors : tuple of int or None
         Applied to a row when its ``sectors`` column is empty and no
         ``--sectors`` CLI value was supplied.  ``None`` means "use the DV
@@ -326,72 +326,89 @@ def parse_csv(path: str, default_sectors: Optional[Tuple[int, ...]] = None,
         a header but no data.
     """
     rows: List[TceRow] = []
+    
+    # First pass: collect all non-comment lines and track their original line numbers
+    data_lines = []  # (original_line_number, stripped_line)
     with open(path, newline="") as fh:
-        reader = csv.DictReader(fh)
-        missing = [c for c in ("uid", "target_id", "sector_run")
-                   if c not in (reader.fieldnames or [])]
-        if missing:
-            raise ValueError("CSV is missing required column(s): %s" % ", ".join(missing))
-        if "mode" not in (reader.fieldnames or []) and default_mode is None:
-            raise ValueError("CSV has no 'mode' column and no --mode was given "
-                             "(need '2min' or 'ffi')")
-        for i, raw in enumerate(reader, start=2):
-            uid = (raw.get("uid") or "").strip()
-            target = (raw.get("target_id") or "").strip()
-            sector_run = (raw.get("sector_run") or "").strip()
-            if not (uid and target and sector_run):
-                raise ValueError("line %d: uid/target_id/sector_run all required" % i)
+        for orig_line_num, raw_line in enumerate(fh, start=1):
+            stripped = raw_line.strip()
+            # Skip empty lines and comment lines (starting with #)
+            if not stripped or stripped.startswith("#"):
+                continue
+            data_lines.append((orig_line_num, stripped))
+    
+    # Now use csv.DictReader on the filtered content, but track original line numbers
+    reader = csv.DictReader((line[1] for line in data_lines))
+    missing = [c for c in ("uid", "target_id", "sector_run")
+               if c not in (reader.fieldnames or [])]
+    if missing:
+        raise ValueError("CSV is missing required column(s): %s" % ", ".join(missing))
+    if "mode" not in (reader.fieldnames or []) and default_mode is None:
+        raise ValueError("CSV has no 'mode' column and no --mode was given "
+                         "(need '2min' or 'ffi')")
+    
+    # Iterate through data rows with original line numbers
+    data_idx = 0
+    for i, raw in enumerate(reader):
+        orig_line_num = data_lines[data_idx][0]
+        data_idx += 1
+        
+        uid = (raw.get("uid") or "").strip()
+        target = (raw.get("target_id") or "").strip()
+        sector_run = (raw.get("sector_run") or "").strip()
+        if not (uid and target and sector_run):
+            raise ValueError("line %d: uid/target_id/sector_run all required" % orig_line_num)
 
-            parsed = parse_uid(uid)
-            if parsed is None:
-                raise ValueError(
-                    "line %d: unparseable uid %r (want <tic>-<planet>_S<start>[-end])"
-                    % (i, uid))
-            uid_tic, uid_pn, uid_run = parsed
+        parsed = parse_uid(uid)
+        if parsed is None:
+            raise ValueError(
+                "line %d: unparseable uid %r (want <tic>-<planet>_S<start>[-end])"
+                % (orig_line_num, uid))
+        uid_tic, uid_pn, uid_run = parsed
+        try:
+            col_run = parse_sector_run(sector_run)
+        except ValueError as e:
+            raise ValueError("line %d: %s" % (orig_line_num, e))
+
+        tic = str(int(target))                    # the target_id column wins
+        if uid_tic != int(tic):
+            raise ValueError("line %d: uid tic %d != target_id %s" % (orig_line_num, uid_tic, tic))
+        if col_run != uid_run:
+            raise ValueError(
+                "line %d: uid run %d-%d != sector_run %d-%d"
+                % (orig_line_num, uid_run[0], uid_run[1], col_run[0], col_run[1]))
+
+        planet = int((raw.get("planet") or "").strip() or uid_pn)
+
+        mode_field = (raw.get("mode") or "").strip()
+        if mode_field:
             try:
-                col_run = parse_sector_run(sector_run)
+                mode = _parse_mode(mode_field)
             except ValueError as e:
-                raise ValueError("line %d: %s" % (i, e))
+                raise ValueError("line %d: %s" % (orig_line_num, e))
+        elif default_mode is not None:
+            try:
+                mode = _parse_mode(default_mode)
+            except ValueError as e:
+                raise ValueError("%s" % e)
+        else:
+            raise ValueError(
+                "line %d: missing 'mode' (need '2min' or 'ffi'; set the CSV "
+                "column or --mode)" % orig_line_num)
 
-            tic = str(int(target))                    # the target_id column wins
-            if uid_tic != int(tic):
-                raise ValueError("line %d: uid tic %d != target_id %s" % (i, uid_tic, tic))
-            if col_run != uid_run:
-                raise ValueError(
-                    "line %d: uid run %d-%d != sector_run %d-%d"
-                    % (i, uid_run[0], uid_run[1], col_run[0], col_run[1]))
+        sec_field = (raw.get("sectors") or "").strip()
+        if sec_field:
+            sectors = tuple(_parse_sector(x) for x in re.split(r"[,\s]+", sec_field) if x)
+        elif default_sectors is not None:
+            sectors = tuple(default_sectors)
+        else:
+            sectors = None                        # DV-XML / auto default
 
-            planet = int((raw.get("planet") or "").strip() or uid_pn)
-
-            mode_field = (raw.get("mode") or "").strip()
-            if mode_field:
-                try:
-                    mode = _parse_mode(mode_field)
-                except ValueError as e:
-                    raise ValueError("line %d: %s" % (i, e))
-            elif default_mode is not None:
-                try:
-                    mode = _parse_mode(default_mode)
-                except ValueError as e:
-                    raise ValueError("%s" % e)
-            else:
-                raise ValueError(
-                    "line %d: missing 'mode' (need '2min' or 'ffi'; set the CSV "
-                    "column or --mode)" % i)
-
-            sec_field = (raw.get("sectors") or "").strip()
-            if sec_field:
-                sectors = tuple(_parse_sector(x) for x in re.split(r"[,\s]+", sec_field) if x)
-            elif default_sectors is not None:
-                sectors = tuple(default_sectors)
-            else:
-                sectors = None                        # DV-XML / auto default
-
-            rows.append(TceRow(
-                uid=uid, tic16=_pad_tic(tic), planet=planet,
-                run_start=col_run[0], run_end=col_run[1],
-                mode=mode, sectors=sectors, source_line=i,
-            ))
+        rows.append(TceRow(
+            uid=uid, tic16=_pad_tic(tic), planet=planet,
+            run_start=col_run[0], run_end=col_run[1],
+            mode=mode, sectors=sectors, source_line=orig_line_num,
+        ))
     if not rows:
         raise ValueError("CSV has a header but no data rows")
     return rows
