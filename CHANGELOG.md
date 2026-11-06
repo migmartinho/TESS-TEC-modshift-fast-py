@@ -11,6 +11,50 @@ disallowed (AGENTS.md).
 ---
 
 
+## 2026‑11‑04
+
+### Added: robust 750-TCE TEC-chain runner (the S14-86 750-TCE reference work)
+
+* **Scope.** The S14-86 1k sample's Tier‑1/2/3 (750 TCEs) are the TEC‑pipeline
+  reference scope (the 250 flux‑triage‑fail TCEs need no modshift page). Input
+  CSV is `data/tec_run_inputs_s14_86_tier123_20261104.csv`; the cleaned 1000-row
+  and the original 1k sample live in git-ignored `data/` (the raw one's `#`
+  header broke the wrapper's `csv.DictReader`, hence the cleaned copy).
+* **New tool: `scripts/run_tec_750_robust.py`.** A bounded, resumable runner that
+  removes the shared-worker-pool deadlock that wedged the 8-worker run (2 NaN‑SES
+  + 6 MAST stalls, all 8 stuck). Design: one TCE = one **isolated in‑process job**
+  (`code/tec_chain_wrapper.py --nproc 1`, the `main()` L797-801 no-pool path); each
+  under a hard `timeout -k 60 <budget>` (SIGKILL backstop); K concurrent (so a hang
+  on one TCE can't wedge the others); resumable (TCEs with a page on disk are
+  skipped); skip-after-`tries`; and a real tally read from the chain's own final
+  line (`ok / ok-vetted-out / skip-ffi / error / bounded-skip`). Validated
+  end-to-end: good TCEs page (e.g. `417700531`, `394050135` via live MAST), and a
+  stuck TCE (`230070652`, `198416052`) is bounded+skipped *while the good ones keep
+  paging* — the pool-deadlock failure mode is gone.
+* **Supporting: product probe + run script.**
+  `tests/agent/probe_products_sample1k.py` (pin the S14-86 1k product cache),
+  `scripts/run_tec_chain_s14_86_sample1k.sh` (the 1k manual/tmux run). The 11
+  already-paged jobdirs from the frozen run are preserved + re-skipped, not redone.
+* **Flagged (report, not patched — a candidate TEC bug, per the project rule).**
+  Six TCEs — `199610287`, `399954349`, `230070652`, `194736418`, `232627400`,
+  `287139872` — all fail in the **SES step** (`ses_mes`) *before flux-triage*: two
+  explicitly hit `code/fluxts_conditioning.py:40` (`np.abs(preY/preYStd)` NaN on a
+  zero/non-finite MAD); four go silent (empty `dvts.log` → no valid window → hang).
+  This is *not* a flux-triage veto — the pipeline never reaches one. The SES/
+  `fill_noise` path has no guard for a zero-MAD / empty pre-transit window. Not
+  worked around (AGENTS.md report-before-change; `code/` is read-only). Labeled
+  "pipeline-failed (SES step, candidate TEC bug)" in the tally.
+* **Flagged (to cross-check against the sample's flux-triage expectation).** Two
+  TCEs — `329170577`, `230088370` — ran the full chain but were **ok-vetted-out**
+  (TEC's own flux-triage rejected them), which conflicts with "none of the 750
+  should be flux-triage-rejected."
+* **Status: the 750 reference run was in progress** (25/750 paged on disk, ~2-3 day
+  ETA at 8 workers, MAST-limited) when the sandbox session restarted (background
+  jobs cancelled). The run is fully resumable: re-run `scripts/run_tec_750_robust.py`
+  on the same workdir and it skips the already-paged TCEs. `code/` and `doc/` were
+  treated as read-only throughout.
+
+
 ## 2026‑11‑03
 
 ### Resolved: Issue‑1 TAT replay + `441808642` p1 med — TAT is bit‑faithful; the "40 % Pri" open item was a Case‑5 A/B epoch artifact

@@ -20,6 +20,8 @@
 - `iterations/` — our engine's worklog: the SME-50 parity report, the
   **production readiness plan** (benchmark design, acceptance gates,
   phase sequencing through shadow run), per-TCE case studies, decision
-  records, the evidence trail, and speed analyses
+  records (e.g. the open **SME decision briefs** such as
+  `sme_decision_lopsided_transit_window.md`), the evidence trail, and
+  speed analyses
 
 All paths cited in the docs are relative to the repository root.
