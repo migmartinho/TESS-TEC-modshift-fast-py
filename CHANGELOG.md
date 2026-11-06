@@ -13,6 +13,39 @@ disallowed (AGENTS.md).
 
 ## 2026‑11‑05
 
+### Added: "When things go wrong — diagnose, fix, prevent" section to the in-house front door
+
+* **Why.** The 2026-11-05 1000-TCE S14–86 (2‑min) run exposed that the
+  *failure modes and how to triage them* were undocumented — the first
+  `--nproc 48` pass lost ~160/391 rows (~58 timeouts + ~6 OOM `SIGKILL`s) to
+  worker/BLAS **oversubscription** + memory pressure, mixed together with ~96
+  **correct** `flat/zero-depth … no in-transit signal` rejections (the C++ ground
+  truth emits zeros + a NaN profile for those; the port raises a clean error).
+  That experience — "classify the failure before you fix it" — belongs with the
+  port, for whoever runs it next.
+* **Done.** `inhouse/README.md` gains a front-door **`## When things go wrong —
+  diagnose, fix, prevent`** section: (1) where to read the actual cause
+  (`summary.json` `run.tally` + each job's `run_*.log`); (2) a **classify-each
+  non-ok row** table keyed on the observed signal (`driver exit=1` flat-model =
+  *correct, no page*; other `exit=1` = real issue; `driver exit=-9` = OOM
+  kill; `timed out after Ns` = wall cap hit); (3) the **resource-exhaustion**
+  diagnosis + fix — cap intra-job threads
+  (`OMP/OPENBLAS/MKL_NUM_THREADS=1`), keep `--nproc` modest (8 ran clean on 72
+  cores), raise `--timeout-s` (default **1800 s**) for long federated runs, work
+  in slices; (4) the flat-model case documented as *the right answer, do not
+  force a page onto it*; (5) two **stopping/re-running gotchas** (do not
+  `pkill -f` the driver by name, and the wrapper **re-runs every CSV row**
+  rather than skipping completed pages — the skip-based runner is the separate
+  TEC-side `scripts/run_tec_750_robust.py`). `inhouse/docs/README.md` index now
+  names the section on the front-door line.
+* **Verified.** Every flag, default, and mechanism cited was read from live
+  source before writing: `--nproc` default `max(1, min(4, cpu))`; `--timeout-s`
+  default `1800.0`; `ProcessPoolExecutor(max_workers=nproc)` + per-job
+  `subprocess.run(…, timeout=task["timeout_s"])` (exit `-9` = OOM SIGKILL);
+  the flat-model `ValueError` + `flat_model_gate` (default `1e-10`) at
+  `inhouse/modshift_page.py`; `group_tasks` de-duplicates but does **not**
+  skip completed pages. Docs-only change; no code touched.
+
 ### Renamed: GitHub repo `TESS-ExoClass-Fast` → `TESS-TEC-modshift-fast-py`
 
 * **Why.** The repo's novel work is the in-house **modshift** page port (fast,

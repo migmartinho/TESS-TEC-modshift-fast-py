@@ -52,11 +52,112 @@ bash scripts/setup_env.sh
 the timeout-retry pattern, outputs, and the parity status — read the manual:**
 [`running_inhouse_pipeline.md`](docs/running_inhouse_pipeline.md).
 
+## When things go wrong — diagnose, fix, prevent
+
+> The driver runs each TCE in its own subprocess and records **every** job's
+> outcome in `summary.json` plus a per-job log, so "some rows did not page" is
+> survivable, not catastrophic. Almost every "failure" you will meet is one of
+> two things: **(A) the correct scientific answer** (that TCE genuinely has no
+> in-transit signal), or **(B) you squeezed the machine too hard** (resource
+> exhaustion). Very few are bugs. Classify before you "fix."
+
+### Read what actually happened (1 min)
+
+1. **Tally** — `workdir/summary.json`: the `run.tally` block
+   (`n_tasks` / `n_ok` / `n_failed`) and each job's `status` (`ok` / `error`).
+2. **Per job** — `workdir/<ticket>_S<run>_<mode>/run_<run>_<mode>_p<planet>.log`
+   is the driver's captured output; the real reason (a Python traceback, or a
+   one-line verdict) is at the **bottom**.
+3. **Classify** each non-ok row with the table below — then act.
+
+### Classify each non-ok row
+
+| Symptom (log / exit) | What it means | Do this |
+|---|---|---|
+| `status: ok` | paged | nothing |
+| `driver exit=1` — final line **"flat/zero-depth model: no in-transit signal"** | **Correct, expected.** That TCE has no in-transit signal, so all 15 statistics are undefined. The C++ ground truth emits all-zeros + a NaN convolved profile here (it even breaks its own gnuplot); the port raises a clean error instead. | **Count it as a no-page TCE. Do not "fix" it into a page** — that would diverge from TEC. See the note in §"right answer" below. |
+| `driver exit=1` — *some other* traceback | A real issue (an in-house bug, or a bad input row). | Read that job's log; reproduce the single row with `--nproc 1 --timeout-s <bigger>`; triage against `docs/`. |
+| `driver exit=-9` | The **OS killed** the worker (Linux OOM killer / cgroup memory limit). | It is resource exhaustion — go to the next section. |
+| **"timed out after Ns"** | The job hit the per-job wall cap (`--timeout-s`, default **1800 s**). | Either genuinely slow, or thrashing. Rule out thrashing in the next section. |
+
+### Resource exhaustion (the failure mode to watch at scale)
+
+**Symptom:** a cluster of `timed out after Ns` **together with** a few
+`driver exit=-9`; `free -h` shows memory pinned high; `cat /proc/loadavg` shows
+load ≫ core count.
+
+**Cause:** `--nproc W` spawns W worker processes, and by default each worker's
+linear-algebra calls can in turn spawn up to ~`nproc` BLAS/OpenMP threads — so
+the box is doing ~**W × nproc** threads of work on **nproc** cores, with W large
+photometry workspaces competing for RAM. High W → oversubscription → cache/lock
+thrash (jobs crawl to the timeout) **and** memory pressure (the OOM killer takes
+a worker or two out). This is a **launch-parameter** problem, not a data problem.
+
+**Diagnose in one pass:**
+
+```bash
+ps -eo pid,nlwp,rss,comm | awk '$4 ~ /python/'   # nlwp=threads, rss=bytes, per worker
+free -h; cat /proc/loadavg
+tr '\0' '\n' < /proc/<worker-pid>/environ | grep -E 'OMP_NUM|OPENBLAS|MKL'  # caps in effect?
+```
+
+**Fix / prevent** (the exact recipe that rescued the 1000-TCE S14–86 run):
+
+- **Don't saturate the box.** `--nproc` defaults to a modest 4 (`min(4, cores)`);
+  **8 ran clean** on a 72-core node. "Max out the cores" is the wrong instinct here.
+- **Cap the intra-job threads** for the whole launch, so each worker does not
+  also start its own thread pool:
+  `OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1`
+- **Raise `--timeout-s`** (default 1800 s → e.g. 3600–7200 s). Some federated
+  TCEs (a target observed across ~40 sectors folded into one light curve) are
+  genuinely slow — don't let the wall cap eat them.
+- **Work in slices:** run a small subset first, confirm it is clean, then scale up.
+
+**Worked example — 2026-11-05, the S14–86 2-min 1000-TCE run.** `--nproc 48`
+(default thread counts) → of the first 391 rows, ~160 did not page: **58
+timeouts + 6 OOM kills** (real, a launch-parameter problem) **+ ~96
+"flat/zero-depth" rejections** (correct, a no-signal answer). Capping the three
+thread env-vars + `--nproc 8` + `--timeout-s 7200` → the remaining rows page
+cleanly, with **zero** OOM kills and **zero** spurious timeouts.
+
+### That "failure" is actually the right answer (the flat-model case)
+
+When the trapezoid fit converges to a **flat (zero-depth) model**, the TCE has
+no in-transit signal and every statistic is undefined. The port refuses to
+render a page for it and raises a clean, explicit `ValueError`. (The C++
+reference instead writes all-zero statistics plus a NaN convolved profile, which
+breaks its own gnuplot script — the Python error is strictly better.) The gate
+is `flat_model_gate` in `inhouse/config.yaml` (default `1e-10`); the code comment
+and evidence live at `inhouse/modshift_page.py` near the `raise`, with the
+sweep in `tests/agent/degenerate_sweep.py`.
+
+**How to confirm a cluster of failures is *this* class (and not a bug):** the
+last non-warning line in each affected job's log is the same
+`"flat/zero-depth model: no in-transit signal …"` message. If that uniform
+message is your "failure," you have **correct behavior** — these TCEs should
+simply have **no** modshift page and **no** statistics in the outputs. Forcing a
+page onto one of them would take you **off** the TEC ground truth.
+
+### Stopping & re-running a run (two gotchas)
+
+- **Don't kill by a broad name match.** `pkill -f inhouse_page_wrapper.py` also
+  matches a shell whose *own* command line contains that string — and will
+  `KILL` that shell (your monitoring shell if you run the check from it). List
+  the real processes first and kill by PID:
+  `ps -eo pid,args | awk '$2 ~ /python/' | grep -F inhouse_page_wrapper` → then
+  `kill <pid>`… on the listed PIDs.
+- **The wrapper re-runs every row of the CSV it is given** — it does **not**
+  auto-skip TCEs that already have pages (completed pages are harmlessly
+  overwritten). To retry only the rows that did not page, feed it a **filtered
+  CSV** of those rows. (A separate TEC-side runner,
+  `scripts/run_tec_750_robust.py`, *does* skip pages already on disk — those are
+  two different tools; don't mix them up.)
+
 ## Documentation map (one job each)
 
 | file | role |
 |---|---|
-| **`inhouse/README.md` (this)** | **front door** — what the port is, quick start, repo map, self-containment |
+| **`inhouse/README.md` (this)** | **front door** — what the port is, quick start, **when-things-go-wrong (diagnose / fix / prevent)**, repo map, self-containment |
 | **`docs/running_inhouse_pipeline.md`** | **the how-to (authoritative)** — inputs, per-job steps, all flags, outputs, known deviations |
 | **`docs/inhouse_page_wrapper.md`** | detailed CLI reference + mode / SPOC-family rules |
 | **`docs/README.md`** | table of contents of `docs/` |
