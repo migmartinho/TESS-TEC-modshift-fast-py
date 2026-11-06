@@ -1,5 +1,5 @@
 
-# AI Agent Instructions for TESS-ExoClass-Fast
+# AI Agent Instructions for TESS-TEC-modshift-fast-py
 
 ## Project Overview
 This project was created with the goal of porting part of the TESS-ExoClass (TEC) pipeline by Christopher Burke that is responsible for producting the modshift summary page for a TESS SPOC TCE. 

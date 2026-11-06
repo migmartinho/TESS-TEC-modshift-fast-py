@@ -13,7 +13,22 @@ disallowed (AGENTS.md).
 
 ## 2026‑11‑05
 
-### Fixed: in‑house port — spurious `FileNotFoundError … _mastrace_cache/…_dvr.xml` "even though the file is there"
+### Renamed: GitHub repo `TESS-ExoClass-Fast` → `TESS-TEC-modshift-fast-py`
+
+* **Why.** The repo's novel work is the in-house **modshift** page port (fast,
+  pure-Python, no TEC C++ chain); `ExoClass-Fast` over-promised a full
+  TESS-ExoClass reimplementation. The new name states the `modshift` scope and
+  the `fast-py` differentiator, while keeping the TESS + TEC brand (we match
+  against the TEC ground truth and ship its `code/`/`doc/`).
+* **Done.** Renamed on GitHub (old URL auto-301-redirects to the new one).
+  Local `origin` repointed to
+  `git@github.com:migmartinho/TESS-TEC-modshift-fast-py.git`; verified via
+  `git ls-remote origin` (new name resolves, `refs/heads/main` = `b0e940e`).
+  In-tree reference updated: `AGENTS.md` H1. (`pyproject.toml` package name
+  left as `tess-exoclass` — a separate identifier; renaming it would churn the
+  uv venv.)
+
+### Fixed: in-house port — spurious `FileNotFoundError … _mastrace_cache/…_dvr.xml` "even though the file is there"
 
 * **Root cause (in‑house port bug, not TEC).** The seed DV XML (and DV‑TCE
   FITS / LC-fallback / `--config`) were resolved as **CWD-relative** paths
