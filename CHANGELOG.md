@@ -24,9 +24,13 @@ disallowed (AGENTS.md).
   Local `origin` repointed to
   `git@github.com:migmartinho/TESS-TEC-modshift-fast-py.git`; verified via
   `git ls-remote origin` (new name resolves, `refs/heads/main` = `b0e940e`).
-  In-tree reference updated: `AGENTS.md` H1. (`pyproject.toml` package name
-  left as `tess-exoclass` — a separate identifier; renaming it would churn the
-  uv venv.)
+  In-tree reference updated: `AGENTS.md` H1.
+* **Package name aligned.** `pyproject.toml` `name` is now `tess-tec-modshift-fast-py`;
+  `uv.lock` re-locked (only the project-name line + uv's own `revision` changed —
+  **no dependency pin moved**). Since `[tool.uv] package = false` this is a
+  *script-only* repo (deps installed, no `tess…` dist), so there was nothing to
+  reinstall. Re-verified: `inhouse` compiles and the 3-TCE `runs/test-sample`
+  port still runs 3/3 ok.
 
 ### Fixed: in-house port — spurious `FileNotFoundError … _mastrace_cache/…_dvr.xml` "even though the file is there"
 

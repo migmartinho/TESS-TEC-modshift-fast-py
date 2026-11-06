@@ -1,5 +1,5 @@
 [project]
-name = "tess-exoclass"
+name = "tess-tec-modshift-fast-py"
 version = "0.1.0"
 description = "TESS-ExoClass (TEC): TESS TCE ranking pipeline (model-shift / odd-even diagnostics)"
 requires-python = ">=3.12"
@@ -22,7 +22,7 @@ dependencies = [
 ]
 
 [tool.uv]
-# Script-only repository: uv must NOT try to build/install "tess-exoclass"
+# Script-only repository: uv must NOT try to build/install "tess-tec-modshift-fast-py"
 # itself — just install the dependencies above into .venv.
 package = false
 
