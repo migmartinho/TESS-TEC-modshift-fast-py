@@ -46,6 +46,29 @@ Companion references:
 - `inhouse/docs/stat_tests.md` — definitions of the 15 statistics
 - `inhouse/docs/running_tec_pipeline.md` — the TEC pipeline (ground truth)
 
+## 0. Set up the environment (one command) — do this first
+
+From a clean clone, create the Python environment with the single script at
+the repo root (bootstraps [uv](https://docs.astral.sh/uv/) if missing,
+fetches CPython 3.12 if absent, builds `.venv`, installs the locked
+dependency set from `pyproject.toml` + `uv.lock`, and sanity-imports every
+top-level package):
+
+```bash
+bash scripts/setup_env.sh           # create/refresh .venv (idempotent)
+bash scripts/setup_env.sh --fresh   # optional: delete .venv first, then recreate
+```
+
+Then run everything with that interpreter — **not** the system `python`:
+
+```bash
+./.venv/bin/python inhouse/inhouse_page_wrapper.py --csv <tce_list.csv> --dry-run
+# (or `source .venv/bin/activate` and then use `python`)
+```
+
+That is the whole setup: plain Python + files under `code/`, **no build
+step**. Only after the environment exists do the run commands in §3 work.
+
 ## 1. Inputs
 
 **TCE list (CSV)** — header row required, one row per TCE:
@@ -74,9 +97,12 @@ newest-reprocessing-run rules in `inhouse_page_wrapper.md` §"Mode and SPOC
 families"). With local products: `--xml-dir … --fits-dir … --local-only`
 (zero network); without, the wrapper downloads into `--cache-dir`.
 
-**Environment.** `bash scripts/setup_env.sh` creates `.venv` from
-`pyproject.toml` + `uv.lock` (uv-managed; PEP 8, Python ≥ 3.12); run
-everything with `./.venv/bin/python`.
+The MAST product cache (`--cache-dir`, default the repo-root
+`_mastrace_cache/`) is a **shared optional artifact, not a required input**:
+the pipeline runs fully offline with local products
+(`--xml-dir/--fits-dir/--local-only`), and otherwise downloads into the cache
+on first use. It is git-ignored (like `data/`, `runs/`); one SME can point
+every other at the same directory to reuse the downloads. See §0.
 
 ## 2. Steps (per job)
 
@@ -111,7 +137,24 @@ Key options (full table in `inhouse_page_wrapper.md` §3): `--xml-dir` /
 `--fits-dir` (repeatable, searched before MAST), `--cache-dir`, `--mode`,
 `--sectors`, `--local-only`, `--retries`, `--timeout-s` (per-job wall
 timeout, default 1800 s), `--label`, `--timing` (per-stage wall times in
-`summary.json` + a batch cost-centre table), `--dry-run`.
+`summary.json` + a batch cost-centre table), `--config` (a tunable-parameter
+file — see below), `--dry-run`.
+
+**Tunable parameters (`inhouse/config.yaml`).** Every decision the engine makes
+that is **not** forced by the input data — the statistical-test red-flag
+thresholds, the window/search parameters, the detrending/conditioning arguments,
+the trapezoid-fit settings (incl. the RNG **parity seed**), and the
+fallback-model / page-rendering knobs — is explicit in one documented file,
+`inhouse/config.yaml` (one commented section per stage), with **no hidden
+literals**. Defaults are the bundled file, whose values equal the parity-verified
+engine defaults (`inhouse/config.py DEFAULTS`). Override any **subset** of keys
+with `--config OTHER.yaml` (absent keys fall back to defaults; a typo or type
+error is a **hard error**, never silently ignored). **Every run ships its
+effective config**: `<page-stem>.config.yaml` is written next to the PDFs
+(resolved values + provenance) and the resolved config is embedded in each
+`<page>.stats.json` (`config` / `config_source`), so the page, the statistics
+and their knobs travel together into handoff. The full knob table and the
+`(parity)` semantics are in [`configuration.md`](configuration.md).
 
 Exit codes: `0` all jobs produced pages; `1` some job failed (the failure
 is isolated to that job and recorded in `summary.json` with its log path);
@@ -137,12 +180,24 @@ workdir/
     modshift_0000000064214215_01_S55-82_2min_med.stats.json
     timing.json                                              # per-stage wall times
     run_S55-82_2min_p1.log                                   # driver console output
-  summary.json                                               # per-job status, seed, FITS detail, pages
+  summary.json                                               # per-job status + a run-level manifest (the `run` key)
+  run.config.yaml                                            # this run's effective config (defaults + any --config)
 ```
 
-- `summary.json` records per job: the data sectors used, seed XML path +
+- `summary.json` records **per job**: the data sectors used, seed XML path +
   SPOC `pipelineTaskId`, per-sector FITS choice (path, family, `DVVERSN`),
-  family-fallback notes, output pages.
+  family-fallback notes, output pages, wall time, status, and error — **and a
+  run-level `run` block** with: wall-clock `started_utc` / `ended_utc` /
+  `duration_wall_s`, the host/python/cwd, the full CLI **inputs**, the **tally**
+  (`n_tasks`, `n_ok`, `n_failed`, `n_pages`, per-mode breakdown), the per-job
+  timing distribution, the **config** used (source + `overrides_from_defaults`
+  + the `run.config.yaml` snapshot), and best-effort **git** identity.
+- `run.config.yaml` — a copy of the **effective configuration for the whole
+  run** (the resolved engine knobs: defaults + any `--config` overrides), with a
+  `_meta` provenance block (source, git commit, timestamp, override count). It
+  travels with the run so the two main products (`summary.json`,
+  `modshift_stats.csv`) are self-documenting: full spec in
+  [`configuration.md`](configuration.md).
 - `modshift_stats.csv` — written into the workdir after the batch: one row
   per TCE, `alt` then `med` stat blocks (spec + standalone re-emitter:
   `inhouse/modshift_stats_csv.py`).

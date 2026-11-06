@@ -124,12 +124,14 @@ import csv
 import json
 import os
 import re
+import socket
 import statistics
 import subprocess
 import sys
 import time
 import xml.etree.ElementTree as ET
 from concurrent.futures import ProcessPoolExecutor, as_completed
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
@@ -138,6 +140,15 @@ CODE_DIR = str(Path(__file__).resolve().parent)
 DRIVER = str(Path(CODE_DIR) / "modshift_tess.py")
 PYTHON = sys.executable
 
+# Default MAST product cache root, anchored to the repository root (the parent
+# of this inhouse/ directory) so it is a STABLE, absolute path regardless of the
+# launch working directory.  It is a shared, reusable disk artifact (like the
+# already git-ignored data/ and runs/), not part of the source tree.  SMEs may
+# point --cache-dir at their own shared location; see .gitignore and the
+# running_inhouse_pipeline.md doc.
+REPO_ROOT = str(Path(CODE_DIR).resolve().parent)
+DEFAULT_CACHE_DIR = str(Path(REPO_ROOT) / "_mastrace_cache")
+
 # Shared product acquisition (also used by the reference-chain wrapper); the
 # script directory is on sys.path when run as a script -- make it explicit so
 # this also works when the module is imported from elsewhere.
@@ -145,6 +156,7 @@ if CODE_DIR not in sys.path:
     sys.path.insert(0, CODE_DIR)
 import tec_products  # noqa: E402
 import modshift_stats_csv  # noqa: E402
+import config  # noqa: E402
 
 
 # ----------------------------------------------------------------------------
@@ -1070,6 +1082,19 @@ def build_driver_cmd(tic: str, planet: int, run_label: str,
     list of str
         The full argument vector to run with ``sys.executable``.
     """
+    # The driver runs in a DIFFERENT working directory (cwd=CODE_DIR in
+    # run_one_page), so every FILE operand must be an absolute path here,
+    # regardless of how it arrived.  (main() already normalises the root path
+    # args; this guards any operand that came in from a user dir / cache /
+    # LC fallback as a relative path.)
+    def _abs(p: Optional[str]):
+        return os.path.abspath(p) if p else p
+    xml = _abs(xml)
+    out_stem = _abs(out_stem)
+    lc = _abs(lc)
+    config_path = _abs(config_path)
+    fits = [_abs(f) for f in fits]
+
     prod_args: List[str] = (["--lc", lc] if lc is not None
                             else ["--dvt", *list(fits)])
     # Capture per-stage timing (conditioning / fit / render) into a
@@ -1541,8 +1566,151 @@ def group_tasks(rows: List[TceRow], workdir: str, cache_dir: str, label: str,
     return tasks
 
 
-def _summarise(results: Sequence[Dict], path: str) -> None:
-    """Write a ``summary.json`` with the full batch results.
+def _git_meta() -> Dict[str, str]:
+    """Best-effort git identity for the run manifest (``unknown`` when the tree
+    is off-grid or git is unavailable)."""
+    info: Dict[str, str] = {"commit": "unknown", "branch": "unknown", "dirty": "unknown"}
+    def _run(*c: str) -> str:
+        try:
+            p = subprocess.run(list(c), stdout=subprocess.PIPE,
+                               stderr=subprocess.DEVNULL, text=True, timeout=15)
+            return p.stdout.strip()
+        except Exception:      # noqa: BLE001 - off-grid / no git: keep 'unknown'
+            return ""
+    head = _run("git", "rev-parse", "HEAD")
+    if head:
+        info["commit"] = head[:12]
+        info["branch"] = _run("git", "branch", "--show-current") or "detached"
+        info["dirty"] = "yes" if _run("git", "status", "--porcelain") else "no"
+    return info
+
+
+def _timing_stats(wall: Sequence[float]) -> Dict[str, Any]:
+    """Aggregate the per-job wall-clock durations (``wall_s``) into a compact
+    distribution for the run manifest."""
+    vals = [w for w in (wall or []) if isinstance(w, (int, float))]
+    if not vals:
+        return {}
+    vals = sorted(vals)
+    return {
+        "n_jobs": len(vals),
+        "sum_job_wall_s": round(sum(vals), 3),
+        "min_s": round(vals[0], 3),
+        "max_s": round(vals[-1], 3),
+        "mean_s": round(statistics.mean(vals), 3),
+        "median_s": round(statistics.median(vals), 3),
+    }
+
+
+def _run_meta(results: Sequence[Dict], start_wall: float, end_wall: float,
+              started_iso: str, ended_iso: str,
+              args: "argparse.Namespace") -> Dict[str, Any]:
+    """Build the run-level manifest and copy the effective config into the run
+    directory; return a JSON-serialisable ``summary.json['run']`` block.
+
+    Captures: wall-clock start/end + duration, host/python/cwd, the full set of
+    CLI inputs, the resolved configuration (``overrides_from_defaults`` + a
+    ``run.config.yaml`` snapshot written into the workdir), the success/failure
+    tally + page count + per-mode breakdown, the per-job timing distribution, and
+    best-effort git identity.
+    """
+    workdir = os.path.abspath(args.workdir)
+
+    # -- the effective configuration (defaults + any --config overrides) --
+    cfg_source = os.path.abspath(args.config) if args.config \
+        else "bundled defaults (inhouse/config.yaml)"
+    cfg_info: Dict[str, Any] = {
+        "source": cfg_source,
+        "overrides_from_defaults": None,
+        "snapshot": "run.config.yaml",
+    }
+    try:
+        resolved = config.load_config(args.config)
+        cfg_info["overrides_from_defaults"] = config.overrides_count(resolved)
+        config.snapshot_config(
+            resolved, os.path.join(workdir, "run.config.yaml"),
+            meta={"generated_utc": started_iso, "source": cfg_source,
+                  "overrides_from_defaults": cfg_info["overrides_from_defaults"],
+                  "git": _git_meta()})
+    except Exception as e:      # noqa: BLE001 - manifest is still written
+        cfg_info["snapshot"] = None
+        cfg_info["error"] = "%s: %s" % (type(e).__name__, e)
+
+    n_ok = sum(1 for r in results if r.get("status") == "ok")
+    modes: Dict[str, int] = {}
+    for r in results:
+        modes[r.get("mode", "-")] = modes.get(r.get("mode", "-"), 0) + 1
+
+    return {
+        "started_utc": started_iso,
+        "ended_utc": ended_iso,
+        "duration_wall_s": round(end_wall - start_wall, 3),
+        "python": sys.version.split()[0],
+        "host": socket.gethostname(),
+        "cwd": os.getcwd(),
+        "inputs": {
+            "csv": os.path.abspath(args.csv),
+            "workdir": workdir,
+            "nproc": args.nproc,
+            "cache_dir": os.path.abspath(args.cache_dir),
+            "mode": args.mode,
+            "sectors_override": args.sectors,
+            "local_only": args.local_only,
+            "retries": args.retries,
+            "timeout_s": args.timeout_s,
+            "fits_dirs": [os.path.abspath(d) for d in args.fits_dir],
+            "xml_dirs": [os.path.abspath(d) for d in args.xml_dir],
+            "label": args.label,
+            "config": os.path.abspath(args.config) if args.config else None,
+        },
+        "config": cfg_info,
+        "tally": {
+            "n_tasks": len(results),
+            "n_ok": n_ok,
+            "n_failed": len(results) - n_ok,
+            "n_pages": sum(len(r.get("pages", [])) for r in results),
+            "modes": modes,
+        },
+        "timing": _timing_stats([r.get("wall_s", 0.0) for r in results]),
+        "git": _git_meta(),
+    }
+
+
+def _run_header_lines(run_meta: Optional[Dict]) -> List[str]:
+    """Render the run manifest (``summary.json['run']``) as ``#``-comment lines
+    so ``modshift_stats.csv`` is also self-documenting on handoff (both main
+    products carry the run's timing / tally / config / identity)."""
+    if not run_meta:
+        return []
+    inputs = run_meta.get("inputs", {}) or {}
+    cfg = run_meta.get("config", {}) or {}
+    tally = run_meta.get("tally", {}) or {}
+    tally_s = " ".join("%s=%s" % (k, tally.get(k))
+                       for k in ("n_tasks", "n_ok", "n_failed", "n_pages"))
+    return [
+        "# ----- run manifest (mirror of summary.json[\"run\"]) ------------------",
+        "# run_started_utc      : %s" % run_meta.get("started_utc"),
+        "# run_ended_utc        : %s" % run_meta.get("ended_utc"),
+        "# run_duration_wall_s  : %s" % run_meta.get("duration_wall_s"),
+        "# run_host             : %s" % run_meta.get("host"),
+        "# run_python           : %s" % run_meta.get("python"),
+        "# run_workdir          : %s" % inputs.get("workdir"),
+        "# run_nproc            : %s" % inputs.get("nproc"),
+        "# run_cache_dir        : %s" % inputs.get("cache_dir"),
+        "# run_local_only       : %s" % inputs.get("local_only"),
+        "# run_config_source    : %s" % cfg.get("source"),
+        "# run_config_overrides : %s knob(s) != defaults"
+        % cfg.get("overrides_from_defaults"),
+        "# run_config_snapshot  : %s" % cfg.get("snapshot"),
+        "# run_tally            : %s" % tally_s,
+        "# ----------------------- end run manifest -----------------------------",
+    ]
+
+
+def _summarise(results: Sequence[Dict], path: str,
+               run_meta: Optional[Dict] = None) -> None:
+    """Write a ``summary.json`` with the full batch results (+ the optional
+    run-level manifest under the ``run`` key).
 
     Parameters
     ----------
@@ -1550,13 +1718,24 @@ def _summarise(results: Sequence[Dict], path: str) -> None:
         ``run_one_page`` outputs (in any order; sorted for stable output).
     path : str
         Destination path of the summary file.
+    run_meta : dict or None
+        The run-level manifest (start/end, duration, tally, inputs, config,
+        git) built by ``_run_meta``; stored under the ``"run"`` key when given.
     """
     ordered = sorted(results, key=lambda r: (r["tic"], r["run"], r["planet"],
                                              r.get("mode", "")))
     n_ok = sum(1 for r in ordered if r["status"] == "ok")
+    # The run-level manifest goes FIRST so the run's identity/timing/config are
+    # the first thing you see; the per-job results follow.
+    payload: Dict[str, Any] = {}
+    if run_meta is not None:
+        payload["run"] = run_meta
+    payload["n_tasks"] = len(ordered)
+    payload["n_ok"] = n_ok
+    payload["n_error"] = len(ordered) - n_ok
+    payload["results"] = ordered
     with open(path, "w") as fh:
-        json.dump({"n_tasks": len(ordered), "n_ok": n_ok,
-                   "n_error": len(ordered) - n_ok, "results": ordered}, fh, indent=2)
+        json.dump(payload, fh, indent=2)
 
 
 def _report_one(i: int, n: int, r: Dict) -> None:
@@ -1603,8 +1782,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                     help="data mode '2min' or 'ffi' when the CSV lacks a mode column")
     ap.add_argument("--workdir", default="tec_out",
                     help="root output folder (one folder per target/sector-run/mode)")
-    ap.add_argument("--cache-dir", default="_mastrace_cache",
-                    help="MAST product cache directory")
+    ap.add_argument("--cache-dir", default=DEFAULT_CACHE_DIR,
+                    help="MAST product cache directory (optional; a shared, "
+                         "git-ignored disk artifact).  Defaults to "
+                         "%s -- the repo-root-anchored absolute path.  Point it "
+                         "at a shared location to reuse downloaded SPOC "
+                         "products across runs/machines." % DEFAULT_CACHE_DIR)
     ap.add_argument("--nproc", type=int, default=max(1, min(4, os.cpu_count() or 1)),
                     help="parallel workers")
     ap.add_argument("--fits-dir", action="append", default=[], metavar="DIR",
@@ -1633,6 +1816,24 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     ap.add_argument("--dry-run", action="store_true",
                     help="parse + group + print the plan; run nothing")
     args = ap.parse_args(argv)
+
+    # Resolve every root path argument to an ABSOLUTE path.  Rationale: the
+    # per-job driver is spawned with `cwd=CODE_DIR` (see run_one_page), so any
+    # CWD-relative product path handed to it (the seed DV XML, the DV-TCE
+    # FITS, the LC fallback, --config) would be opened relative to inhouse/
+    # even when the launch directory was the repo root -- surfacing as a
+    # spurious FileNotFoundError for a file that "is there".  Anchoring the
+    # roots to absolute paths makes the resolved product paths absolute and
+    # therefore immune to the driver's working directory.  (The defaults for
+    # --cache-dir/--workdir are already absolute; this also normalises any
+    # relative values the user supplies.)
+    args.csv = os.path.abspath(args.csv)
+    args.workdir = os.path.abspath(args.workdir)
+    args.cache_dir = os.path.abspath(args.cache_dir)
+    if args.config:
+        args.config = os.path.abspath(args.config)
+    args.fits_dir = [os.path.abspath(d) for d in args.fits_dir]
+    args.xml_dir = [os.path.abspath(d) for d in args.xml_dir]
 
     try:
         rows = parse_csv(args.csv, default_mode=args.mode)
@@ -1672,6 +1873,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     os.makedirs(args.workdir, exist_ok=True)
     results: List[Dict] = []
+    run_start_wall = time.time()
+    started_iso = datetime.now(timezone.utc).isoformat(timespec="seconds")
     print("Running %d job(s) with %d worker(s) ..." % (len(tasks), args.nproc))
     if args.nproc <= 1:
         for k, t in enumerate(tasks, 1):
@@ -1686,10 +1889,22 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 results.append(r)
                 _report_one(i, len(tasks), r)
 
-    _summarise(results, os.path.join(args.workdir, "summary.json"))
+    run_end_wall = time.time()
+    ended_iso = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    run_meta = _run_meta(results, run_start_wall, run_end_wall,
+                         started_iso, ended_iso, args)
+    _summarise(results, os.path.join(args.workdir, "summary.json"), run_meta)
     n_ok = sum(1 for r in results if r["status"] == "ok")
     print("\n%d/%d job(s) ok. Summary: %s"
           % (n_ok, len(results), os.path.join(args.workdir, "summary.json")))
+    print("  run took %.1f s (started %s, ended %s, host %s)"
+          % (run_end_wall - run_start_wall, started_iso, ended_iso,
+             run_meta["host"]))
+    if run_meta["config"].get("snapshot"):
+        print("  effective config: %s  [source: %s; %s knob(s) != defaults]"
+              % (os.path.join(args.workdir, run_meta["config"]["snapshot"]),
+                 run_meta["config"]["source"],
+                 run_meta["config"].get("overrides_from_defaults") or 0))
     # Batch statistics CSV (one row per TCE: identity + inputs + the 15
     # top-of-page statistics for BOTH pages (alt_*/med_*) + a failures
     # column naming each failing test with its page (e.g. TAT-ALT_TAT-MED);
@@ -1697,7 +1912,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     # the pages and summary are the records.
     stats_csv = os.path.join(args.workdir, "modshift_stats.csv")
     try:
-        _, n_rows = modshift_stats_csv.write_stats_csv(results, stats_csv)
+        _, n_rows = modshift_stats_csv.write_stats_csv(
+            results, stats_csv, extra_header=_run_header_lines(run_meta))
         print("Stats CSV (%d row(s)): %s" % (n_rows, stats_csv))
     except Exception as e:      # noqa: BLE001 - CSV is a convenience output
         print("warning: stats CSV write failed: %s" % e, file=sys.stderr)

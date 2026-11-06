@@ -106,5 +106,13 @@ venv.bak/
 /data
 /runs
 
+# MAST SPOC product cache (shared, reusable disk artifacts downloaded at
+# runtime -- DV XML, DV-TCE FITS, LC fallbacks).  Not source; SMEs may share
+# one cache location across runs/machines (see --cache-dir and
+# inhouse/docs/running_inhouse_pipeline.md).  Names cover the wrapper default
+# (_mastrace_cache) and the tec_products resolve_product fallback.
+_mastrace_cache/
+tec_product_cache/
+
 # C++ asrun working buffers (written to CWD when `modshift ... asrun ...` runs)
 asrun-outfile*.dat

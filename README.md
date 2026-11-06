@@ -1,4 +1,7 @@
 # TESS-ExoClass (TEC)
+
+## In-house modshift port — the re-implementation of the modshift page stage (two pages + 15 statistics per TCE, no TEC C++ chain) → **start here: [inhouse/README.md](inhouse/README.md)**
+
 TESS exoplanet detection filter, crossmatch, classifier, and ranker.
 
 ### Problem:

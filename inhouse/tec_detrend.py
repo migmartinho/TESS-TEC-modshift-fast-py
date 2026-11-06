@@ -3,7 +3,8 @@ tec_detrend.py
 Detrending exactly as TESS-ExoClass applies between the SPOC PDCSAP light
 curve and the model-shift input.  This is a dependency-light copy of
 code/fluxts_conditioning.py::detrend_with_smoothn_edgefix (byte-for-byte
-the TEC logic), using TEC's own code/smoothn.py.  The only change is that
+the TEC logic), using TEC's smoothn (vendored as ``inhouse/smoothn.py``, a
+copy of ``code/smoothn.py``).  The only change is that
 `statsmodels.robust.mad` calls are replaced by the local `robust_mad`,
 which computes the identical quantity: median(|a - median(a)|).
 """
@@ -12,17 +13,21 @@ from __future__ import annotations
 import os
 import sys
 
-# TEC's smoothn.py lives in the project's ``code/`` directory (sibling of
-# ``inhouse/``).  Make it importable regardless of where this module is
-# launched from (the in-house engine is the only consumer).
-_CODE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), os.pardir, "code"))
-if os.path.isdir(_CODE_DIR) and _CODE_DIR not in sys.path:
-    sys.path.insert(0, _CODE_DIR)
+# The TEC smoothn routine is VENDORed into this directory (``inhouse/
+# smoothn.py``, a byte-for-byte copy of ``code/smoothn.py``) so the in-house
+# port is self-contained and does not reach into ``code/`` at runtime.  Put
+# our own directory at the FRONT of sys.path so ``import smoothn`` resolves
+# to the local vendored copy even when a process also has ``code/`` importable.
+# (The TEC chain keeps importing its own ``code/smoothn.py``; the two are
+# identical, so the port and the chain stay numerically indistinguishable.)
+_HERE = os.path.abspath(os.path.dirname(__file__))
+if _HERE not in sys.path:
+    sys.path.insert(0, _HERE)
 
 import numpy as np  # noqa: E402
 import scipy.stats as st  # noqa: E402
 import scipy.signal as sig  # noqa: E402
-# TEC's own smoothn (code/smoothn.py)
+# TEC's own smoothn (vendored: inhouse/smoothn.py, copied from code/smoothn.py)
 import smoothn as smth  # noqa: E402
 
 

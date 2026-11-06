@@ -11,6 +11,132 @@ disallowed (AGENTS.md).
 ---
 
 
+## 2026‑11‑05
+
+### Fixed: in‑house port — spurious `FileNotFoundError … _mastrace_cache/…_dvr.xml` "even though the file is there"
+
+* **Root cause (in‑house port bug, not TEC).** The seed DV XML (and DV‑TCE
+  FITS / LC-fallback / `--config`) were resolved as **CWD-relative** paths
+  (`download_mast` returns `os.path.join(dest_dir, basename)` →
+  `_mastrace_cache/<name>`; `--cache-dir` defaulted to relative
+  `_mastrace_cache`), but the per-job driver is spawned with
+  `cwd=CODE_DIR` (`inhouse/inhouse_page_wrapper.py:1435`, `CODE_DIR = <repo>/inhouse`).
+  So the product — present at `<repo>/_mastrace_cache/`, visible from the repo
+  root — was opened by the driver **relative to `<repo>/inhouse`** and not found.
+* **Fix (`inhouse/inhouse_page_wrapper.py`).**
+  (a) `main()` now resolves every root path arg (`--csv/--workdir/--cache-dir/
+  --fits-dir/--xml-dir/--config`) to an **absolute** path before dispatch, so
+  every resolved product path handed to the driver is absolute and immune to the
+  driver's working directory;
+  (b) the `--cache-dir` default is now the **repo-root-anchored absolute** path
+  (`DEFAULT_CACHE_DIR` = `<repo>/_mastrace_cache`), stable regardless of launch
+  CWD;
+  (c) `build_driver_cmd()` defensively re-anchors its file operands (`xml`,
+  `fits`, `lc`, `out_stem`, `config_path`) to absolute paths, covering any
+  argument that still arrived relative from a user dir / cache / LC fallback.
+  **Not yet run** (per the "make the port usable for SMEs" plan; SME to run).
+
+### Changed: MAST product cache handling + SME onboarding docs
+
+* **`.gitignore`.** Added `_mastrace_cache/` (the `--cache-dir` default) and
+  `tec_product_cache/` (the `tec_products.resolve_product` fallback) alongside
+  the existing `/data` and `/runs` — the cache is a shared runtime disk artifact,
+  not source.
+* **`inhouse/docs/running_inhouse_pipeline.md`.** Added a dedicated **§0 — set up
+  the environment** (`bash scripts/setup_env.sh`, then run with
+  `./.venv/bin/python`) before any run command; clarified in §1 that the MAST
+  product cache is a **shared optional artifact, not a required input**
+  (fully offline via `--xml-dir/--fits-dir/--local-only`), git-ignored, and
+  shareable across SMEs.
+* **`inhouse/README.md` (new) — the port's front door / SME entry point.**
+  The root `README.md` documents the *original* TEC pipeline and is left as-is;
+  the port now has its own top-level README: what the port is, what it needs
+  (CPython ≥ 3.12, no build step), **Step 0** env setup, how to run it, the
+  (optional, git-ignored) shared MAST cache, outputs, and how it maps to
+  `../code/`+`../doc/` (ground truth) vs `inhouse/` (the port). `inhouse/docs/
+  README.md` indexes the detailed docs and now points up to this front door.
+* **Config YAML surfaced in the front-facing docs (was only in the deep reference).**
+  The tunable-parameter set (`inhouse/config.yaml`) was documented only in
+  `modshift_page.md` §14 + the decision record; the two docs an SME reads first
+  didn't mention it. Now: (a) `inhouse/docs/running_inhouse_pipeline.md` §3 lists
+  `--config` + a **"Tunable parameters"** callout (all non-data-driven decisions
+  live in `config.yaml`; bundled = parity-verified defaults; `--config OTHER.yaml`
+  overrides a subset, typo = hard error; **every run ships its resolved config** as
+  `<page>.config.yaml` + inside `.stats.json`), pointing to `modshift_page.md §14`
+  for the full knob table; (b) `inhouse/README.md` adds a **Tunable parameters**
+  bullet + maps `modshift_page.md` to "§14 tunable parameters (`config.yaml`)";
+  (c) `inhouse/docs/README.md` (TOC) flags the same on the `modshift_page.md`
+  line. (d) **Promoted to a dedicated file `inhouse/docs/configuration.md`**
+  (the "one job per file" rule applied to it): the full §14 content moved out of
+  the page spec; `modshift_page.md` §14 is now a one-line pointer; the manual,
+  front door, TOC, and decision record all point to `configuration.md` (the
+  worklog keeps the "was §14, moved 2026‑11‑05" note for accuracy).
+**Repo structure:** keeping the port and TEC in **one repo** was chosen for now
+  (the parity mission needs both trees in one workspace; the port is shared with
+  SMEs via this README + a subtree/sparse-checkout, not a fork). See the
+  2026‑11‑05 discussion.
+
+### Changed: made the port self-contained (removed the `inhouse/ → code/` runtime link)
+
+* **Problem.** The port's only runtime dependency on the read-only `code/` tree
+  was `inhouse/tec_detrend.py` doing `import smoothn` and resolving it to
+  `code/smoothn.py` via a `code/` `sys.path` insert. That made the port
+  non-portable (it needed `../code/` present) and muddied a clean future
+  repo split.
+* **Fix.** Vendored `inhouse/smoothn.py` as a faithful copy of
+  `code/smoothn.py` (added a provenance header; the functional body is
+  **byte-for-byte identical** so the port and the TEC chain stay numerically
+  indistinguishable). Re-pointed `inhouse/tec_detrend.py` to import the local
+  copy and put the in-house dir at the front of `sys.path`; removed the `code/`
+  path hack. `code/` and `doc/` are **untouched** (ground truth preserved; the
+  TEC chain still imports its own `code/smoothn.py` and `code/fluxts_conditioning.py`).
+* **Verified.** `inhouse/smoothn.py` + `inhouse/tec_detrend.py` both compile;
+  `tec_detrend` now resolves `smoothn` to `inhouse/smoothn.py`; a functional
+  diff confirms the only difference vs `code/smoothn.py` is the added provenance
+  header. **Not yet run** through the pipeline (SME to run).
+* **Left by design (reported, not changed).** The reverse `code/ → inhouse/`
+  link — `code/tec_chain_wrapper.py` imports the shared layer (`tec_products`,
+  and `TceRow`/`parse_csv`/`resolve_seed_xml` via the `inhouse/tec_page_wrapper.py`
+  shim) by design: it is the **reference/parity bridge** that drives the TEC
+  chain the same way as the port. It does **not** block sharing the port with
+  SMEs (they run `inhouse_page_wrapper.py`, which does not import `code/`). It
+  is the specific piece to break at a real split time; the port side is now
+  cleanly split-able.
+
+### Added: run-level manifest + config snapshot in the run directory
+
+* **Gap.** `summary.json` was only `{n_tasks, n_ok, n_error, results}` — no
+  wall-clock start/end, no total duration, no run identity, no config. So the two
+  main products (`summary.json`, `modshift_stats.csv`) didn't record *how long the
+  run took, when it ran, how many TCEs succeeded/failed, or the configuration
+  parameters used*.
+* **Fix (`inhouse/inhouse_page_wrapper.py`).** A **run manifest** is now built
+  (`_run_meta` + `_git_meta` + `_timing_stats`) and embedded as `summary.json['run']`:
+  `started_utc`/`ended_utc`/`duration_wall_s`, host/python/cwd, the full CLI
+  **inputs**, the **tally** (`n_tasks`, `n_ok`, `n_failed`, `n_pages`, per-mode),
+  the per-job **timing** distribution (sum/min/max/mean/median), and best-effort
+  **git** commit/branch/dirty. The **effective config for the whole run** is
+  copied into the run directory as **`run.config.yaml`** via the existing
+  `config.load_config`/`snapshot_config` (resolved defaults + any `--config`
+  overrides, with a `_meta` provenance block: source, git commit, timestamp,
+  override count). `_summarise` gained a `run_meta` param; a config error is
+  recorded in the manifest without aborting the run.
+* **Verified** (unit check, pipeline not run): `_run_meta` writes `run.config.yaml`
+  (all 6 knob sections + `_meta`) and `_summarise` embeds a valid `run` block
+  (correct duration/tally/config/git); `summary.json` top keys now include `run`.
+* **Docs.** `running_inhouse_pipeline.md` §4 lists `run.config.yaml` + the
+  `run` block; `configuration.md` "Shared with the outputs" notes the
+  run-directory `run.config.yaml` snapshot; the CSV-header manifest is noted in `running_inhouse_pipeline.md` §4.**
+**Placement:** `run` is the FIRST top-level key of `summary.json` (key order
+`['run','n_tasks','n_ok','n_error','results']`), and the run manifest is also
+**stamped into `modshift_stats.csv`'s `#` header** (`_run_header_lines` →
+`write_stats_csv extra_header`): `run_started_utc` / `run_ended_utc` /
+`run_duration_wall_s` / `run_config_source` / `run_config_snapshot` / `run_tally`,
+so the standalone CSV is self-documenting on handoff.
+**Verified by re-running** `runs/test-sample` (3/3 ok, 17.2 s): `run.config.yaml`
+present, `run` block at the top of `summary.json`, CSV-header manifest written.
+
+
 ## 2026‑11‑04
 
 ### Added: robust 750-TCE TEC-chain runner (the S14-86 750-TCE reference work)

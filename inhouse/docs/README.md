@@ -1,4 +1,9 @@
-# inhouse/docs — documentation index
+# inhouse/docs — table of contents
+
+> How these connect: **`../README.md`** is the *front door* (what the port is,
+> a 3-command quick start, the repo map) → **`running_inhouse_pipeline.md`** is
+> the *authoritative how-to / manual* → **this file** is the *index of the docs
+> below*. This index does not re-explain how to run anything.
 
 **Layout**
 
@@ -11,8 +16,11 @@
     wrapper (`inhouse/inhouse_page_wrapper.py`), paired with the reference
     TEC chain wrapper (`code/tec_chain_wrapper.py`)
   - `modshift_page.md` — panel-by-panel spec of the modshift pages our code
-    produces
+    produces (the plots, the 15-statistics table, binning, the OOT/parity notes)
   - `stat_tests.md` — reference definitions of the 15 modshift statistics
+   - `configuration.md` — the **tunable parameters**: the `inhouse/config.yaml`
+     knob set, `--config` override semantics, `(parity)` markers, and "every run
+     ships its resolved config"
 - `tec_issues/` — about the **TEC pipeline's issues** (ground-truth code;
   not the subject of our iterations): the confirmed-defect reports (gate
   mirror, TAT out-of-bounds term, `+period` clause), the consolidated SME

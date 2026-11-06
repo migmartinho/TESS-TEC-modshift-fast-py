@@ -395,8 +395,9 @@ through, and the driver passes `--planet`.  Standalone re-run
 ALT-page stats were still 5–20 % off on `18269802` (while the anchor
 matched to ≤0.5 %); the alt flux differed from the chain's stored
 `altDetrend` by ~0.15–0.2 %.  The in-house smoothn port is a line-for-line
-copy of `code/fluxts_conditioning.py` using the same `code/smoothn.py` —
-so the difference was an *input*.  The chain's sesmes log for p2
+copy of `code/fluxts_conditioning.py` using the same `code/smoothn.py`
+(now vendored as `inhouse/smoothn.py`, a byte-for-byte copy — see
+2026‑11‑05) — so the difference was an *input*.  The chain's sesmes log for p2
 (`steps/ses_mes.log`) records `pulse: 1.500000 fitdur: 0.893002` and
 smthparm `0.38034 … 81.63 …`, while in-house had `… 62.75 …`:
 `code/ses_mes_stats.py` sizes the smoothing window with
@@ -459,7 +460,8 @@ scope:
 - Liveness proven (a threshold override flips the red flag without
   moving stats; a window override moves 31/41 stats); regression suite
   `tests/agent/test_config_parity.py`.  Docs:
-  `inhouse/docs/modshift_page.md` §14.  Branch `feature-config-yaml`.
+  `inhouse/docs/modshift_page.md` §14 (moved to its own file
+`inhouse/docs/configuration.md` on 2026‑11‑05). Branch `feature-config-yaml`.
 
 ## Related records
 

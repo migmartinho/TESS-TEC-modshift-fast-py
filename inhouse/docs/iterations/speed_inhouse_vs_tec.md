@@ -48,7 +48,8 @@ required for the product (the `stats.json` + PDF are the *outputs*).
 The chain's SES stage (`ses_mes_stats`) is the documented bottleneck
 (§5.8 above): 133–591 s per TCE, serial per-visit work. The in-house port
 computes the **same conditioning math** — "byte-for-byte the TEC logic"
-(`inhouse/tec_detrend.py`, reusing TEC's own `code/smoothn.py`) — but runs it
+(`inhouse/tec_detrend.py`, reusing TEC's smoothn — now vendored as the
+byte-for-byte `inhouse/smoothn.py` copy of `code/smoothn.py`) — but runs it
 once, in-process, with no debug plots, over the whole array
 (numpy/scipy vectorized kernels, e.g. `medfilt2d`, whose cost is linear in
 the number of points). Result: **2.1–3.7 s/TCE** for both flux conditionings
