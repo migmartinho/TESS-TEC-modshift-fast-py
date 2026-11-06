@@ -11,6 +11,65 @@ disallowed (AGENTS.md).
 ---
 
 
+## 2026‑11‑06
+
+### Fixed: memory-bounded (banded) `_outlier_keep` + clear `window>0` contract
+
+* **Why.** The 2026-10-27 vectorized `_outlier_keep` materializes one
+  `(n x wmax)` float64 gather. `wmax` (the densest +/-29-min window after
+  folding) grows with the transits stacked in the busiest phase region:
+  **TIC383648251 p4** (629,925 points, wmax 103,621) requested **486 GiB**
+  and crashed the job with `numpy._core._exceptions._ArrayMemoryError` in
+  the 2026-11-05 1000-TCE S14-86 pass — and a 16-32 GiB workstation could
+  not have started it at all. The in-house algorithms must survive such
+  demanding TCEs on ordinary machines.
+* **Done.** `inhouse/modshift_page.py`: the `(n x wmax)` work is now
+  processed in row-bands of at most `_OUTLIER_KEEP_MAX_ELMS // wmax`
+  (module constant `32_000_000` elements; peak working set ~0.8 GiB
+  regardless of curve length), and each window's median is fetched as its
+  **exact** k-th and j-th smallest via two `np.partition` calls (exact
+  per-row selections; the `+inf` padding sorts last so a middle rank never
+  lands on it) with the same `(up + dn) / 2.0` arithmetic — the same values
+  the old full `np.sort` produced, so the keep set is **bit-identical for
+  any band size** (band = resource policy, deliberately *not* a config
+  knob). Also added a loud contract guard: `window <= 0` (impossible for
+  the engine — the window constant is pinned positive, mirroring C++ L602
+  `detrenddur`) now raises a clear `ValueError` instead of dying in
+  numpy's cryptic "negative dimensions" allocation (the 2026-10-27
+  reference died there too — out of contract, not a parity case).
+* **Why it's parity-safe (not just claimed).** A window's median rule needs
+  only the exact k-th / j-th smallest values of that window's multiset;
+  selection and sorting both return precisely those values from the same
+  multiset (value uniqueness — ties can't matter), and the downstream
+  arithmetic is byte-for-byte unchanged.
+* **Verified.** (1) `tests/agent/band_outlier_keep_check.py` (new): 30
+  shapes x 2 seeds x **4 forced band ceilings** (default / 100k / 2k / 64
+  elements — i.e. band=1 included) + degenerate paths + NaN branch:
+  **126/126 OK, 0 BAD, EXIT=0**, keep-sets exactly equal the 2026-10-27
+  reference; big case (~2.9e9 gathered elements) exactly equal too — old
+  97.4 s vs new 129.5 s (honest cost of banding: ~33% slower single-threaded
+  in the hottest regime; memory ~=70 GiB -> <1 GiB). (2) E2E in
+  `runs/inhouse_1k_s14_86_2026-11-05` (old-code backup taken beforehand,
+  md5 digests recorded): `199688420 p1` and `3473481 p2` `stats.json`
+  (alt+med each) **byte-identical** to the pre-fix output (md5
+  `5c3a0b3b…`, `7bf783cd…`, `21e1dd15…`, `f09b380e…`); the former-OOM
+  `383648251 p4` **completes** (6264 s, under the 2 h cap) with both pages
+  and **zero non-finite stats** among the 150 keys per page.
+* **Ops (same incident).** The 2026-11-05 1000-TCE pass was killed by a
+  server restart at 666 terminal rows (496 paged + 170 flat/zero-depth).
+  Audit found **33 orphan workers** (old unbounded code, reparented to
+  init, no supervisor, ~210% CPU each) still working *pre-fix* rows of the
+  remainder set; all 33 killed (user GO, 2026-11-06) — none had a terminal
+  result. Remainder audited by `tests/agent/filter_remaining_1k_rows.py`
+  (new) → **334 rows** → `data/remaining_1k_after_restart_20261106.csv`,
+  re-running into the same workdir with the fixed code.
+* **Files.** `inhouse/modshift_page.py` (`_OUTLIER_KEEP_MAX_ELMS`, banded
+  `_outlier_keep`, contract guard); `tests/agent/band_outlier_keep_check.py`
+  (new parity battery); `tests/agent/filter_remaining_1k_rows.py` (new
+  remainder-set auditor); `tests/agent/p4_hotpath_profile.py` (new per-call
+  hot-path profiler used to attribute the heavy TCEs' wall time);
+  `inhouse/docs/iterations/reproduce_evidence.md` (§12).
+
 ## 2026‑11‑05
 
 ### Added: "When things go wrong — diagnose, fix, prevent" section to the in-house front door

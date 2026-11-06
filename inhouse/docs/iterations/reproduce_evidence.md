@@ -501,3 +501,37 @@ exposed the C++ internal DO_SHIFT states.
 * Artifacts: `tests/agent/sme50_dmm_geometry_probe.py` (C++-exact DMM
   reproduction + attribution per row), `inhouse/sme50_residual_rootcause.py` (dip-structure classification),
   `/tmp/opencode/dbg/ms_dbg` + `ms.cpp` (instrumented build).
+
+## 12. Banded (memory-bounded) `_outlier_keep` (parity-preserving, 2026-11-06)
+
+```
+.venv/bin/python tests/agent/band_outlier_keep_check.py
+```
+Checks 1-2: keep-sets EXACTLY equal old-27 vs new across 4 forced band
+ceilings (default, 100k, 2k, 64 elements -- i.e. band=1 included), 30 shapes
+x 2 seeds (noise / noise+dips / ramp / duplicates / near-ties).
+Check 3 (big case, ~2.9e9 gathered elements): keep-sets exactly equal; old
+97.4 s vs new 129.5 s (banded regime is ~33% slower single-threaded in the
+hottest case; peak memory ~=70 GiB -> <1 GiB).
+Check 4: degenerate paths (n<3, constant resid, zero-window -> new impl
+raises a clear ValueError while old-27 dies in numpy's "negative
+dimensions"; NaN -> fallback loop) -- all agreed/expected.
+
+Why: the 2026-10-27 single-matrix gather materializes (n x wmax) floats; on
+federated multi-sector curves wmax grows with the transits stacked in the
+densest phase region -- TIC383648251 p4 (629,925 points, wmax 103,621)
+requested 486 GiB and died (`numpy._core._exceptions._ArrayMemoryError`) in
+the 2026-11-05 1000-TCE S14-86 pass, and a 16-32 GiB workstation could not
+have started it at all. The band caps in-flight elements at
+`_OUTLIER_KEEP_MAX_ELMS` (32M in `inhouse/modshift_page.py`) and fetches each
+window's exact k-th and j-th smallest with two `np.partition` calls (exact
+per-row selections; +inf padding sorts last so a middle rank can never land
+on it) -- the same values the old `np.sort` produced, the same
+`(up + dn) / 2.0` arithmetic. Bit-identical for ANY band size; the band is
+resource policy, not a parity knob (no config.yaml entry).
+
+E2E (runs/inhouse_1k_s14_86_2026-11-05): `199688420 p1` and `3473481 p2`
+stats.json (alt+med) byte-identical to pre-fix output (md5 5c3a0b3b...,
+7bf783cd..., 21e1dd15..., f09b380e...); `383648251 p4` -- the former OOM
+TCE -- completes (6264 s) with both pages and zero non-finite stats among the
+150 keys per page.

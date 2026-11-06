@@ -122,6 +122,21 @@ def _scale(flux_rel: np.ndarray, model_rel: np.ndarray) -> float:
     return float(np.sum(fx * mo) / den)
 
 
+# Memory ceiling (in band x wmax elements) for the per-window work in
+# _outlier_keep.  The results are EXACT order statistics computed per row, so
+# they are independent of the band size (verified:
+# tests/agent/band_outlier_keep_check.py); the band only bounds peak memory for
+# very long federated light curves.  Rationale (2026-11-06): the old single
+# (n x wmax) gather/sort materialized n x wmax floats at once -- e.g. 629 925
+# points with max window 103 621 = 486 GiB, which crashed TIC383648251 p4 and
+# would be far beyond a 16-32 GiB workstation for the same TCE.  At the 32 M
+# element ceiling the peak working set is ~3 x 32 M x 8 B ~= 0.8 GiB (gather +
+# one partition copy + the bool mask), safe on a 16 GiB machine.  This is a
+# resource policy, not a parity knob: the emitted keep set is identical for
+# any band size.
+_OUTLIER_KEEP_MAX_ELMS = 32_000_000
+
+
 def _outlier_keep(resid: np.ndarray, phase: np.ndarray,
                   window: float) -> np.ndarray:
     """Per-point local-median MAD rejection (DO_SHIFT L604-651). phase/window in same units.
@@ -136,9 +151,33 @@ def _outlier_keep(resid: np.ndarray, phase: np.ndarray,
     all 30 anchored-batch calls, and 11 parity stats x 6 pages
     bit-identical; measured 0.71 s -> 0.16 s (4.3x) on the 87 270-point
     page, full page 3.87 s -> 2.24 s).
+
+    Banded 2026-11-06 (memory-bound, still bit-identical): the per-row median
+    needs only the exact k-th and (k-th or (k-1)-th) smallest values of that
+    row's window multiset, so the (n x wmax) gather is processed in bands of
+    at most _OUTLIER_KEEP_MAX_ELMS / wmax rows and np.partition (an exact
+    selection, O(w) per row) supplies the two middle values -- the same
+    values the old full np.sort produced, with the same (up + dn)/2 arithmetic.
+    This caps peak working memory at ~O(band x wmax) for arbitrarily long
+    light curves (a single (629 925 x 103 621) float64 matrix -- 486 GiB --
+    previously crashed TIC383648251 p4, and would exceed a 16-32 GiB
+    workstation for the same data) while the output keep set stays
+    bit-identical for any band size (tests/agent/band_outlier_keep_check.py).
+
     NaN inputs fall back to the loop, since selection-based medians do not
     propagate NaN the way np.median does.
+
+    Contract: window > 0.  With window <= 0 every window is 0-wide, and this
+    function is undefined (the 2026-10-27 reference crashed as well, in
+    numpy's "negative dimensions" allocation; the C++ original's MEDIAN of an
+    empty set is likewise undefined).  The engine never reaches this:
+    outlier_rejection_window_days is pinned to 0.02043981 (mirroring C++ L602
+    detrenddur), so this guard only turns a misconfiguration into a clear
+    error.
     """
+    if window <= 0.0:
+        raise ValueError("window must be > 0 (engine pins "
+                         "outlier_rejection_window_days > 0)")
     n = resid.size
     if n < 3:
         return np.ones(n, dtype=bool)
@@ -155,19 +194,29 @@ def _outlier_keep(resid: np.ndarray, phase: np.ndarray,
     if not bool(np.isnan(resid_s).any()):
         widths = hi - lo                                  # >= 1: every window contains i
         wmax = int(widths.max())
-        # Tail-pad so every window row [lo[i], lo[i]+wmax) is in range, then
-        # advance-index to each point's row (copy, n x wmax).
-        resid_p = np.concatenate([resid_s, np.full(wmax - 1, np.inf)])
-        swv = np.lib.stride_tricks.sliding_window_view(resid_p, wmax)
-        segs = swv[lo]
-        segs = np.where(np.arange(wmax)[None, :] >= (widths[:, None]),
-                        np.inf, segs)                      # mask true padding
-        m2 = np.sort(segs, axis=1)
         k = widths // 2
         j_lo = k - (1 - (widths % 2))                       # odd: == k; even: k-1
-        up = np.take_along_axis(m2, k[:, None], axis=1).ravel()
-        dn = np.take_along_axis(m2, j_lo[:, None], axis=1).ravel()
-        local = (up + dn) / 2.0
+        # Tail-pad so every window row [lo[i], lo[i]+wmax) is in range (a view;
+        # per-row padding past the true segment is masked to +inf below, so it
+        # sorts after every real value and can never occupy a middle rank).
+        resid_p = np.concatenate([resid_s, np.full(wmax - 1, np.inf)])
+        swv = np.lib.stride_tricks.sliding_window_view(resid_p, wmax)
+        # Banded gather: at most band x wmax floats in flight (see
+        # _OUTLIER_KEEP_MAX_ELMS) instead of the old single n x wmax matrix.
+        band = max(1, min(int(n), _OUTLIER_KEEP_MAX_ELMS // max(1, wmax)))
+        local = np.empty(n)
+        for s in range(0, n, band):
+            e = min(n, s + band)
+            row_ar = np.arange(e - s)
+            segs = swv[lo[s:e]]                            # (B, wmax) gather copy
+            segs = np.where(np.arange(wmax)[None, :] >= (widths[s:e][:, None]),
+                            np.inf, segs)                  # mask true padding
+            # Exact per-row order statistics (partition is an exact selection:
+            # the k-th / j-th smallest of each row's multiset, the same values
+            # the old m2[k] / m2[j] sort produced) with the same arithmetic.
+            up = np.partition(segs, kth=k[s:e], axis=1)[row_ar, k[s:e]]
+            dn = np.partition(segs, kth=j_lo[s:e], axis=1)[row_ar, j_lo[s:e]]
+            local[s:e] = (up + dn) / 2.0
     else:
         # NaN-safe fallback: np.median propagates NaN; the original loop.
         def _loc(i: int) -> float:
