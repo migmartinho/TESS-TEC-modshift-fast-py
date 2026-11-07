@@ -11,6 +11,43 @@ disallowed (AGENTS.md).
 ---
 
 
+## 2026‑11‑07
+
+### Milestone: the 1000‑TCE S14–86 2‑min sample is complete
+
+* **Final tally (all 1000 rows terminal; verified per row from
+  `data/tess-spoc‑2min‑tces_sample‑1k…1517.csv` against the workdir).**
+  **781 paged** (both `_alt` and `_med` flux pages + stats), **218
+  flat / no‑in‑transit‑signal verdicts** (correct, expected — the TCE has no
+  usable in‑transit flux; the C++ ground truth emits all-zeros + a NaN
+  profile there), **1 degenerate** (TIC 428251130: the trapezoid fit landed
+  a spurious ≈2927-day period on the 1979-day span with zero in-transit
+  points; the C++ reference likewise returns an early all-zero stat row).
+  **0** OOM kills, `_ArrayMemoryError`s or timeouts in the second pass —
+  all 334 rows that did not finish cleanly in the first pass (pre‑banding
+  timeouts/OOMs) completed there. The former 486‑GiB OOM TCE
+  (TIC 383648251 p4) paged cleanly.
+* **Second pass (the 334-row remainder, 8 workers):** 285 paged + 48 flat +
+  1 degenerate; wrapper wall min 1.5 / median 503.7 / mean 787.8 /
+  max 5517.6 s (max = the p4‑class heavy TCE sharing the node with 8 workers);
+  zero infrastructure failures.
+* **Combined stats CSV.** `runs/inhouse_1k_s14_86_2026-11-05/modshift_stats_full.csv`
+  regenerated with `inhouse/batch_stats_csv.py --workdir …` → **781 rows =
+  exactly the 781 paged (TIC,planet) jobs**.
+* **Population timing (all 757 timed jobs, both passes).** 422 289 s =
+  **117.3 CPU‑h**; `total_s` min 16.4 / p50 212.2 / p90 1478.2 /
+  p99 5033.6 / max 6261.4. Stage split: pages **87.7 %** (alt 44.0 % +
+  med 43.7 %), fit 12.3 % (alt 6.8 % + med 5.5 %), conditioning <0.1 %.
+  From the 245 sub-steps-bearing jobs, the in-window MAD rejection
+  (`_outlier_keep`) alone is 197 174 s = **46.9 % of stage time** — the
+  cost centre the banded + bounded‑concurrency path now caps in memory and
+  halves on the hot path.
+* **Docs.** `inhouse/README.md` classify-table gains the
+  degenerate‑trapezoid row (the one non‑flat no‑page class, with the
+  TIC 428251130 instance and the C++ ground‑truth equivalence).
+* **Files.** `inhouse/README.md` (classify table); this entry. No engine
+  changes — the pass used the shipped 2026‑11‑06 code (`c147d84`).
+
 ## 2026‑11‑06
 
 ### Added: bounded‑concurrency bands in `_outlier_keep` (K=2, hard‑cap 4, bit‑identical)
