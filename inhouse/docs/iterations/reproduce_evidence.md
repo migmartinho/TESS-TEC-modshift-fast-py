@@ -535,3 +535,59 @@ stats.json (alt+med) byte-identical to pre-fix output (md5 5c3a0b3b...,
 7bf783cd..., 21e1dd15..., f09b380e...); `383648251 p4` -- the former OOM
 TCE -- completes (6264 s) with both pages and zero non-finite stats among the
 150 keys per page.
+
+### 12.1 Bounded-concurrency bands (K=2 default, cap 4) + sub-step timing
+
+(2026-11-06, same day; the two changes ride the same verification chain.)
+
+**Concurrency.** The single-threaded band loop is ~33 % slower than the old
+sort path in the hottest regime (the measured price of the memory cap), so the
+bands are now worked by a bounded thread pool: at most
+`_OUTLIER_KEEP_CONCURRENT_BANDS = 2` bands (hard-capped at 4 in code) in
+flight.  Bands are independent (exact per-row order statistics; disjoint
+`local` slices; the gather/partition C kernels release the GIL), so the keep
+set is bit-identical for any concurrency -- throughput policy, not a parity
+knob, and deliberately no `config.yaml` entry (user-approved 2026-11-06).
+Memory arithmetic: K x ~0.8 GiB of scratch on top of the ~1 GiB process
+base -> a single heavy job peaks ~3 GiB at K=2 (vs unbounded before),
+comfortable on a 16 GiB workstation with 4-5 such jobs in flight.
+
+Measured (standalone, the 2.9e9-element battery case, single-threaded node
+slice): K=1 103.4 s -> K=2 51.9 s (2.00x) -> K=4 26.1 s (3.95x); all three
+keep sets EXACTLY equal to the 2026-10-27 reference (`all OK`,
+`band_outlier_keep_check.py`, now with K=1/2/4 variants on every battery
+case).  Under CPU saturation (batch sharing) the speedup degrades to ~1.0x
+-- concurrency never hurts: neutral when cores are contested, ~2x when they
+are free.
+
+**Sub-step timing.** `timing.json` gains a purely additive `substeps`
+section (absent when not requested; the `stages` / `total_s` /
+`interpreter_overhead_s` semantics are unchanged): `lc_load`,
+`median_condition` (the med detrend), `fit_<alt|med>`
+(setup/minimizer/model + likecount), `page_<alt|med>`
+(center_and_geometry; the five DO_SHIFT passes `main` / `tat.left` /
+`tat.right` / `oe.odd` / `oe.even`, each with `outlier_keep` / `correlate` /
+`other` + n/wmax/band metadata; `dmm`; `render`).  All timing code is
+off-by-default (`times=None`) and only reads sizes the code already computes.
+
+**Verified (the final code, both pieces together).**
+1. `band_outlier_keep_check.py` (K variants + band ceilings + degenerate +
+   2.9e9 big case): ALL OK, EXIT=0.
+2. Light E2E, `3473481 p2` (scratch workdir, exact original argv/label):
+   both flux pages' stats.json BYTE-IDENTICAL to the pre-change reference
+   (md5 chain 21e1dd15... alt / f09b380e... med; only the output `pdf`
+   path key differs by construction), full sub-step table present
+   (outlier_keep ~98 % of the main pass, minimize ~99 % of the fit).
+3. Heavy E2E, `199688420 p1` (both pages, 6615 s, K=1 serial build):
+   stats.json BYTE-IDENTICAL to the pre-change reference (5c3a0b3b... alt /
+   7bf783cd... med); sub-step table shows the cost centre split
+   (main 915 s / TAT 1092 s / OE 1281 s of the 3300 s page, all
+   outlier_keep).
+4. Heavy E2E, `199688420 p1` on the K=2 build (final code modulo the
+   timing instrumentation placement, which #2 proved byte-parity on the
+   final code): wall 4981.5 s vs 6614.7 s on the K=1 build (1.33x, while
+   sharing the node with the 8 batch workers), with the `main` pass's
+   outlier_keep 913.9 s -> 447.6 s (alt) and 921.4 s -> 447.5 s (med) =
+   ~2.0x on the hot path; both flux pages' stats.json BYTE-IDENTICAL to
+   the pre-change reference (5c3a0b3b... alt / 7bf783cd... med; only the
+   output `pdf` path key differs by construction).

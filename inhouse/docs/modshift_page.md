@@ -646,9 +646,22 @@ quote the band, not the point.
 
 The wrapper can now break that wall time down natively: `modshift_tess.py
 --timing-out` times conditioning / trapezoid fit / page render per detrend
-into a per-job `timing.json`, and `inhouse_page_wrapper.py --timing` prints a
-cost‑centre table across the batch (`inhouse/docs/inhouse_page_wrapper.md` §3–4). On the
-15‑TCE 2min batch (production ~10‑min grid, 3 workers) the per‑job
+into a per-job `timing.json`, and (since 2026‑11‑06) a `substeps` section
+splits each page into the five DO_SHIFT passes (main / TAT halves / OE
+parity) with the outlier-keep vs correlation split, plus fit internals
+(setup / minimizer / model) and the med detrend — enough to locate the cost
+centre of a demanding TCE without an external profiler
+(`inhouse/docs/inhouse_page_wrapper.md` §3–4). And `inhouse_page_wrapper.py --timing` prints a
+cost‑centre table across the batch. The heavy-tail cost centre itself (the
+in-window MAD rejection, `_outlier_keep`) is memory-bounded (≤32 M-element
+bands, ~0.8 GiB scratch each) and worked with bounded concurrency (2 bands
+in flight, hard-capped at 4 — ~2× on the heavy tail, bit-identical, peak
+~3 GiB per heavy job): see the README "When things go wrong" section and
+`reproduce_evidence.md` §12 for the failure mode this prevents and the
+16‑32 GiB sizing rule.
+
+On the
+15‑TCE 2min batch (production ~10‑min grid, 3 workers) the per-job
 end‑to‑end wall is **3.0–19.6 s** (median 5.5 s) — flux conditioning is the
 largest single stage (≈1.8 s/job), the two trapezoid fits together are
 ≈2.9 s/job, and the two page renders + statistics ≈2.3 s/job

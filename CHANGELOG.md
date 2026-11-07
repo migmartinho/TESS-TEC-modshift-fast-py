@@ -13,6 +13,90 @@ disallowed (AGENTS.md).
 
 ## 2026‑11‑06
 
+### Added: bounded‑concurrency bands in `_outlier_keep` (K=2, hard‑cap 4, bit‑identical)
+
+* **Why.** The 2026‑11‑05 memory fix (banded `_outlier_keep`) is measured
+  ~33 % slower than the old single‑gather in the hottest regime — that is the
+  price of a bounded memory, but the p4‑class heavy tail is now ≈94 % of its
+  wall inside `_outlier_keep` (measured profiler: 5,913 s of a 6,271 s job),
+  so recovering most of that back is the single lever on demanding TCEs.
+  Bands are independent (exact per‑row order statistics; disjoint writes), so
+  they can be worked concurrently without touching the statistics — while a
+  single heavy job's peak memory stays bounded for ANY curve length (the
+  pre‑fix shape of this crash class: one `(n × densest‑window)` float64
+  gather — 486 GiB requested for TIC383648251 p4, killed; a 16‑32 GiB
+  workstation could not start it).
+* **Done.** `inhouse/modshift_page.py`: the band loop now runs on a bounded
+  thread pool — at most `_OUTLIER_KEEP_CONCURRENT_BANDS = 2` bands in flight
+  (hard‑capped at 4 in code; numpy's gather/partition C kernels release the
+  GIL, so threads parallelize the CPU work without extra memory). Scratch is
+  ~0.8 GiB per band → a heavy job peaks ≈ 1 GiB base + 1.6 GiB scratch ≈ **3
+  GiB**, and the keep set is **bit‑identical for any concurrency** (band
+  order/parallelism can't move an exact per‑row selection). No `config.yaml`
+  entry: a resource policy, like the band size (user‑approved 2026‑11‑06:
+  default 2, cap 4, not a knob).
+* **Verified.** (1) `tests/agent/band_outlier_keep_check.py` (extended with
+  K=1/2/4 variants): ALL OK, EXIT=0 — every battery case AND the 2.9e9‑element
+  big case bit‑identical to the 2026‑10‑27 reference across K. (2) Measured
+  scaling (standalone, 2.9e9‑element case): K=1 103.4 s → **K=2 51.9 s (2.00×)**
+  → **K=4 26.1 s (3.95×)**; under CPU saturation the gain degrades to ~1×,
+  i.e. concurrency is never a regression. (3) E2E byte‑parity: `3473481 p2`
+  (light) both flux pages byte‑identical to the pre‑change reference;
+  `199688420 p1` (heavy) on both the K=1 and the K=2 build: K=2 wall
+  4981.5 s vs 6614.7 s (1.33× while sharing the node with 8 batch workers),
+  with the hot `main`‑pass outlier‑keep ~2.0× on both pages (913.9 s →
+  447.6 s alt, 921.4 s → 447.5 s med); every page byte‑identical to the
+  pre‑change reference (same four md5 digests; only the output `pdf` path
+  key differs).
+* **Docs (the crash‑class treatment, per SME request).**
+  `inhouse/README.md` ("When things go wrong") gains the single‑TCE OOM
+  symptom/cause/fix block + the memory sizing rule (≈3 GiB peak per heavy job
+  → 4–5 in flight on 16 GiB, 8–10 on 32 GiB);
+  `inhouse/docs/iterations/reproduce_evidence.md` §12.1;
+  `inhouse/docs/modshift_page.md`, `inhouse/docs/inhouse_page_wrapper.md`
+  note the bounded model.
+* **Files.** `inhouse/modshift_page.py` (`_OUTLIER_KEEP_CONCURRENT_BANDS`,
+  bounded band pool, docstrings); `tests/agent/band_outlier_keep_check.py`
+  (K variants + scaled big case); the four docs above.
+
+### Added: sub-step timing in `timing.json` (self-profiling for demanding TCEs)
+
+* **Why.** `timing.json` stopped at four coarse stages (`conditioning`,
+  `fit_alt/med`, `page_alt/med`), so *which* sub-step eats a page's wall
+  time was invisible in production — attributing heavy-TCE cost required a
+  one-off profiler. The p4-class runs measure ≈75–80 % of job wall in the
+  `_outlier_keep` MAD rejection (the `n x wmax` in-window selection), ≈4 %
+  in the `np.correlate` shift scan and ≈2 % in the trapezoid fit; that split
+  should come out of every job's `timing.json`, not a one-off probe.
+* **Done.** Purely additive, off by default (no sink passed = zero timing
+  work, statistics byte-identical):
+  - `inhouse/modshift_page.py`: `make_modshift_page` accepts an optional
+    `times` sink — `model_build`, `center_and_geometry`, the five DO_SHIFT
+    passes (`main`, `tat.left`, `tat.right`, `oe.odd`, `oe.even`, each with
+    `outlier_keep` / `correlate` wall + `other` residual and n/wmax/band
+    metadata), `tat`, `oe`, `dmm`, and the PDF `render`; `trpz_fit` records
+    `setup` / `minimizer` / `model` plus `n_random_starts` / `likecount`.
+  - `inhouse/modshift_tess.py`: `timing.json` gains a `substeps` section —
+    `lc_load`, `median_condition` (the med detrend on LC-path jobs),
+    `fit_<alt|med>` and `page_<alt|med>` (the two sinks above).  The
+    `stages` / `total_s` / `n_stages` / `interpreter_overhead_s` semantics
+    are unchanged, and the wrapper's stage table (which reads only
+    `stages`) is unaffected; older jobs simply have no `substeps` key.
+* **Verified.** (1) Light control `3473481 p2` re-run on the new code: both
+  flux pages' `stats.json` **byte-identical** to the pre-change output
+  (excluding only the output `pdf` path key), with the full sub-step
+  breakdown present (on that TCE: outlier-keep ≈98 % of each main pass,
+  correlate <1 %, minimizer ≈99 % of each fit). (2) The `_outlier_keep`
+  parity battery re-run after the edits: **ALL OK** (30 shapes x 4 band
+  ceilings + degenerate paths + the 2.9e9-element big case exactly equal;
+  old 94.2 s vs new 128.4 s). (3) Heavy control `199688420 p1` (both pages,
+  6615 s): stats.json **byte-identical** to the pre-change reference (md5
+  5c3a0b3b… / 7bf783cd…), and the sub-step table now localizes the cost
+  centre (main 915 s / TAT 1092 s / OE 1281 s of the 3300 s alt page, all
+  outlier-keep; fit ≈3 s).
+* **Files.** `inhouse/modshift_page.py`, `inhouse/modshift_tess.py`,
+  `inhouse/docs/inhouse_page_wrapper.md`, `inhouse/docs/modshift_page.md`.
+
 ### Fixed: memory-bounded (banded) `_outlier_keep` + clear `window>0` contract
 
 * **Why.** The 2026-10-27 vectorized `_outlier_keep` materializes one

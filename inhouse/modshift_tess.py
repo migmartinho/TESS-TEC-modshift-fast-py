@@ -590,13 +590,15 @@ def main(argv: list[str] | None = None) -> int:
                           "(..._med.pdf). A stem with no _alt/_med suffix gets the legacy "
                           "<stem>_med.pdf")
     ap.add_argument("--timing-out", default=None, metavar="PATH",
-                    help="when set, write a per-stage timing JSON to PATH (conditioning, "
-                    "trapezoid fit and page render per detrend).  Used by the batch "
-                    "wrapper --timing mode.")
+                    help="when set, write a per-stage timing JSON to PATH (stages: "
+                    "conditioning, trapezoid fit and page render per detrend; "
+                    "substeps: LC load, med detrend, fit internals, and the page's "
+                    "shift passes with the outlier-keep/correlation split).  Used by "
+                    "the batch wrapper --timing mode.")
     args = ap.parse_args(argv)
 
-    # -- per-stage timing (only populated/reported when --timing-out is set) --
-    TIMING = {"stages": {}}
+    # -- per-stage + sub-step timing (populated when --timing-out is set) --
+    TIMING: dict[str, Any] = {"stages": {}, "substeps": {}}
     t_main = _time.perf_counter()
 
     # ---- resolve TIC (needed if MAST is the source of anything) ----
@@ -731,7 +733,9 @@ def main(argv: list[str] | None = None) -> int:
         print("  --dvt: pipeline-exact fluxes, %d valid points kept" % int(vd_.sum()))
         seed_epoch_bjd = epoch_anchor
     elif args.lc:
+        _t_lc = _time.perf_counter()
         a = np.load(args.lc) if args.lc.endswith(".npy") else np.loadtxt(args.lc)
+        TIMING["substeps"]["lc_load"] = _time.perf_counter() - _t_lc
         a = np.atleast_2d(a)
         if a.ndim == 1:
             a = a.T
@@ -816,11 +820,14 @@ def main(argv: list[str] | None = None) -> int:
     if flux_med_dvt is not None:
         flux_med = flux_med_dvt
     else:
+        _t_med = _time.perf_counter()
         flux_med = _median_condition(
             time, flux_alt, period, epoch, width_phase,
             half=int(med_cfg.get("window_half_points", 2)),
             nsig=float(med_cfg.get("outlier_sigma", 4.0)),
             protect_fac=float(med_cfg.get("protect_width_factor", 2.5)))
+        # the iteration-1 ('_med') detrend of the LC-path pipeline
+        TIMING["substeps"]["median_condition"] = _time.perf_counter() - _t_med
 
     def _one_page(fluxv: np.ndarray, anchor_epoch: float, out_pdf: str,
                   do_fit: bool) -> tuple[dict[str, Any], dict[str, Any] | None, float]:
@@ -834,9 +841,12 @@ def main(argv: list[str] | None = None) -> int:
             _tag = "page"
         if do_fit:
             _t0 = _time.perf_counter()
+            _fit_ts: dict[str, Any] = {}          # sub-step sink (fit internals)
             fit = ms.trpz_fit(time, fluxv, period, anchor_epoch, duration_days,
-                              depth_seed_rel, fc=fit_cfg)
+                              depth_seed_rel, fc=fit_cfg, times=_fit_ts)
             TIMING["stages"]["fit_%s" % _tag] = _time.perf_counter() - _t0
+            if _fit_ts:
+                TIMING["substeps"]["fit_%s" % _tag] = _fit_ts
         else:
             fit = None
         if fit is not None:
@@ -847,6 +857,7 @@ def main(argv: list[str] | None = None) -> int:
                       "-- using the SPOC limb-darkened fallback model" % anchor_epoch)
             ep_page, model_page = anchor_epoch, model
         _t0 = _time.perf_counter()
+        _page_ts: dict[str, Any] = {}             # sub-step sink (page internals)
         full = ms.make_modshift_page(
             time, fluxv,
             model=model_page,
@@ -858,10 +869,13 @@ def main(argv: list[str] | None = None) -> int:
             shape=args.shape, label=label, out_pdf=out_pdf,
             b=b, rp=rp_val, u=u, law=law,
             cfg=cfg,
+            times=_page_ts,
         )
         _write_page_stats(out_pdf, period, ep_page, time_ref, label, fit, full,
                           cfg=cfg, cfg_source=cfg_path)
         TIMING["stages"]["page_%s" % _tag] = _time.perf_counter() - _t0
+        if _page_ts:
+            TIMING["substeps"]["page_%s" % _tag] = _page_ts
         return full, fit, ep_page
 
     stem = args.out[:-4] if args.out.lower().endswith(".pdf") else args.out
@@ -951,11 +965,13 @@ def main(argv: list[str] | None = None) -> int:
         print("  tdepth=%.4g ppm  depsig=%.4g ppm" % (abs(full["tdepth_ppm"]), full["depsig_ppm"]))
         print("  flags   :", {k: v for k, v in ms._flags(full).items() if v})
         print("  Wrote   : %s" % full["pdf"])
-    # ---- emit the per-stage timing (when --timing-out was given) ----
+    # ---- emit the per-stage + sub-step timing (when --timing-out was given) ----
     TIMING["total_s"] = _time.perf_counter() - t_main
     TIMING["n_stages"] = len(TIMING["stages"])
     sum_known = sum(TIMING["stages"].values())
     TIMING["interpreter_overhead_s"] = max(0.0, TIMING["total_s"] - sum_known)
+    if not TIMING["substeps"]:
+        del TIMING["substeps"]                    # keep the file schema familiar
     if args.timing_out:
         try:
             with open(args.timing_out, "w") as _tf:

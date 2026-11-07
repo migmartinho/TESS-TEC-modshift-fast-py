@@ -33,6 +33,10 @@ Checks:
      478 GiB node holds it) -- new vs old27 exactly equal; both timed.
   4. Degenerate paths: n<3, constant resid (sigma<=0 -> all keep), all
      duplicate resid, NaN resid (loop branch, unchanged), zero window.
+  5. Concurrency battery (2026-11-06): ``mp._OUTLIER_KEEP_CONCURRENT_BANDS``
+     forced to 1 (serial), 2 (default) and 4 (cap) -- all keep sets EXACTLY
+     equal the old-27 reference (bands independent + exact per-row selections
+     => parallelism is a resource policy, not a parity knob).
 
 Read-only apart from the scratch dir (agent_env.scratch(), default
 /tmp/opencode).
@@ -137,8 +141,9 @@ def _cmp(tag: str, a: np.ndarray, b: np.ndarray) -> int:
 
 
 def check_battery() -> int:
-    """Checks 1-2: battery, each case run 4 ways (default band vs 64 vs 2048
-    vs 100000 element ceilings) -- all must EXACTLY equal the old-27 ref."""
+    """Checks 1-2 + 5: battery, each case run band-ceiling ways (64 / 2048
+    / 100000 element ceilings + default) AND concurrency ways (K=1 serial,
+    K=2 default, K=4 cap) -- all must EXACTLY equal the old-27 ref."""
     bad = 0
     for (n, structure, wf) in BATTERY:
         for seed in (11, 23):
@@ -155,6 +160,14 @@ def check_battery() -> int:
                                 ref, mp._outlier_keep(resid, phase, window))
                 finally:
                     mp._OUTLIER_KEEP_MAX_ELMS = orig
+            for kbc in (1, 4):  # K=2 is the default (already covered above)
+                orig = mp._OUTLIER_KEEP_CONCURRENT_BANDS
+                try:
+                    mp._OUTLIER_KEEP_CONCURRENT_BANDS = kbc
+                    bad += _cmp(tag + " K=%d" % kbc,
+                                ref, mp._outlier_keep(resid, phase, window))
+                finally:
+                    mp._OUTLIER_KEEP_CONCURRENT_BANDS = orig
     return bad
 
 
@@ -195,7 +208,9 @@ def check_degenerate() -> int:
 
 
 def check_big() -> None:
-    """Check 3: big case -- new vs old27 exactly equal, both timed."""
+    """Check 3 + 5: big case -- new vs old27 exactly equal, both timed;
+    also concurrency K=1 (serial) vs K=2 (default) vs K=4 (cap) all exactly
+    equal and timed (the speedup evidence)."""
     n = 120_000
     span = 1.0
     window = 0.2 * span          # width ~ 24k -> n x wmax ~ 2.9e9 els (~23 GiB/arr)
@@ -204,15 +219,21 @@ def check_big() -> None:
     t0 = time.perf_counter()
     ref = _outlier_keep_old27(resid, phase, window)
     t_old = time.perf_counter() - t0
-    t0 = time.perf_counter()
-    new = mp._outlier_keep(resid, phase, window)
-    t_new = time.perf_counter() - t0
-    ok = bool(np.array_equal(ref, new))
-    print("%-4s big n=%d: rejected old=%d new=%d  old=%.2f s new=%.2f s"
-          % ("OK  " if ok else "BAD", n, int((~ref).sum()), int((~new).sum()),
-             t_old, t_new))
-    if not ok:
-        raise SystemExit("FAIL: big-case keep sets differ")
+    for kbc in (1, 2, 4):
+        orig = mp._OUTLIER_KEEP_CONCURRENT_BANDS
+        t0 = time.perf_counter()
+        try:
+            new = mp._outlier_keep(resid, phase, window)
+        finally:
+            mp._OUTLIER_KEEP_CONCURRENT_BANDS = orig
+        t_new = time.perf_counter() - t0
+        ok = bool(np.array_equal(ref, new))
+        note = " (default)" if kbc == mp._OUTLIER_KEEP_CONCURRENT_BANDS else ""
+        print("%-4s big n=%d K=%d%s: rejected old=%d new=%d  old27=%.2f s new=%.2f s"
+              % ("OK  " if ok else "BAD", n, kbc, note,
+                 int((~ref).sum()), int((~new).sum()), t_old, t_new))
+        if not ok:
+            raise SystemExit("FAIL: big-case keep sets differ (K=%d)" % kbc)
 
 
 def main() -> None:
@@ -222,8 +243,8 @@ def main() -> None:
     if bad:
         raise SystemExit("FAIL: %d battery mismatches" % bad)
     print("ALL OK: banded _outlier_keep is bit-identical to the 2026-10-27 "
-          "vectorized reference (band=1 through default), degenerate paths "
-          "agreed, big case equal")
+          "vectorized reference (band=1 through default, K=1 serial through "
+          "K=4 cap), degenerate paths agreed, big case equal")
 
 
 if __name__ == "__main__":

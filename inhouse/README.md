@@ -120,6 +120,52 @@ timeouts + 6 OOM kills** (real, a launch-parameter problem) **+ ~96
 thread env-vars + `--nproc 8` + `--timeout-s 7200` → the remaining rows page
 cleanly, with **zero** OOM kills and **zero** spurious timeouts.
 
+### When a *single* demanding TCE exhausts the machine (independent of `--nproc`)
+
+**Symptom:** one job dies with `driver exit=-9` (OOM kill), or its log ends in
+a Python traceback whose last frame is
+`numpy._core._exceptions._ArrayMemoryError: Unable to allocate NN GiB …`;
+`dmesg -T | grep -i oom` shows `Killed process (python)` with `total-vm` in the
+tens-to-hundreds of GiB — far beyond the job's steady-state RSS (~1 GiB).
+This class happens **even at `--nproc 1`**: it is a per-job peak-memory
+problem, not a concurrency one.
+
+**Cause (the classic shape, seen in the 2026-11-05 1000-TCE pass):** the
+model-shift statistics' per-window MAD rejection
+(`inhouse/modshift_page.py::_outlier_keep`) originally materialized **one**
+`n_points × densest_window` float64 matrix. On a federated multi-sector light
+curve (thousands of transits folded into one phase) the densest ±29-minute
+window can hold over 100 k points — **TIC383648251 p4
+(629,925 points, densest window 103,621) requested 486 GiB** and the kernel
+killed it. A 16–32 GiB workstation could never have started that job; no
+launch parameter makes it fit.
+
+**Shape of the fix (shipped 2026-11-06):**
+
+- The gather is now processed in **bands of ≤32 M elements**
+  (`_OUTLIER_KEEP_MAX_ELMS`); each band's working set is ≈ **0.8 GiB
+  regardless of curve length**.
+- Bands are worked with **bounded concurrency**: at most
+  `_OUTLIER_KEEP_CONCURRENT_BANDS` (**2**, hard-capped at 4) in flight →
+  ≈1.6 GiB of scratch on top of the baseline. Measured on a demanding
+  TCE: **2.0× faster than serial, bit-identical output** (the bands are
+  independent and use exact per-row order statistics, so parallelism is a
+  resource policy, not a parity knob).
+- Net: **a single heavy job now peaks at ≈3 GiB** (≈1 GiB process base +
+  2×0.8 GiB scratch) instead of unbounded.
+
+**Size your concurrency for the memory, not just the cores.** A 16 GiB
+workstation fits **~4–5** heavy jobs in flight (leave headroom for the OS and
+page cache); 32 GiB fits **~8–10**. This is the memory-side complement to the
+CPU rule above ("don't saturate the box") — the two together are the real
+operating envelope for 16–32 GiB machines.
+
+*Evidence:* `inhouse/docs/iterations/reproduce_evidence.md` §12,
+`tests/agent/band_outlier_keep_check.py` (keep-sets bit-identical for band=1
+through the default and for concurrency K=1 through the K=4 cap; big case
+old 94 s / serial 64 s / K=2 52 s / K=4 26 s with identical rejected sets),
+CHANGELOG 2026-11-06.
+
 ### That "failure" is actually the right answer (the flat-model case)
 
 When the trapezoid fit converges to a **flat (zero-depth) model**, the TCE has

@@ -216,7 +216,15 @@ seed XML path + its SPOC `pipelineTaskId`, the per-sector FITS choice
 (path, family, DVVERSN), family-fallback notes, and the output pages.
 Each job's `timing.json` records the driver's own wall time of the
 conditioning, the trapezoid fit and the page render (per detrend), plus the
-driver total and interpreter overhead; with `--timing`, `summary.json` folds
+driver total and interpreter overhead.  Since 2026‑11‑06 it also carries a
+`substeps` section (absent on older jobs): `lc_load`, `median_condition`
+(the med detrend on LC‑path jobs), `fit_<alt|med>` (setup / minimizer /
+model + `likecount`), and `page_<alt|med>` (geometry, the five DO_SHIFT
+passes — `main`, `tat.left`, `tat.right`, `oe.odd`, `oe.even` — each split
+into `outlier_keep` / `correlate` / `other` with n/wmax metadata, plus
+`dmm` and PDF `render`) — the self‑profiling that locates cost centres in
+demanding TCEs without an external profiler.  With `--timing`,
+`summary.json` folds
 each job's `timing` block in and the wrapper prints a batch cost‑centre table
 (min/median/mean/max/sum per stage + end-to-end driver wall). A full 15-TCE
 2min run with timings lives under `runs/archive/inhouse_15tce_2026-10-16/`

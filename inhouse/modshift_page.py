@@ -43,7 +43,9 @@ import argparse
 import math
 import os
 import sys
+import time
 from collections.abc import Sequence
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 import numpy as np
@@ -60,6 +62,48 @@ if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 import tlc_model  # noqa: E402
 import config  # noqa: E402  (cfgget: read a config section with parity fallback)
+
+
+# ============================================================================
+#  Optional sub-step timing sinks (purely additive; None = no timing, zero
+#  overhead).  A sink is a plain dict; `_sink(times, key)` creates a fresh
+#  sub-dict `times[key]` for a sub-step to fill.  The sinks never touch the
+#  statistics (they only read n/wmax-style sizes the code already computes),
+#  so every path with `times=None` is byte-identical to before.
+# ============================================================================
+def _pc() -> float:
+    """High-resolution monotonic clock (module scope on purpose: the public
+    functions below take an array argument named `time`, which would shadow
+    the `time` module inside their bodies)."""
+    return time.perf_counter()
+
+
+def _sink(times: dict | None, key: str) -> dict | None:
+    """Fresh sub-sink ``times[key]`` for one sub-step (None when ``times`` is).
+
+    Callers pass the returned dict on as the `times=` sink of the sub-step
+    they timed, so the sub-step's keys land under ``times[key]``.
+    """
+    if times is None:
+        return None
+    sub: dict[str, Any] = {}
+    times[key] = sub
+    return sub
+
+
+def _pass_postprocess(sink: dict | None) -> None:
+    """Fill the derived fields of a `_do_shift` pass sink (dt / other).
+
+    `other` = pass wall time minus the two instrumented hot calls
+    (outlier-keep rejection and the correlation shift scan) -- the phase/sort
+    bookkeeping, the gated start/end scan, the cumsum shift permutation and
+    the peak/FA/FRed/DMM-pool logic.
+    """
+    if sink is None:
+        return
+    sink["other"] = max(
+        0.0, sink.get("dt", 0.0)
+        - sink.get("outlier_keep", 0.0) - sink.get("correlate", 0.0))
 
 
 # ============================================================================
@@ -135,11 +179,28 @@ def _scale(flux_rel: np.ndarray, model_rel: np.ndarray) -> float:
 # resource policy, not a parity knob: the emitted keep set is identical for
 # any band size.
 _OUTLIER_KEEP_MAX_ELMS = 32_000_000
+# Concurrent bands: at most this many bands' scratch (~0.8 GiB each at the
+# 32 M-element ceiling) may be in flight at once while _outlier_keep works.
+# Bands are independent (exact per-row order statistics; disjoint local
+# slices; the gather/partition C kernels release the GIL), so the result is
+# bit-identical for any concurrency -- this is throughput policy, not a
+# parity knob, and deliberately has no config.yaml entry (2026-11-06,
+# user-approved: default 2, hard-capped at 4 in the code).  Memory: K=2
+# adds ~1.6 GiB in flight -> a heavy job peaks ~3 GiB, comfortable on a
+# 16 GiB workstation with several jobs; K=1 gives ~2 GiB.  This also
+# removes a whole crash class: the old unbounded single gather requested
+# 486 GiB for TIC383648251 p4 (numpy _ArrayMemoryError / kernel OOM); the
+# banded+bounded path bounds peak memory for any curve length.
+_OUTLIER_KEEP_CONCURRENT_BANDS = 2
 
 
 def _outlier_keep(resid: np.ndarray, phase: np.ndarray,
-                  window: float) -> np.ndarray:
+                  window: float, times: dict | None = None) -> np.ndarray:
     """Per-point local-median MAD rejection (DO_SHIFT L604-651). phase/window in same units.
+
+    `times` (optional) is a sub-step timing sink.  When given, it receives
+    the sizes the rejection is run at (n, wmax, band) and which branch ran
+    ('banded' or 'nan-fallback') -- metadata only, the keep set is unchanged.
 
     Vectorized 2026-10-27 (parity-preserving): each point's window
     segment resid_s[lo[i]:hi[i]] is gathered with a sliding-window view
@@ -163,6 +224,12 @@ def _outlier_keep(resid: np.ndarray, phase: np.ndarray,
     previously crashed TIC383648251 p4, and would exceed a 16-32 GiB
     workstation for the same data) while the output keep set stays
     bit-identical for any band size (tests/agent/band_outlier_keep_check.py).
+
+    Concurrency (2026-11-06): at most _OUTLIER_KEEP_CONCURRENT_BANDS bands
+    (hard-capped at 4) are worked at once; bands are independent and write
+    disjoint slices, so the keep set stays bit-identical for any
+    concurrency.  This caps scratch at ~K x 0.8 GiB while parallelizing
+    the C work (gather/partition release the GIL).
 
     NaN inputs fall back to the loop, since selection-based medians do not
     propagate NaN the way np.median does.
@@ -194,6 +261,10 @@ def _outlier_keep(resid: np.ndarray, phase: np.ndarray,
     if not bool(np.isnan(resid_s).any()):
         widths = hi - lo                                  # >= 1: every window contains i
         wmax = int(widths.max())
+        if times is not None:
+            times["branch"] = "banded"
+            times["n"] = int(n)
+            times["wmax"] = int(wmax)
         k = widths // 2
         j_lo = k - (1 - (widths % 2))                       # odd: == k; even: k-1
         # Tail-pad so every window row [lo[i], lo[i]+wmax) is in range (a view;
@@ -204,21 +275,46 @@ def _outlier_keep(resid: np.ndarray, phase: np.ndarray,
         # Banded gather: at most band x wmax floats in flight (see
         # _OUTLIER_KEEP_MAX_ELMS) instead of the old single n x wmax matrix.
         band = max(1, min(int(n), _OUTLIER_KEEP_MAX_ELMS // max(1, wmax)))
+        if times is not None:
+            times["band"] = int(band)
         local = np.empty(n)
-        for s in range(0, n, band):
-            e = min(n, s + band)
-            row_ar = np.arange(e - s)
-            segs = swv[lo[s:e]]                            # (B, wmax) gather copy
-            segs = np.where(np.arange(wmax)[None, :] >= (widths[s:e][:, None]),
-                            np.inf, segs)                  # mask true padding
+        spans = [(s, min(n, s + band)) for s in range(0, n, band)]
+
+        def _band(s0: int, e0: int) -> None:
+            """One band: gather, mask true padding, exact k/j selections, write.
+
+            Bands are independent: the k-th / j-th smallest of each row's
+            multiset is exact (ties can't move it) and each band writes only
+            its own disjoint slice of `local`.  So any order or degree of
+            parallelism yields a bit-identical result.
+            """
+            row_ar = np.arange(e0 - s0)
+            segs = swv[lo[s0:e0]]                           # (B, wmax) gather copy
+            segs = np.where(np.arange(wmax)[None, :] >= (widths[s0:e0][:, None]),
+                            np.inf, segs)                   # mask true padding
             # Exact per-row order statistics (partition is an exact selection:
             # the k-th / j-th smallest of each row's multiset, the same values
             # the old m2[k] / m2[j] sort produced) with the same arithmetic.
-            up = np.partition(segs, kth=k[s:e], axis=1)[row_ar, k[s:e]]
-            dn = np.partition(segs, kth=j_lo[s:e], axis=1)[row_ar, j_lo[s:e]]
-            local[s:e] = (up + dn) / 2.0
+            up = np.partition(segs, kth=k[s0:e0], axis=1)[row_ar, k[s0:e0]]
+            dn = np.partition(segs, kth=j_lo[s0:e0], axis=1)[row_ar, j_lo[s0:e0]]
+            local[s0:e0] = (up + dn) / 2.0
+
+        if _OUTLIER_KEEP_CONCURRENT_BANDS > 1 and len(spans) > 1:
+            # Bounded concurrency (see _OUTLIER_KEEP_CONCURRENT_BANDS): at
+            # most K bands' scratch in flight (~0.8 GiB each), hard-capped at
+            # 4 bands' worth.  The gather/partition C kernels release the GIL,
+            # so threads parallelize the CPU work without extra memory.
+            workers = min(_OUTLIER_KEEP_CONCURRENT_BANDS, 4, len(spans))
+            with ThreadPoolExecutor(max_workers=workers) as ex:
+                list(ex.map(lambda se: _band(*se), spans))
+        else:
+            for s0, e0 in spans:
+                _band(s0, e0)
     else:
         # NaN-safe fallback: np.median propagates NaN; the original loop.
+        if times is not None:
+            times["branch"] = "nan-fallback"
+            times["n"] = int(n)
         def _loc(i: int) -> float:
             seg = resid_s[lo[i]:hi[i]]
             return float(np.median(seg)) if seg.size else float(resid_s[i])
@@ -311,7 +407,8 @@ def _center_and_geometry(t: np.ndarray, flux: np.ndarray, model: np.ndarray,
 #  DO_SHIFT (L529-897)
 # ============================================================================
 def _do_shift(t: np.ndarray, flux_rel: np.ndarray, model_rel: np.ndarray,
-              geom: dict[str, Any], st: dict | None = None) -> dict[str, Any]:
+              geom: dict[str, Any], st: dict | None = None,
+              times: dict | None = None) -> dict[str, Any]:
     """DO_SHIFT (modshift.cpp L529-897) port: MAD-reject outliers, scale the
     model, then scan all phase shifts for the best chi2 at the primary,
     secondary, tertiary and positive peak.
@@ -320,6 +417,11 @@ def _do_shift(t: np.ndarray, flux_rel: np.ndarray, model_rel: np.ndarray,
     keys read here are the outlier-rejection window, the no-signal gate,
     the event-finding band width factors, the chi2med/FRed pool parameters
     and the FA1/FA2 trial counts.  All fall back to the parity values.
+
+    `times` (optional) is a sub-step timing sink for one DO_SHIFT pass; it
+    receives the wall of the outlier-keep rejection and the correlation
+    shift scan (plus outlier-keep size metadata).  The caller fills `dt`;
+    `other` is then derived by `_pass_postprocess`.  Statistics unchanged.
 
     Returns a result dict (ok, kept arrays, sigpri/sigsec/sigter/sigpos,
     depfacs, event phase times, FRed, depsig, the convolved-depth profile
@@ -351,7 +453,11 @@ def _do_shift(t: np.ndarray, flux_rel: np.ndarray, model_rel: np.ndarray,
 
     model_rel = model_rel * _scale(flux_rel, model_rel)      # L586-596
     resid = flux_rel - model_rel
-    keep = _outlier_keep(resid, phase, window)               # L604-651
+    if times is not None:
+        _t_ok = _pc()
+    keep = _outlier_keep(resid, phase, window, times)         # L604-651
+    if times is not None:
+        times["outlier_keep"] = _pc() - _t_ok
     t = t[keep]
     flux_rel = flux_rel[keep]
     model_rel = model_rel[keep]
@@ -434,7 +540,12 @@ def _do_shift(t: np.ndarray, flux_rel: np.ndarray, model_rel: np.ndarray,
         # normal path: inside-transit (data[i+j].flux - model[j])^2, j in [s,e)
         Mseg = model_rel[s:e]
         Wseg = e - s
+        if times is not None:
+            _t_co = _pc()
         outC = np.correlate(A2, Mseg, "valid")               # outC[k]=sum A2[k+m]*Mseg[m]
+        if times is not None:
+            times["correlate"] = _pc() - _t_co
+            times["correlate_sizes"] = [int(A2.size), int(Mseg.size)]
         S2 = (csB[i + s + Wseg] - csB[i + s]) - 2.0 * outC[i + s] + float(np.dot(Mseg, Mseg))
     elif s < e:
         # s = -1 (one-sided TAT half): C++'s j=-1 term reads data[-1]
@@ -674,9 +785,13 @@ def _do_shift(t: np.ndarray, flux_rel: np.ndarray, model_rel: np.ndarray,
 #  TAT / OE / DMM
 # ============================================================================
 def _tat(t: np.ndarray, flux_rel: np.ndarray, model_rel: np.ndarray,
-         geom: dict[str, Any], st: dict | None = None) -> dict[str, Any]:
+         geom: dict[str, Any], st: dict | None = None,
+         times: dict | None = None) -> dict[str, Any]:
     """TAT (transit asymmetry test): compare the best-fit depths of the two
     halves of the phase curve (phase <= 0 vs 0 < phase <= 0.5).
+
+    `times` (optional) sink receives the two half passes under `left` /
+    `right` (each a `_do_shift` pass sink).
 
     Returns dict(siglr, left, right) with the per-half _do_shift results.
     """
@@ -685,8 +800,20 @@ def _tat(t: np.ndarray, flux_rel: np.ndarray, model_rel: np.ndarray,
     phase = _phase_c_unit(t, period, epoch)
     left = (phase <= 0.0) | (phase > 0.5)
     right = (phase > 0.0) & (phase <= 0.5)
-    L = _do_shift(t[left], flux_rel[left], model_rel[left], geom, st)
-    Rt = _do_shift(t[right], flux_rel[right], model_rel[right], geom, st)
+    if times is not None:
+        _t_l = _pc()
+    L = _do_shift(t[left], flux_rel[left], model_rel[left], geom, st,
+                  times=_sink(times, "left"))
+    if times is not None:
+        times["left"]["dt"] = _pc() - _t_l
+        _pass_postprocess(times["left"])
+    if times is not None:
+        _t_r = _pc()
+    Rt = _do_shift(t[right], flux_rel[right], model_rel[right], geom, st,
+                   times=_sink(times, "right"))
+    if times is not None:
+        times["right"]["dt"] = _pc() - _t_r
+        _pass_postprocess(times["right"])
     ld, le = L.get("tdepth_ppm", 0.0), L.get("depsig_ppm", 1e9)
     rd, re = Rt.get("tdepth_ppm", 0.0), Rt.get("depsig_ppm", 1e9)
     siglr = 0.0
@@ -696,9 +823,13 @@ def _tat(t: np.ndarray, flux_rel: np.ndarray, model_rel: np.ndarray,
 
 
 def _oe(t: np.ndarray, flux_rel: np.ndarray, model_rel: np.ndarray,
-        geom: dict[str, Any], st: dict | None = None) -> dict[str, Any]:
+        geom: dict[str, Any], st: dict | None = None,
+        times: dict | None = None) -> dict[str, Any]:
     """OE (odd/even test): compare the depths of consecutive transits via
     2-period sub-folding.
+
+    `times` (optional) sink receives the two parity passes under `odd` /
+    `even` (each a `_do_shift` pass sink).
 
     Returns dict(sigoe, odd, even, odddepth_ppm, evndepth_ppm).
     """
@@ -721,8 +852,18 @@ def _oe(t: np.ndarray, flux_rel: np.ndarray, model_rel: np.ndarray,
 
     to, fo, mo = subset(epoch)          # odd
     te, fe, me = subset(epoch - period)  # even
-    Odd = _do_shift(to, fo, mo, geom, st)
-    Evn = _do_shift(te, fe, me, geom, st)
+    if times is not None:
+        _t_o = _pc()
+    Odd = _do_shift(to, fo, mo, geom, st, times=_sink(times, "odd"))
+    if times is not None:
+        times["odd"]["dt"] = _pc() - _t_o
+        _pass_postprocess(times["odd"])
+    if times is not None:
+        _t_e = _pc()
+    Evn = _do_shift(te, fe, me, geom, st, times=_sink(times, "even"))
+    if times is not None:
+        times["even"]["dt"] = _pc() - _t_e
+        _pass_postprocess(times["even"])
     od, og = Odd.get("tdepth_ppm", 0.0), Odd.get("depsig_ppm", 1e9)
     ed, eg = Evn.get("tdepth_ppm", 0.0), Evn.get("depsig_ppm", 1e9)
     sigoe = 0.0
@@ -826,7 +967,8 @@ def make_modshift_page(time: np.ndarray, flux: np.ndarray,
                        rp: float | None = None,
                        u: Sequence[float] | None = None,
                        law: str | None = None,
-                       cfg: dict | None = None) -> dict[str, Any]:
+                       cfg: dict | None = None,
+                       times: dict | None = None) -> dict[str, Any]:
     """Run the full model-shift engine and render the report page.
 
     Computes the DO_SHIFT stats (Pri/Sec/Ter/Pos, FA1/FA2, FRed, Pri-Ter,
@@ -839,6 +981,14 @@ def make_modshift_page(time: np.ndarray, flux: np.ndarray,
     ``stats`` / ``model`` / ``page`` sections supply the threshold and
     window parameters; explicit keyword arguments (``ingress_frac``,
     ``bins_per_transit``, ``figsize``, ``dpi``) win when set.
+
+    ``times`` (optional) is a sub-step timing sink the driver passes for
+    ``--timing`` runs; it receives the wall of the model build (when built
+    here), ``center_and_geometry``, the five DO_SHIFT passes under
+    ``main`` / ``tat.left`` / ``tat.right`` / ``oe.odd`` / ``oe.even``
+    (each with the outlier-keep / correlation split), ``tat`` / ``oe`` /
+    ``dmm`` and the PDF ``render``.  Purely additive: with ``times=None``
+    nothing here is measured and the statistics are unchanged.
 
     Page layout (SME direction, 2026-10-27): the Primary/Odd/Even zoom
     panels share one common y-range; the ``Phase`` axis label is printed
@@ -865,6 +1015,8 @@ def make_modshift_page(time: np.ndarray, flux: np.ndarray,
     time = np.asarray(time, float)
 
     if model is None:
+        if times is not None:
+            _t_mb = _pc()
         if duration_days is None or period is None or epoch is None:
             raise ValueError("provide model, or (duration_days, period, epoch)")
         if b is not None and rp is not None:
@@ -887,6 +1039,8 @@ def make_modshift_page(time: np.ndarray, flux: np.ndarray,
                     raise ValueError("provide depth_ppm for the trapezoid fallback")
                 model = _trapezoid(time, period, epoch, duration_days, depth_ppm / 1e6,
                                    shape, ingress_frac)
+        if times is not None:
+            times["model_build"] = _pc() - _t_mb
 
     # The C++ tool's constants: the chain invokes the C++ binary with
     # period and epoch in Python's `{:f}` format (6 decimal places --
@@ -904,7 +1058,11 @@ def make_modshift_page(time: np.ndarray, flux: np.ndarray,
     period = float("%.6f" % float(period))
     epoch = float("%.6f" % float(epoch))
 
+    if times is not None:
+        _t_geo = _pc()
     g = _center_and_geometry(time, flux, model, period, epoch, st)
+    if times is not None:
+        times["center_and_geometry"] = _pc() - _t_geo
     period, epoch = g["period"], g["epoch"]
     binsize_unit = max(g["duration"] / period / bins_per_transit,
                        float(config.cfgget(st, "bin_min_width_phase", 1e-4)))
@@ -928,7 +1086,13 @@ def make_modshift_page(time: np.ndarray, flux: np.ndarray,
     # (the main DO_SHIFT runs FIRST: a degenerate main -- no in-transit
     # points for the fitted trapezoid -- implies degenerate halves too,
     # so one clean error is raised before any sub-test can KeyError)
-    M = _do_shift(g["t"], g["flux_rel"], g["model_rel"], g, st)
+    if times is not None:
+        _t_main = _pc()
+    M = _do_shift(g["t"], g["flux_rel"], g["model_rel"], g, st,
+                  times=_sink(times, "main"))
+    if times is not None:
+        times["main"]["dt"] = _pc() - _t_main
+        _pass_postprocess(times["main"])
     stat_keys = ("sigpri", "sigsec", "sigter", "sigpos", "sigfa1",
                  "sigfa2", "fred", "tdepth_ppm", "depsig_ppm", "conv_ppm")
     if not M.get("ok") or any(k not in M for k in stat_keys):
@@ -937,9 +1101,21 @@ def make_modshift_page(time: np.ndarray, flux: np.ndarray,
             "trapezoid; statistics undefined (the C++ reference returns "
             "early here and its stat row is all-zero)")
 
-    Tat = _tat(g["t"], g["flux_rel"], g["model_rel"], g, st)
-    Oe = _oe(g["t"], g["flux_rel"], g["model_rel"], g, st)
+    if times is not None:
+        _t_tat = _pc()
+    Tat = _tat(g["t"], g["flux_rel"], g["model_rel"], g, st, times=_sink(times, "tat"))
+    if times is not None:
+        times["tat"]["dt"] = _pc() - _t_tat
+    if times is not None:
+        _t_oe = _pc()
+    Oe = _oe(g["t"], g["flux_rel"], g["model_rel"], g, st, times=_sink(times, "oe"))
+    if times is not None:
+        times["oe"]["dt"] = _pc() - _t_oe
+    if times is not None:
+        _t_dmm = _pc()
     dmm = _dmm(g["t"], g["flux_rel"], g["model_rel"], g, st)
+    if times is not None:
+        times["dmm"] = _pc() - _t_dmm
 
     shape_metric = 0.0
     conv = M["conv_ppm"]
@@ -993,8 +1169,12 @@ def make_modshift_page(time: np.ndarray, flux: np.ndarray,
     full["_tdepth_abs"] = abs(full["tdepth_ppm"])
     full["_stats_cfg"] = st                                 # flag thresholds for _flags (render)
 
+    if times is not None:
+        _t_rnd = _pc()
     _render(full, M, Tat, Oe, g, time, period, epoch, binsize_unit, label, out_pdf,
             figsize, dpi)
+    if times is not None:
+        times["render"] = _pc() - _t_rnd
     full["pdf"] = out_pdf
     return full
 
@@ -1122,7 +1302,8 @@ def _trapezoid(t: np.ndarray, period: float, epoch: float,
 def trpz_fit(time: np.ndarray, flux: np.ndarray, period: float,
              epoch_seed: float, dur_seed: float,
              depth_seed_rel: float | None = None,
-             fc: dict | None = None) -> dict[str, Any] | None:
+             fc: dict | None = None,
+             times: dict | None = None) -> dict[str, Any] | None:
     """Fit the TEC trapezoid model -- the exact model the TEC chain computes.
 
     Self-contained in-house port of the TEC chain's trapezoid minimiser
@@ -1154,11 +1335,19 @@ def trpz_fit(time: np.ndarray, flux: np.ndarray, period: float,
     days; ``sigmadat`` = robust.mad of the fit flux; ``chi2`` = best chi2;
     ``model`` = baseline-1.0 flux (the in-house page engine subtracts
     MODE(model); the C++ reference subtracts 1.0 explicitly).
+
+    ``times`` (optional) is a sub-step timing sink: ``setup`` (input
+    seeding, ioblk build, minimiser initialisation), ``minimizer`` (the
+    multi-start Nelder-Mead) and ``model`` (final model evaluation), plus
+    the metadata ``n_random_starts`` and -- when the minimiser reports it --
+    ``likecount``.  Purely additive; the fit result is unchanged.
     """
     from statsmodels import robust
     from trpz_fit import pgmcmc_ioblk, pgmcmc_setup, pgmcmc_run_minimizer
     import trpz_fit as _mt
 
+    if times is not None:
+        _t_setup = _pc()
     t = np.asarray(time, float)
     y = np.asarray(flux, float)
     ok = np.isfinite(t) & np.isfinite(y)
@@ -1246,17 +1435,30 @@ def trpz_fit(time: np.ndarray, flux: np.ndarray, period: float,
     # 611 ppm trapezoid in the TEC oracle vs a 506 ppm box.)
     np.random.seed(int(config.cfgget(fc, "rng_seed", 20261026)))
     bl = pgmcmc_setup(bl)
+    n_starts = int(config.cfgget(fc, "n_random_starts", 6))
+    if times is not None:
+        times["setup"] = _pc() - _t_setup
+        _t_min = _pc()
     bl = pgmcmc_run_minimizer(
-        bl, int(config.cfgget(fc, "n_random_starts", 6)),
+        bl, n_starts,
         xtol=float(config.cfgget(fc, "minimizer_xtol", 1e-5)),
         ftol=float(config.cfgget(fc, "minimizer_ftol", 1e-5)),
         maxiter=int(config.cfgget(fc, "minimizer_maxiter", 2000)),
         maxfev=int(config.cfgget(fc, "minimizer_maxfev", 2000)))
     bl.physvals = np.copy(bl.bestphysvals)
     bl.calcvals = np.copy(bl.bestcalcvals)
+    if times is not None:
+        times["minimizer"] = _pc() - _t_min
+        times["n_random_starts"] = n_starts
+        _like = getattr(bl, "likecount", None)
+        if _like is not None:
+            times["likecount"] = int(_like)
+        _t_model = _pc()
     bl, err = _mt.pgmcmc_model(bl)
     if err or not np.all(np.isfinite(bl.modellc)):
         return None
+    if times is not None:
+        times["model"] = _pc() - _t_model
 
     to = float(bl.bestphysvals[1])
     depth = float(bl.bestphysvals[2])
