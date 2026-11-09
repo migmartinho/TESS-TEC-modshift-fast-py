@@ -145,7 +145,21 @@ disallowed (AGENTS.md).
     adjudication is needed, retry 230086768 with a higher `--req-timeout`.
   Full record: `runs/tier1_gate_tecref_20261109/ADJUDICATION_20261109.md`;
   comparison tool now at `tests/agent/audits/tier1_gate_tecref8_compare.py`.
-* Note on the standing user assumption: TEV/MIT's TEC setup is treated as
+* **26 un-run conflict rows screened for the void signature (2026-11-09).**
+  `tests/agent/audits/screen_remaining_conflicts_void.py` applies the
+  degenerate-sub-event proxy (flat/flip parity; missing/flat non-primary
+  event; `oe-huge` — the exact set that matches 6/6 of the confirmed
+  TEC-void branches on both flux flavors) to the remaining 26 Tier-1
+  gate-conflict rows: **7 VOID-RISK** (230117380 p1, 23124038 p1,
+  232627400 p1, 233660303 p1, 280068946 p1, 329170577 p1, 415957794 p1 —
+  mostly ter/pos not-found+flat, the same signature as the SME-50 voids),
+  **1 MIXED** (235676989 p1), **18 HEALTHY** (no proxy → deployed-gate /
+  true-mismatch adjudication pool).  Screen CSV:
+  `runs/inhouse_1k_s14_86_dvt_2026-11-08/tier1_gate_26screen_20261109.csv`
+  (git-ignored).  1k-run `SUMMARY.md` gains section 7 with the full
+  adjudication table + artifacts list.  Retry of 230086768 p1 (local
+  required-step wall-cap failure) launched with `--req-timeout 14400`
+  (background; result to follow).* Note on the standing user assumption: TEV/MIT's TEC setup is treated as
   equivalent to our local TEC chain (same code, same pipeline shape); under
   that assumption the silent-void rows explain the "Tier 1 + our gates flag"
   pattern on 199688472/199688420/229799691 without requiring a stats
