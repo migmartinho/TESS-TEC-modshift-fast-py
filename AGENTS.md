@@ -16,6 +16,9 @@ When writing logic or evaluating signals, prioritize the following:
 - **Local Dev:** macOS Apple Silicon (M2 Max) with 96GB memory and using local LLMs.
 - **Remote Compute:** Grace Hopper node with 240GB memory and using local (i.e., in the remote server) LLMs.
 
+## Running jobs
+- Never allocate all resources to jobs. Keep at least 10% of resources free in the system for other processes like Ollama.
+
 ## Coding Standards
 - Python environment: Handled via `uv/.venv`. Any package installation should be done using `uv add`. `pyproject.toml` is the centralized configuration file for this project.
 - Git Workflow: Feature branches must be used. Direct pushes to `main` are disallowed. Once you are done with a feature/issue/bug for which the branch was created, merge the branch to `main` but do not delete the branch.
@@ -24,7 +27,7 @@ When writing logic or evaluating signals, prioritize the following:
 - Follow PEP 8 standards for Python code. Include docstrings (also module-level docstrings) and type hints for function arguments and return values. 
 
 ## Current Project Status & TODOs
-- **Current Goal:** We are getting close, but still both plots and statistics are not matching the TEC pipeline.
+- **Current Goal:** We are getting close, but still plots and statistics are not matching the TEC pipeline for some TCEs (excluding issues due to bugs in TEC code).
 - **Known Issues:** Sometimes the chi-square fit to secondary, tertiary, and positive data are not matching the TEC pipeline. We are working on this.
 
 ## Directory Structure
