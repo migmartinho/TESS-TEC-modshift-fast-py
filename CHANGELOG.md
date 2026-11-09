@@ -55,6 +55,31 @@ disallowed (AGENTS.md).
   defect; parity closure (if wanted) = feed chain-equivalent conditioning
   (`--chain-lc-dir` when chain artifacts exist) or a local chain run on one
   row as head-to-head confirmation.
+* **Parity closure of the five Tier‑1 rows (dvt retest, same day).**
+  Context: the 2026-11-05 batch ran `local_only` (no MAST, no local DVT
+  FITS), so 957/968 TCEs ran on the LC fallback (raw 2-min PDCSAP, per-job
+  flag `lc_fallback`) — a substitute input, and the direct cause of the five
+  "flat" pages above.  Retested all five on the `--dvt` (TEC-equivalent
+  conditioning) path:
+  - per-sector SPOC DVT FITS (`tests/agent/dvt_retest_anomaly_rows.py`):
+    417646390 p1, 15692883 p1, 169461816 p1 recover cleanly (sigpri alt/med
+    228/216, 182/158, 159/137; depths 95–98 % of SPOC);
+    75878355 p2 fails on product quirk (per-sector DVTs carry the 9.23-d
+    planet as `TCE_1` — per-sector SPOC numbering is independent of the run
+    p1/p2); 428251130 p1 fails (no S59 per-sector DVT).
+  - **canonical run products** (`tests/agent/dvt_retest_runlevel.py`): all
+    five rows on `tess2019199201929-s0014-s0086-<tic>-00971_dvt.fits` + the
+    run DV XML → **5/5 recover, both fluxes**: 417646390 p1 7556.9/7485.5
+    ppm sigpri 226/221 (SPOC 7784); 15692883 p1 3929.1/3680.6 sigpri
+    186/171 (SPOC 4133); 75878355 p2 1442.1/1440.1 sigpri 172/169 (SPOC
+    1518); 169461816 p1 8517.8/8168.5 sigpri 163/151 (SPOC 8685);
+    428251130 p1 5651.3/5729.4 sigpri 59/59 (SPOC 5879; the spurious 33 kppm
+    zero-ingress fit is gone — clean T14 3.93 h vs seed 4.01 h).
+  - **Verdict: no engine or stat-math defect.**  The E1 divergences were the
+    LC-fallback input; on parity-grade inputs (DVT FITS + DV XML) the port
+    matches TEC's Tier‑1 outcomes for these rows.  Doc §7.4/§8 updated.
+    Follow-up: remaining Tier‑1 no-page rows (55) re-running on the same
+    `--dvt` path (see `tests/agent/tier1_dvt_rerun.py`).
 
 
 ## 2026‑11‑07

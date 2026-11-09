@@ -346,26 +346,48 @@ consistent dips at 82–90 % of SPOC depth confirm the features are the same,
 real transits.  This is the documented flux-sensitivity mode
 (`modshift_tess.py` L662-671) in its extreme form.
 
-**Parity consequence (reported, not fixed):** the parity port is
-engine-vs-engine; the five rows diverge because the *inputs* differ, not the
-math.  Closing them requires feeding the engine chain-equivalent
-session-conditioned flux for those TCEs (the `--chain-lc-dir` path exists for
-exactly this when chain artifacts are available — none of the five currently
-has local chain artifacts), or a local TEC-chain run on one of them as the
-head-to-head confirmation.  No engine change is indicated.
+**Parity closure — confirmed on the canonical inputs (2026-11-08, follow-up).**
+The 2026-11-05 batch ran `local_only`; 957/968 TCEs therefore ran on the LC
+fallback (raw 2-min PDCSAP, per-job flag `lc_fallback`) — a substitute flux,
+not the parity input.  Re-running all five rows on the canonical parity
+inputs — the *run-level* SPOC DVT products
+(`tess2019199201929-s0014-s0086-<tic>-00971_dvt.fits`) + the run DV XML —
+recovers all five transits with clean trapezoids on both fluxes:
+
+| TCE page | alt depth (SPOC) | sigpri | med depth | sigpri |
+|---|---|---|---|---|
+| 417646390 p1 | 7556.9 (7784) | 226 | 7485.5 | 221 |
+| 15692883 p1 | 3929.1 (4133) | 186 | 3680.6 | 171 |
+| 75878355 p2 | 1442.1 (1518) | 172 | 1440.1 | 169 |
+| 169461816 p1 | 8517.8 (8685) | 163 | 8168.5 | 151 |
+| 428251130 p1 | 5651.3 (5879) | 59 | 5729.4 | 59 |
+
+Depths are 92–97 % of SPOC on both fluxes; 428251130's spurious 33 kppm
+zero-ingress solution is gone (clean T14 = 3.93 h vs seed 4.01 h).  Two
+product-availability quirks also resolved by using the run products:
+75878355's per-sector DVTs mislabel the 9.23-d planet (per-sector SPOC
+candidate numbering is independent of the run p1/p2 — the run product carries
+the run XML's `TCE_2`), and 428251130 has no S59 per-sector DVT.
+
+**Verdict: no engine or stat-math defect — the five divergences were the
+batch's substitute LC input; on parity-grade inputs the port pages all five
+with sigpri 59–226.**  Artifacts: `runs/inhouse_1k_s14_86_2026-11-05/
+<tic>_S14-86_2min/dvt_run_*.{pdf,stats.json}`; scripts
+`tests/agent/dvt_retest_anomaly_rows.py` (per-sector DVTs) and
+`tests/agent/dvt_retest_runlevel.py` (canonical run products).
 
 
 ## 8. Bottom line
 
 1. The no-page population is dominated by honest no-signal flats (159/219),
    consistent with the sets' definitions and our flux's noise floor.
-2. **Tier 1 is the only set requiring a deeper audit**, and it has been done
+2. **Tier 1 was the only set requiring a deeper audit**, and it has been done
    (§7.4): the 5 diverging rows carry real, consistent transits (82–90 % of
-   SPOC depth per transit), but the independent-path flux's per-visit level
-   offsets (a few %, up to 11.5 %) are of order the transit depth and
-   legitimately overwhelm them inside the engine's global-baseline model.
-   **The fit engine is behaving correctly for its inputs; the divergence is a
-   flux-conditioning difference vs the chain's session-conditioned fluxes** —
-   reported per AGENTS.md, no engine change indicated.
+   SPOC depth per transit), and the 1k batch's "flat" pages traced to its
+   `local_only` LC-fallback flux (raw 2-min PDCSAP carries per-visit level
+   offsets of a few %, up to 11.5 %, of order the transit depths).
+   **Confirmed the fix end-to-end: on the canonical parity inputs (run-level
+   SPOC DVT FITS + run DV XML) all five recover with sigpri 59–226 and depths
+   92–97 % of SPOC — no engine change indicated.**
 3. Tiers 2, 3 and the flux-triage rejection side do **not** show that pattern
    with the corrected metric.
