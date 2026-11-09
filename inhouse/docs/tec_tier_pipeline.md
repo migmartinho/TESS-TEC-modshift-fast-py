@@ -408,5 +408,5 @@ DVTs) and `tests/agent/dvt_retest_runlevel.py` (canonical run products).
    no-in-transit-signal verdicts on both inputs and in both pipelines, not
    regressions.  Wall time 2.48 h (10 workers × 6 threads = 60 of 72 cores);
    968/968 DVT products fetched (50.6 min of download effort in aggregate,
-   ≤10 concurrent); driver CPU 83 926 s (23.3 h).  Cross-check:
+   ≤10 concurrent); total work 83 926 s (23.3 job-h ≈ CPU-h — the per-job pipeline is near-serial: a 1-thread vs 6-thread probe on one mid-size job (356199330 p1) showed only ~4 % speedup, so actual usage ≈1 core per job, ≈10 of 72 cores on average).  Cross-check:
    `tests/agent/onek_tier_crosscheck.py`.

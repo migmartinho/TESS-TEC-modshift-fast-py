@@ -44,12 +44,18 @@ disallowed (AGENTS.md).
   regressions; none needs chasing.
 * **Timing (as requested):** total wall **2.48 h** for the 1k DVT run;
   DVT download effort **50.6 min total** (968 products, ≤10 concurrent)
-  → net wall **excluding downloads ≈ 2.39 h** (8609.7 s); driver CPU
-  **83 926 s = 23.3 h**.  (The same population on the LC-fallback path
-  needed two passes — the second pass alone was 10.25 h wall for 334 rows —
-  and the DVT path is faster per job despite more conditioning work,
-  because the `_outlier_keep` hot path that took 46.9 % of stage time on
-  raw-LC fluxes is cheap on already-conditioned flux.)
+  → net wall **excluding downloads ≈ 2.39 h** (8609.7 s); total work
+  **83 926 s = 23.3 job-h**.  **CPU-usage note (measured 2026‑11‑09):**
+  the 10 workers × 6 thread setting is a *ceiling* (headroom rule), not
+  usage — the per-job pipeline is near-serial (probe, 356199330 p1:
+  419.5 s at 1 thread vs 402.9 s at 6 threads, ≈4 % speedup), so actual
+  usage was ≈1 core per job (≈10 of 72 cores on average) and the summed
+  job wall time ≈ the CPU hours (wall × 10 workers, not × 60 threads).
+  (The same population on the LC-fallback path needed two passes — the
+  second pass alone was 10.25 h wall for 334 rows — and the DVT path is
+  faster per job despite more conditioning work, because the
+  `_outlier_keep` hot path that took 46.9 % of stage time on raw-LC fluxes
+  is cheap on already-conditioned flux.)
 * **Docs.** `inhouse/docs/tec_tier_pipeline.md` §8 gains item 4 (the 1k
   DVT run); classifier in the driver now maps the third flat family to
   "flat" (the run's one "error" row reclassified in
