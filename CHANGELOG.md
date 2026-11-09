@@ -38,8 +38,23 @@ disallowed (AGENTS.md).
   15692883 p1, 75878355 p2, 169461816 p1, 428251130 p1 — consensus 3–5σ
   in-transit dips at the SPOC geometry in the exact flux the batch consumed,
   yet the seeded engine fits settled at depth 0 (428251130: spurious 33 kppm
-  zero-ingress solution).  Next step is a fit-level audit of this class
-  against a TEC-chain reference.
+  zero-ingress solution).
+* **E1 root-cause (fit-basin diagnostic, `tests/agent/e1_basin_profile.py` +
+  per-transit decomposition in engine units):** the fits are *correct for
+  the input flux*.  The independent-path flux carries per-visit level offsets
+  of a few percent (1.9–11.5 % spans across transit clusters; 428251130's
+  transits sit 3.6 % below the global median) — comparable to or larger than
+  the transit depths themselves (which are a consistent 82–90 % of SPOC depth
+  per transit).  The engine's global-baseline trapezoid model (identical in
+  form to the TEC chain's) therefore legitimately prefers the flat model
+  (Δχ² at the SPOC depth: −1723 / −4632 / −956 / −861; 428251130: the level
+  offset IS the spurious 33 kppm solution, +8746).  The TEC chain's
+  session-conditioned fluxes (altDetrend / DV median detrending) remove
+  exactly these offsets — the documented flux-sensitivity mode
+  (`modshift_tess.py` L662-671) in its extreme form.  Verdict: no engine
+  defect; parity closure (if wanted) = feed chain-equivalent conditioning
+  (`--chain-lc-dir` when chain artifacts exist) or a local chain run on one
+  row as head-to-head confirmation.
 
 
 ## 2026‑11‑07

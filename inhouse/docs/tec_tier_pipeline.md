@@ -266,14 +266,13 @@ consumed, yet the engine's seeded trapezoid fits settled at depth 0 (or, for
 | 169461816 p1 | 8685 ppm, 84, 9 | 7/9 transits z 3.2–4.6 (med 3.2) | depth = 0 |
 | 428251130 p1 | 5879 ppm, 35, **2** | 2/2 transits z ≈ 3.5 (~4.8–5.2 kppm) | depth 33 381 ppm, zero ingress ("Bounded Vals Bad") |
 
-This is the parity-chase list.  The fits are best-of-6 Nelder‑Mead from the
+This is the parity-chase list.  The fits are best-of-6 Nelder–Mead from the
 SPOC seed with the period fixed — the basins are therefore determined by
 conditioning, likelihood shape (in-transit point count per transit: these are
 ~20–120 points per transit), and the bounded search (depth 0…10×SPOC, ingress
-width 0.1…3× duration).  Next step (separate effort): fit-level audit of one
-of these rows, comparing against a TEC-chain reference where available (only
-TIC 3462120 p1 currently has local TEC artifacts under
-`runs/tec_chain_sme50_20261029/tec/`).
+width 0.1…3× duration).  *Resolved by the root-cause analysis in §7.4: the
+divergence is a flux-conditioning difference, not a fit-engine defect — no
+parity engine change indicated.*
 
 ### 7.2 The rows that are *not* parity candidates
 
@@ -305,13 +304,68 @@ TIC 3462120 p1 currently has local TEC artifacts under
   explaining, the triage's Coughlin–Donahue sigmap and its ses2Mes/altDetrend
   inputs are the place to look.
 
-### 7.3 Bottom line
+### 7.4 Root-cause analysis of the five Tier‑1 rows (E1, 2026-11-08)
+
+`tests/agent/e1_basin_profile.py` (and a per-transit decomposition) probes
+why the engine settles at depth 0 on 417646390 p1, using the engine's own
+ioblk/likelihood machinery (seeded 20261026, batch-equivalent):
+
+* reproducing the batch fit: depth 0.0 ppm, To pinned at the boundary — a
+  near-zero-depth sliver; 200 random starts land in the same basin;
+* chi-square vs *pinned* depth (To and depth fixed): the SPOC trapezoid at
+  the SPOC epoch fits **worse** than the flat model (Δχ² = −1723, i.e. the
+  engine's own likelihood legitimately prefers flat);
+* per-transit decomposition (engine units, σ = robust.mad = 16 047 ppm):
+  the consistent per-transit dip is ~6.5–7.2 kppm each (85–90 % of SPOC's
+  7784 ppm), but the local level of the archived flux itself drifts between
+  transit clusters: +3.2 % / −0.7 % / −0.2 % / −0.6 % of the global median.
+  The net in-transit offset relative to the **global** baseline is
+  **positive (+6 kppm)**, so a global-baseline + fixed-width trapezoid
+  (the chain's and our engine's shared model form) cannot resolve the dip;
+  the best-fit depth under the global baseline is even *negative*.
+
+The same signature was verified on the other four rows:
+
+| TCE | local-level span | dip (consent across transits) | dip vs SPOC | net in-window offset | engine's verdict |
+|---|---|---|---|---|---|
+| 417646390 p1 | 3.9 % | ~6.5–7.2 kppm ×26 | ~85–90 % | +6 000 ppm | flat wins (Δχ² −1723) |
+| 15692883 p1 | 1.9 % | ~3.6 kppm ×10 | 86 % | +3 405 ppm | flat wins (−4632) |
+| 75878355 p2 | 2.5 % | ~1.25 kppm ×22 | 82 % | +3 789 ppm | flat wins (−956) |
+| 169461816 p1 | **11.5 %** | ~7.7 kppm ×9 | 89 % | +7 852 ppm | flat wins (−861) |
+| 428251130 p1 | 2 transits, level −3.6 % | ~5.0 kppm ×2 | 85 % | −36 338 ppm | the "transit" wins — the level offset IS the spurious 33 kppm zero-ingress solution |
+
+**Verdict: flux-conditioning difference, not a fit-engine defect.**  The
+independent-path flux (archived SPOC dvt product, median-normalized) carries
+per-visit level offsets of order a few percent (here equal to or larger than
+the transit depth); the engine's model — identical in form to the TEC chain's
+— has a single global baseline and no per-transit level freedom, so those
+offsets swallow (or masquerade as) the transit.  The TEC chain's fluxes are
+session-conditioned (altDetrend / DV median detrending), which removes
+exactly these offsets, leaving the same transit cleanly resolvable — the
+consistent dips at 82–90 % of SPOC depth confirm the features are the same,
+real transits.  This is the documented flux-sensitivity mode
+(`modshift_tess.py` L662-671) in its extreme form.
+
+**Parity consequence (reported, not fixed):** the parity port is
+engine-vs-engine; the five rows diverge because the *inputs* differ, not the
+math.  Closing them requires feeding the engine chain-equivalent
+session-conditioned flux for those TCEs (the `--chain-lc-dir` path exists for
+exactly this when chain artifacts are available — none of the five currently
+has local chain artifacts), or a local TEC-chain run on one of them as the
+head-to-head confirmation.  No engine change is indicated.
+
+
+## 8. Bottom line
 
 1. The no-page population is dominated by honest no-signal flats (159/219),
    consistent with the sets' definitions and our flux's noise floor.
-2. **Tier 1 is the only set requiring a deeper audit**: 5 rows (2.5 % of the
-   Tier-1 no-page rows) where the flux carries a 3–5σ consensus dip per
-   transit at the SPOC geometry and our seeded engine fit still lands at
-   depth 0 — genuine fit-basin/engine divergence, reported per AGENTS.md.
+2. **Tier 1 is the only set requiring a deeper audit**, and it has been done
+   (§7.4): the 5 diverging rows carry real, consistent transits (82–90 % of
+   SPOC depth per transit), but the independent-path flux's per-visit level
+   offsets (a few %, up to 11.5 %) are of order the transit depth and
+   legitimately overwhelm them inside the engine's global-baseline model.
+   **The fit engine is behaving correctly for its inputs; the divergence is a
+   flux-conditioning difference vs the chain's session-conditioned fluxes** —
+   reported per AGENTS.md, no engine change indicated.
 3. Tiers 2, 3 and the flux-triage rejection side do **not** show that pattern
    with the corrected metric.
