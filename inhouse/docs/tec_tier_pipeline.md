@@ -385,8 +385,9 @@ DVTs) and `tests/agent/dvt_retest_runlevel.py` (canonical run products).
 
 ## 8. Bottom line
 
-1. The no-page population is dominated by honest no-signal flats (159/219),
-   consistent with the sets' definitions and our flux's noise floor.
+1. (LC-fallback batch audit; for that input class) the no-page population is
+   dominated by honest no-signal flats (159/219), consistent with the sets'
+   definitions and our flux's noise floor.
 2. **Tier 1 was the only set requiring a deeper audit**, and it has been done
    and closed (§7.4): the batch's "flat" pages traced to its `local_only`
    LC-fallback flux (raw 2-min PDCSAP carries per-visit level offsets of a
@@ -395,4 +396,17 @@ DVTs) and `tests/agent/dvt_retest_runlevel.py` (canonical run products).
    Tier-1 rows page — sigpri 10–226 on both fluxes — i.e. 250/250 of the
    Tier-1 sample, and no engine change was indicated.**
 3. Tiers 2, 3 and the flux-triage rejection side do **not** show that pattern
-   with the corrected metric.
+   with the corrected metric (on the LC-fallback inputs).
+4. **Full 1k DVT-only parity run (2026-11-09;
+   `runs/inhouse_1k_s14_86_dvt_2026-11-08/`).**  All 1000 rows re-run on
+   run-level DVT FITS + run XML only (no LC fallback anywhere; DVTs
+   downloaded temporarily and deleted after use): **995 paged, 5 flat, 0
+   infrastructure errors** — Tier 1 250/250, Tier 2 250/250, Tier 3 248/250,
+   Flux Triage (no-pass) 247/250.  The five no-page rows (193627658 p5,
+   374963778 p1 — a 66.7 %-SPOC-depth artifact, 359677968 p1, 455896112 p1,
+   102223217 p3) were *also flat on the LC-fallback batch* — consistent
+   no-in-transit-signal verdicts on both inputs and in both pipelines, not
+   regressions.  Wall time 2.48 h (10 workers × 6 threads = 60 of 72 cores);
+   968/968 DVT products fetched (50.6 min of download effort in aggregate,
+   ≤10 concurrent); driver CPU 83 926 s (23.3 h).  Cross-check:
+   `tests/agent/onek_tier_crosscheck.py`.

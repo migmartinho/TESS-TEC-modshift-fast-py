@@ -21,8 +21,10 @@ Outputs: runs/inhouse_1k_s14_86_dvt_2026-11-08/<tic16>_S14-86_2min/
 Workers: 10 concurrent jobs x 6 BLAS threads = 60 of 72 cores (>=10 %
 headroom, per AGENTS.md).  Job wall timeout 7200 s, one retry after a hard
 fail (flat/paged verdicts end the row immediately).
-Classification: driver exit 0 + alt page = "paged"; the known flat verdict
-("flat/zero-depth model: no in-transit signal") = "flat"; anything else =
+Classification: driver exit 0 + alt page = "paged"; the flat verdict
+families ("flat/zero-depth model: no in-transit signal", and
+"no in-transit points for the fitted trapezoid" — the C++ reference
+returns an all-zero stat row in both cases) = "flat"; anything else =
 "error" (e.g. DVT unavailable, TCE extension missing).
 Reporting: per-row CSV (incremental) + summary JSON with wall time, total
 download time, total driver compute time, and the per-sampled_set (tier)
@@ -138,7 +140,8 @@ def _classify(r: subprocess.CompletedProcess, alt_pdf: str) -> str:
     if r.returncode == 0 and os.path.exists(alt_pdf):
         return "paged"
     blob = ((r.stdout or "") + (r.stderr or "")).lower()
-    if "no in-transit signal" in blob or "flat/zero-depth" in blob:
+    if ("no in-transit signal" in blob or "flat/zero-depth" in blob
+            or "no in-transit points" in blob):
         return "flat"
     return "error"
 

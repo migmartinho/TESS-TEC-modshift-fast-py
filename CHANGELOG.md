@@ -11,6 +11,51 @@ disallowed (AGENTS.md).
 ---
 
 
+## 2026‑11‑09
+
+### Milestone: the full 1000-row S14–86 sample re-run on parity inputs (DVT FITS + DV XML)
+
+* **Driver** `tests/agent/onek_dvt_parity_run.py`: 10 workers × 6 BLAS
+  threads = 60 of 72 cores (≥10 % headroom per AGENTS.md), 7200 s job
+  timeout + one retry.  **DVT-only by construction** (policy: a row without
+  a DVT product is an error, never run on a light-curve substitute — policy
+  also enforced the 2026-11-08 cleanup of all previously persisted DVT
+  FITS and temp-only downloads).  All 1000 rows run on each TCE's
+  *run-level* DVT (`tess2019199201929-s0014-s0086-<tic>-00971_dvt.fits`)
+  + the run DV XML via the driver's `--dvt` path; 968/968 products fetched
+  from MAST into `/tmp` and removed (per-TCE + final sweep; zero DVT-class
+  files remain on disk after the run).
+* **Results** (`runs/inhouse_1k_s14_86_dvt_2026-11-08/`, cross-check
+  `tests/agent/onek_tier_crosscheck.py`): **995 paged, 5 flat, 0
+  infrastructure errors.**  Tier 1 **250/250** (alt sigpri p10/med/p90 =
+  16/43/187), Tier 2 **250/250** (12/33/167), Tier 3 248/250 (17/96/3079),
+  Flux-Triage (no-pass) 247/250.  So on parity-grade inputs the whole
+  sample pages except five agreed no-signal cases — the tiers now "make
+  sense": T1/T2 fully, T3 with two honest flats, and the flux-triage
+  rejection bucket with three (it is, by construction, the set TEC's
+  upstream veto rejected; we run it directly without that gate).
+* **The five no-page rows** — 193627658 p5 (411 ppm, 58 tr), 374963778 p1
+  (SPOC depth 667 014 ppm: a 66.7 % "transit" artifact), 359677968 p1
+  (297 ppm, 2946 tr), 455896112 p1 (1260 ppm, 362 tr), 102223217 p3
+  (6214 ppm, 4 tr) — **were also flat on the LC-fallback batch**, i.e.
+  consistent no-in-transit-signal verdicts on both inputs (102223217 p3 is
+  the third flat family, "no in-transit points for the fitted trapezoid";
+  the C++ reference likewise returns an all-zero stat row).  Not
+  regressions; none needs chasing.
+* **Timing (as requested):** total wall **2.48 h** for the 1k DVT run;
+  DVT download effort **50.6 min total** (968 products, ≤10 concurrent)
+  → net wall **excluding downloads ≈ 2.39 h** (8609.7 s); driver CPU
+  **83 926 s = 23.3 h**.  (The same population on the LC-fallback path
+  needed two passes — the second pass alone was 10.25 h wall for 334 rows —
+  and the DVT path is faster per job despite more conditioning work,
+  because the `_outlier_keep` hot path that took 46.9 % of stage time on
+  raw-LC fluxes is cheap on already-conditioned flux.)
+* **Docs.** `inhouse/docs/tec_tier_pipeline.md` §8 gains item 4 (the 1k
+  DVT run); classifier in the driver now maps the third flat family to
+  "flat" (the run's one "error" row reclassified in
+  `onek_dvt_results_20261108.csv` + summary, noted there).
+
+
 ## 2026‑11‑08
 
 ### Documentation + audit: TEC tier-assignment pipeline and the no-page populations
