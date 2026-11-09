@@ -106,7 +106,50 @@ disallowed (AGENTS.md).
   discriminate (a) deployed-threshold quirk vs (b) our sub-fit/\u03c7\u00b2
   divergence vs (c) a TEC-side difference.  No engine changes made
   (report-first).
-* **Workspace re‑org: one‑off scripts out of `inhouse/`, `tests/agent/` into
+* **Tier-1 gate: 8-row TEC reference run + adjudication (2026-11-09, the
+  "next step" of the decomposition item above, now done).**  Local TEC chain
+  over the shortlist (`runs/tier1_gate_tecref_20261109/`; DVT temp-cache
+  cleaned, staged `*_dvt.fits` removed per policy).  Result:
+  - **3 rows (199688472 p1 [known planet], 199688420 p1, 229799691 p1) are
+    "TEC-SILENT"**: flux-triage PASS, C++ modshift stage returns no stat row
+    on either flux flavor, half-period retry also fails, stat tables empty,
+    no page — invisible in every persistent artifact (`badTic` is
+    stdout-only, `code/modshift_test.py` L642-643).  In TEV/MIT terms this is
+    "Tier 1, no adverse findings" by default (their tier ladder records bad
+    news only; verified against the 1k production label schema).  Each of
+    these rows has a degenerate sub-event sub-sample (flat/negative/empty
+    odd- or even-parity or a non-primary event) where OUR port emits a full,
+    guarded, internally consistent stat set — a TEC coverage hole, not a
+    statistic disagreement.  **Issue filed (candidate, report-first, no code
+    changes):** `inhouse/docs/tec_issues/tec_silent_statrow_void.md`
+    (plus the 3 identical SME-50 voids: 24059530 p1, 89281405 p1,
+    428735978 p1 — 6/6 reproduced).
+  - **Stats parity confirmed where TEC paged (4 rows)**: pri/sec/pos/oe/
+    FA1/FA2/fred agree to ≤2.3 % on both pages (FA1/FA2 provenance
+    hypothesis largely ruled out, ≤0.1 %); exceptions are the two known
+    sec/ter/pos χ²-family `ter` cells (120826158 alt −19 %, 219851336 alt
+    flat-ter, both negative).
+  - **True vs-production divergences** (both engines flag, production
+    unflagged): 288638936 p2 (med OE 6.43 + Uniq — exceeds both candidate
+    gate thresholds → check the *deployed* OE gate for an extra condition);
+    219851336 p1 + 198416052 p1 (SigSec/Uniq families — production exposes
+    them only as `HasSec*Planet?`/`Uniq*` tokens with likely extra
+    conditions) → the doc §6.1 deployed-threshold-quirk hypothesis stays the
+    leading explanation for these.
+  - 120826158 p1: OE 3.353 sits between the 2.8 and 4.0 (SNR>30) candidates —
+    production "no flag" consistent with the 4.0 rule (quasi-boundary).
+  - 230086768 p1: local infra failure (`ses_mes` killed at the required-step
+    wall cap) — inconclusive, not a verdict.
+  - Action queue: screen the remaining 26 un-run conflict rows for the void
+    signature (flat/negative/empty parity sub-samples in our stats); if any
+    adjudication is needed, retry 230086768 with a higher `--req-timeout`.
+  Full record: `runs/tier1_gate_tecref_20261109/ADJUDICATION_20261109.md`;
+  comparison tool now at `tests/agent/audits/tier1_gate_tecref8_compare.py`.
+* Note on the standing user assumption: TEV/MIT's TEC setup is treated as
+  equivalent to our local TEC chain (same code, same pipeline shape); under
+  that assumption the silent-void rows explain the "Tier 1 + our gates flag"
+  pattern on 199688472/199688420/229799691 without requiring a stats
+  disagreement.* **Workspace re‑org: one‑off scripts out of `inhouse/`, `tests/agent/` into
   folders (2026‑11‑09, user‑requested, no behavior change).**
   Moved the five one‑shot analysis/report builders out of the product tree
   `inhouse/` (they had been parked there 2026‑11‑02 — a layout anti‑pattern;

@@ -1,0 +1,111 @@
+# TEC pipeline issue (candidate): silent stat-row void on flux-triage-PASS TCEs
+
+**Date:** 2026-11-09
+**Status:** candidate — reproduced locally 6/6 (3 runs × 2 flux flavors); not yet
+confirmed against the production environment's own labels
+**Severity:** high (tier-ladder coverage hole that is invisible in all
+persistent production artifacts; affects at least one *known* planet)
+**Source of truth checked:** `code/modshift_test.py` L542–555, L633–643
+(read-only ground truth; no changes made here or in `code/`)
+
+---
+
+## What happens (observed, local TEC chain runs)
+
+For a set of TCEs **that pass flux triage**, the chain's stat stage
+(`modshift_test.py` calling the C++ `modshift` binary) returns no valid stat
+row **on both flux flavors** (DV-median and alt-detrended). The driver's
+built-in "hail-mary" retry at half the period also fails. The row is then
+dropped entirely:
+
+```
+steps/modshift1.log | steps/modshift2.log   (both iterations, same result):
+    Bad modshift return values        <-  modshift_test.py L544:  if not sysreturn:
+    (half-period retry runs)
+    Still Bad TIC: <tic>              <-  retry also failed (L635 appends badTic)
+```
+
+Consequences chain (verified in artifacts):
+
+1. `spoc_modshift_med_*` / `spoc_modshift_*` stat tables are **empty**
+   (0 rows) for that (TIC, planet);
+2. no modshift page (PDF) is rendered for it;
+3. the TCE's production label is **Tier 1 / no adverse flags** — because the
+   tier ladder records *negative findings only*, and a void row produces
+   none;
+4. the cause is never recorded in any persistent artifact: `badTic` is
+   **printed to stdout only** (L642–643) — absent from the stat tables, the
+   TCE table, the tier labels, and the pages.
+
+## Evidence (six reproduced rows, two independent TEC-chain runs)
+
+| run | TIC-planet | triage | local TEC outcome | in-house port outcome |
+|---|---|---|---|---|
+| 8-row ref (2026-11-09) | **199688472 p1** | PASS | void (both pages, retry failed) | full stat set, **known planet** (`known_flag=1`), depth ≈−12 520 ppm, odd −12 953 / even −12 133 ppm; `sigoe` formula-consistent (0.2 % check) |
+| 8-row ref (2026-11-09) | **199688420 p1** | PASS | void, both pages, retry failed | full stat set; **odd parity flat (0.0 ppm)** vs even −200.7 ppm; `sigoe` guard → 0 (defined); Uniq/SigSec gates computable |
+| 8-row ref (2026-11-09) | **229799691 p1** | PASS | void, both pages, retry failed | full stat set; **pos parity negative (−10.6)** vs sec 64.4 |
+| SME-50 (2026-10-29) | **24059530 p1** | PASS (`p2` = AltDetFail) | void, wrapper `ok-vetted-out` | paged (in `inhouse_50_stats.csv`) |
+| SME-50 (2026-10-29) | **89281405 p1** | PASS | void, wrapper `ok-vetted-out` | paged |
+| SME-50 (2026-10-29) | **428735978 p1** | PASS | void, wrapper `ok-vetted-out` | paged |
+
+Common pattern: **degenerate sub-event sub-samples** — in every row where we
+could inspect our per-parity numbers, at least one sub-event (odd/even parity
+or a non-primary event) is flat, empty, or negative. The in-house port
+re-computes the same statistics on the same flux with explicit guards and
+produces a full, internally consistent stat set; the TEC C++ stage emits
+nothing.
+
+## Why this is a pipeline issue (not a user error)
+
+- Flux triage *passed* — the row legitimately entered the stat stage.
+- The stat stage has **no defined "no verdict" output**: either it prints a
+  full stat row, or it prints nothing and the row evaporates.
+- The failure is **invisible downstream**: production labels cannot
+  distinguish "void" from "clean" (both = Tier 1, no flags); `badTic` is
+  stdout-only.
+- Real-world impact: a known, deep (~1.25 % depth) validated planet
+  (199688472 p1) can carry **no modshift verdict at all** in production.
+
+## Candidate root cause (unconfirmed — marked as such)
+
+The C++ `modshift` binary derives the OE/DMM machinery from per-parity
+sub-samples and its internal bookkeeping (6-decimal syscall constants,
+mirror/stride gating — the same class implicated in the documented
+`tec_modshift_gate_bug.md`, `tec_modshift_secplus_clause_bug.md`,
+`tec_tat_oob_bug.md`) may hit an unguarded division/empty set when one
+sub-sample is degenerate (≈0 points, depth ≈ 0, or negative). **Not yet
+proven for these rows** — the discriminating check is replaying the local
+`modshift` binary with stderr visible (queued).
+
+## In-house position (our port)
+
+- We **do not mirror the void**: the in-house pipeline emits a full,
+  guarded, internally consistent stat set (degenerate sub-samples → defined
+  values, e.g. `sigoe = 0` with the reason recorded in timing artifacts).
+- This is a **robustness advantage / coverage hole in TEC**, documented here
+  per the report-first rule — **no in-house code change made to reproduce
+  the void**, and no TEC-side change made (read-only).
+- For tier-comparison purposes, rows in this class must be classified as
+  "TEC-silent → Tier-1 by default", not as statistic disagreements.
+
+## Suggestions (TEC side, for the issue filing)
+
+1. Persist the `badTic` list (with reason and retry outcome) into the
+   artifacts (e.g. `spoc_modshift_bad_<run>.txt`) and surface it in the
+   tier/flag vocabulary (a `ModshiftVoid` marker) so "no verdict" is
+   distinguishable from "clean".
+2. Emit a zero-stat sentinel row (with a "void" bit in the 6-int block)
+   instead of no row, so downstream consumers can count the case.
+3. Add a degenerate-input test (flat/negative parity sub-sample) to the
+   C++ stage.
+
+## Related
+
+- `inhouse/docs/tec_issues/tec_modshift_gate_bug.md`,
+  `tec_modshift_secplus_clause_bug.md`, `tec_tat_oob_bug.md` (defect class of
+  the same C++ stage).
+- Adjudication of the 8-row reference run:
+  `runs/tier1_gate_tecref_20261109/ADJUDICATION_20261109.md`.
+- Production label schema evidence (Tier-1 = no-adverse-findings default):
+  `data/tess-spoc-2min-tces_sample-1k_*.csv` columns
+  `sampled_set`/`fail_flags_descr`/`tec_fluxtriage_pass`.

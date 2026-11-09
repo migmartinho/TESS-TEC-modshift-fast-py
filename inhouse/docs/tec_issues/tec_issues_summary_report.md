@@ -8,7 +8,7 @@ published TEC number is a by‑product of a defect in `code/modshift.cpp`, proje
 is to **report it and not replicate it in our engine** (we compute the well‑posed value
 on those cells) — `inhouse/docs/iterations/decision_inhouse_vs_tec.md`. This document consolidates
 all four confirmed TEC‑side issues plus one under‑specified interface, in order of
-impact. Each entry gives: the code (line‑cited), what it does vs. what it should do,
+impact (and one candidate, Issue 5, the silent stat‑row void — see below). Each entry gives: the code (line‑cited), what it does vs. what it should do,
 1–2 measured examples, and where the reproduction lives.
 
 **Where we stand (official 2026‑11‑02 tally).** 23 of 50 SME sample rows are in full
@@ -314,10 +314,32 @@ stale‑state + the ordering/fit‑level class above. Once the SME rules on the 
 question, **every residual cell has a name, a code line, a measured cost, and a
 disposition**.
 
+## Issue 5 (candidate) — silent stat-row void on flux-triage-PASS TCEs
+
+**Status (2026‑11‑09):** reproduced locally 6/6 (3 rows in the 2026‑11‑09 8‑row
+reference run — 199688472 p1 [known planet], 199688420 p1, 229799691 p1 — plus
+the 3 identical voids in the SME‑50 run: 24059530 p1, 89281405 p1,
+428735978 p1), on **both** flux flavors, with the built‑in half‑period retry
+also failing. Root cause at the C++ line level not yet pinned; the signature
+(only rows with flat/negative/empty parity sub‑samples) matches this defect
+class. Unlike Issues 1–4 this one is about **absence of output**: rows that
+pass flux triage enter the stat stage, the C++ stage returns no numbers at
+all (`Bad modshift return values`), and `code/modshift_test.py` drops the row
+into a `badTic` array that is **printed to stdout only** (L642–643) — no stat
+row, no page, no flag, no artifact. In production's tier vocabulary this is
+indistinguishable from "clean" (Tier 1, no adverse findings), so the hole is
+invisible in the TCE catalog; the in‑house port computes a full, guarded,
+internally consistent stat set on the same flux. Filed per report‑first
+policy; no in‑house or TEC code changed.
+
+Full detail + suggestions: `inhouse/docs/tec_issues/tec_silent_statrow_void.md`;
+adjudication context: `runs/tier1_gate_tecref_20261109/ADJUDICATION_20261109.md`.
+
 ## Evidence index
 
 - Per‑issue docs (all in `inhouse/docs/`): `tec_modshift_gate_bug.md`,
-  `tec_tat_oob_bug.md`, `tec_modshift_secplus_clause_bug.md`.
+  `tec_tat_oob_bug.md`, `tec_modshift_secplus_clause_bug.md`,
+  `tec_silent_statrow_void.md` (Issue 5, candidate).
 - Master context and per‑row attribution: `sme50_modshift_parity_report.md`.
 - Reproduction scripts: `tests/agent/` (per section above; `tests/agent/README.md`
   carries the provenance list). The instrumented OE‑stale build source:

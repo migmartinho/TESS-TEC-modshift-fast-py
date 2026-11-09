@@ -119,10 +119,30 @@ def main() -> int:
             iv = inhouse_values(tic, pn, fx)
             row = {"tic": tic, "planet": pn, "branch": fx,
                    "tec_found": tv is not None, "inh_found": iv is not None}
-            if tv is None or iv is None:
-                row["note"] = ("TEC row missing (chain vetted-out or job "
-                               "failed) — see wrapper summary"
-                               if tv is None else "in-house row missing")
+            if tv is None:
+                # distinguish: triage-PASS + C++-void vs failed-upstream vs error
+                t16 = tic.rjust(16, "0")
+                jd = os.path.join(TEC, f"{t16}_p{int(pn)}_S14-86_2min")
+                ft = ""
+                for f in glob.glob(os.path.join(jd, "spoc_fluxtriage_*.txt")):
+                    for line in open(f):
+                        t = line.split()
+                        if len(t) >= 3 and t[0].lstrip("0") == tic and t[1] == pn:
+                            ft = " ".join(t[2:])          # e.g. "1 PASS"
+                            break
+                if "PASS" in ft:
+                    row["note"] = (f"TEC-void: flux-triage [{ft}] but C++ modshift "
+                                   "stage returned no stat row (triage-PASS void "
+                                   "class) — no numbers in the production stat "
+                                   "tables for this TCE")
+                else:
+                    row["note"] = ("TEC row missing: upstream step failed or "
+                                   "job error before the stats stage (see "
+                                   "wrapper summary)")
+                out_rows.append(row)
+                continue
+            if iv is None:
+                row["note"] = "in-house row missing (unexpected for this set)"
                 out_rows.append(row)
                 continue
             for k in GATE:
@@ -140,25 +160,25 @@ def main() -> int:
                         "inh_sigsec_bad": ivd["sigsec_bad"],
                         "inh_oe_flag": ivd["oe_flag"]})
             # mechanism classification
+            def _r(a, b):
+                rr = rel(a, b)
+                return abs(rr) if rr is not None else 0.0
             mechs = []
-            fa_rel = max(abs(rel(iv["fa1"], tv["fa1"])) or 0,
-                         abs(rel(iv["fa2"], tv["fa2"])) or 0)
+            fa_rel = max(_r(iv["fa1"], tv["fa1"]), _r(iv["fa2"], tv["fa2"]))
             if fa_rel > 0.2:
                 mechs.append("fa1/fa2-provenance")
-            lvl = max(abs(rel(iv[k], tv[k])) or 0
-                      for k in ("pri", "sec", "ter", "pos"))
+            lvl = max(_r(iv[k], tv[k]) for k in ("pri", "sec", "ter", "pos"))
             if lvl > 0.05:
-                worst = max(("pri", "sec", "ter", "pos"),
-                            key=lambda k: abs(rel(iv[k], tv[k])) or 0)
+                worst = max(("pri", "sec", "ter", "pos"), key=lambda k: _r(iv[k], tv[k]))
                 mechs.append(f"{worst}-level")
-            if abs(rel(iv["oe"], tv["oe"]) or 0) > 0.5:
+            if _r(iv["oe"], tv["oe"]) > 0.5:
                 mechs.append("oe/odd-even")
             if not mechs:
                 mechs.append("consistent(<=5%)")
             row["mechanism"] = "+".join(mechs)
             out_rows.append(row)
-    w = csv.DictWriter(open(OUT, "w", newline=""),
-                       fieldnames=list(out_rows[0].keys()))
+    _fields = list(dict.fromkeys(k for r in out_rows for k in r))
+    w = csv.DictWriter(open(OUT, "w", newline=""), fieldnames=_fields)
     w.writeheader()
     w.writerows(out_rows)
     # ---- console report ----
