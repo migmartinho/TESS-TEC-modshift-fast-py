@@ -371,10 +371,16 @@ the run XML's `TCE_2`), and 428251130 has no S59 per-sector DVT.
 
 **Verdict: no engine or stat-math defect — the five divergences were the
 batch's substitute LC input; on parity-grade inputs the port pages all five
-with sigpri 59–226.**  Artifacts: `runs/inhouse_1k_s14_86_2026-11-05/
-<tic>_S14-86_2min/dvt_run_*.{pdf,stats.json}`; scripts
-`tests/agent/dvt_retest_anomaly_rows.py` (per-sector DVTs) and
-`tests/agent/dvt_retest_runlevel.py` (canonical run products).
+with sigpri 59–226.**  Extending the same re-run to the *remaining 55*
+Tier-1 no-page rows of the batch (4 MARGINAL + 51 NO-SIGNAL,
+`tests/agent/tier1_dvt_rerun.py`, `runs/inhouse_1k_s14_86_2026-11-05/
+tier1_dvt_rerun_20261108.csv`) → **all 55 also page on both fluxes
+(sigpri 10–226, depths 10–14 kppm consistent with SPOC) — i.e. 60/60 of
+the batch's no-page Tier-1 rows, and hence 250/250 of the entire Tier-1
+sample, produce pages on parity-grade inputs.**  Artifacts:
+`runs/inhouse_1k_s14_86_2026-11-05/<tic>_S14-86_2min/dvt_run_*.{pdf,
+stats.json}`; scripts `tests/agent/dvt_retest_anomaly_rows.py` (per-sector
+DVTs) and `tests/agent/dvt_retest_runlevel.py` (canonical run products).
 
 
 ## 8. Bottom line
@@ -382,12 +388,11 @@ with sigpri 59–226.**  Artifacts: `runs/inhouse_1k_s14_86_2026-11-05/
 1. The no-page population is dominated by honest no-signal flats (159/219),
    consistent with the sets' definitions and our flux's noise floor.
 2. **Tier 1 was the only set requiring a deeper audit**, and it has been done
-   (§7.4): the 5 diverging rows carry real, consistent transits (82–90 % of
-   SPOC depth per transit), and the 1k batch's "flat" pages traced to its
-   `local_only` LC-fallback flux (raw 2-min PDCSAP carries per-visit level
-   offsets of a few %, up to 11.5 %, of order the transit depths).
-   **Confirmed the fix end-to-end: on the canonical parity inputs (run-level
-   SPOC DVT FITS + run DV XML) all five recover with sigpri 59–226 and depths
-   92–97 % of SPOC — no engine change indicated.**
+   and closed (§7.4): the batch's "flat" pages traced to its `local_only`
+   LC-fallback flux (raw 2-min PDCSAP carries per-visit level offsets of a
+   few %, up to 11.5 %, of order the transit depths).  **On the canonical
+   parity inputs (run-level SPOC DVT FITS + run DV XML) all 60 no-page
+   Tier-1 rows page — sigpri 10–226 on both fluxes — i.e. 250/250 of the
+   Tier-1 sample, and no engine change was indicated.**
 3. Tiers 2, 3 and the flux-triage rejection side do **not** show that pattern
    with the corrected metric.

@@ -77,9 +77,26 @@ disallowed (AGENTS.md).
     zero-ingress fit is gone — clean T14 3.93 h vs seed 4.01 h).
   - **Verdict: no engine or stat-math defect.**  The E1 divergences were the
     LC-fallback input; on parity-grade inputs (DVT FITS + DV XML) the port
-    matches TEC's Tier‑1 outcomes for these rows.  Doc §7.4/§8 updated.
-    Follow-up: remaining Tier‑1 no-page rows (55) re-running on the same
-    `--dvt` path (see `tests/agent/tier1_dvt_rerun.py`).
+    matches TEC's Tier‑1 outcomes.  Doc §7.4/§8 updated.
+  - **Tier-1 closure complete (`tests/agent/tier1_dvt_rerun.py`):** the
+    remaining 55 Tier-1 no-page rows (4 MARGINAL + 51 NO-SIGNAL) re-run on
+    the same run-level DVT + run-XML path → **55/55 page, both fluxes,
+    sigpri 10–226** (e.g. 13961554 p1 7919/7441 ppm sigpri 47/41 vs SPOC
+    6649; 258920431 p1 3851/3639 sigpri 187/173 vs SPOC 3873; 195750008 p1
+    13900/13200 sigpri 51/47 vs SPOC 13811).  Result: **60/60 of the batch's
+    no-page Tier-1 rows page — 250/250 of the whole Tier-1 sample — on
+    parity-grade inputs.**  Artifacts:
+    `runs/inhouse_1k_s14_86_2026-11-05/tier1_dvt_rerun_20261108.csv` +
+    `dvt_run_*.{pdf,stats.json}` per TCE.
+  - **Policy (user directive, same day):** never fall back to LC inputs for
+    parity work — DVT FITS + DV XML are the only accepted inputs (rows
+    without a DVT product are recorded as errors, not run on a substitute);
+    and DVT products are downloaded TEMPORARILY and removed after use — not
+    persisted on disk.  All previously persisted DVT FITS (repo data dir
+    842 MB, 11 MAST-cache, 51 pilot-run inputs) removed; all agent drivers
+    now temp-download + clean up (`tests/agent/tier1_dvt_rerun.py`,
+    `tests/agent/onek_dvt_parity_run.py`).  The full 1000-row run on this
+    DVT-only path is in progress.
 
 
 ## 2026‑11‑07
