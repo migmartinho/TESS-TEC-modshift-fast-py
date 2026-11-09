@@ -54,6 +54,20 @@ disallowed (AGENTS.md).
   DVT run); classifier in the driver now maps the third flat family to
   "flat" (the run's one "error" row reclassified in
   `onek_dvt_results_20261108.csv` + summary, noted there).
+* **Summary + held decision (user, 2026‑11‑09).**  Run summary written to
+  `runs/inhouse_1k_s14_86_dvt_2026-11-08/SUMMARY.md` (context, config,
+  results/tier cross-check, the 5 agreed flats, timing, artifacts, held
+  items).  Decision: the head-to-head relative-error report on this 1k
+  population (`inhouse/relerror_report.py`) is **HELD** — it needs TEC's
+  15-statistics for the same TCEs as reference, i.e. a full local TEC-chain
+  run over the 1k population (the 50-TCE SME-50 head-to-head, which that
+  report was built to summarize, was already a major undertaking; 1k is far
+  longer).  Resuming later requires the two same-layout 15-stat tables on
+  the 1k population — `inhouse/batch_stats_csv.py` (in-house) +
+  `inhouse/tec_stats_table.py` (TEC) — joined on (tic, planet), with the 1 %
+  / 5 % rel-error gates.  No blocker to the parity claim: it rests on the
+  E1 input-closure (60/60 → 250/250 Tier-1) plus the SME-50 ≤0.5 %
+  stat-math proofs.
 
 
 ## 2026‑11‑08
