@@ -90,7 +90,7 @@ the 15-TCE chain batch needed a **second run** (`--req-timeout 3600`,
   Python port that runs the same DO_SHIFT/OE/TAT/FA work in 1–6 s on these
   sizes — the engine was never the bottleneck on either side. It is verified
   faithful to ~1e-6 on oracle input files
-  (`tests/agent/frame_confirm_347538174.py`, CHANGELOG 2026-10-26).
+  (`tests/agent/probes/frame_confirm_347538174.py`, CHANGELOG 2026-10-26).
 - The gap is dominated by **chain structure**: the SES stage + orchestration
   + per-stage handoffs, versus a single deterministic in-process pass.
 
@@ -100,7 +100,7 @@ the 15-TCE chain batch needed a **second run** (`--req-timeout 3600`,
   byte-for-byte TEC logic (§2), the statistics engine is parity-verified,
   and both pipelines are fed by the same products (§3).
 - If the TEC chain is re-run or its SES stage changes upstream, re-run the
-  parity gate (`tests/agent/tec_ref_compare_15tce.py`) before re-citing
+  parity gate (`tests/agent/parity/tec_ref_compare_15tce.py`) before re-citing
   these numbers (per `decision_inhouse_vs_tec.md` guardrail 5).
 
 ## Related records

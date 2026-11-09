@@ -76,7 +76,7 @@ CSV_HEADER_COMMENT = """# ======================================================
 # they are derived here as base - other at %.10g (see module docstring).
 #
 # generated_by  : inhouse/tec_stats_table.py (moved from
-#                 tests/agent/tec_stats_table.py, 2026-11-02)
+#                 inhouse/tec_stats_table.py, 2026-11-02)
 # regenerate    : ./.venv/bin/python inhouse/tec_stats_table.py \\
 #                     --tec-workdir runs/tec_chain_sme50_20261029/tec \\
 #                     --csv data/tec_run_sample-spoc-s14s86-from-tev_10-28-2026_0955.csv \\

@@ -122,7 +122,7 @@ Consolidated for the SMEs in `tec_issues_summary_report.md`.
   strata/metadata CSV, and a report (catalog sha256, seed, per-cell allocation,
   catalog-vs-sample coverage) are written under `data/` (git-ignored on disk,
   like the other batch inputs); the meta CSV carries the standard `#` provenance
-  block; the builder script lives in `inhouse/build_bench_sample.py`.
+  block; the builder script lives in `tests/agent/batches/build_bench_sample.py`.
 * **Contract:** the run-ready file is plain CSV with exactly
   `uid,target_id,sector_run,mode` (planet is embedded in the `uid`; the
   wrapper's optional `planet` column is allowed but unnecessary — and the
@@ -138,7 +138,7 @@ Consolidated for the SMEs in `tec_issues_summary_report.md`.
 | Driver | `inhouse/inhouse_page_wrapper.py` batch (`--nproc 8 --retries 3 --timeout-s 3600`) | `code/tec_chain_wrapper.py` — one heavy chain replay at a time on the 72-core node |
 | Outputs | `runs/bench_s1s98_2min_<date>/inhouse/` job dirs + `summary.json` | `runs/bench_s1s98_2min_<date>/tec/` job dirs + `summary_*.json` |
 | Tables | `inhouse/batch_stats_csv.py` → `inhouse_…_stats.csv` | `inhouse/tec_stats_table.py` → `tec_…_stats.csv` |
-| Compare | `tests/agent/compare_inhouse_tec_stats.py` (canonical) + §4.3 classifier | same |
+| Compare | `tests/agent/parity/compare_inhouse_tec_stats.py` (canonical) + §4.3 classifier | same |
 
 Cost estimate for 600 rows: in-house ≈ 600 × 7.3 s ≈ ~75 min on 8 workers;
 TEC side ≈ 600 × 1529 s (median) up to ~7200 s per long row — **hours to a couple

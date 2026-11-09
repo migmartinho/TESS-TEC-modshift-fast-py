@@ -39,7 +39,7 @@ layout for run name `tec_chain_15tce_seeded_2026-10-26` (present in the
 repo; `runs/` is git-ignored disk data kept on this node).
 
 ```
-.venv/bin/python tests/agent/engine_check_all_15tce.py
+.venv/bin/python tests/agent/probes/engine_check_all_15tce.py
 # writes /tmp/opencode/engine_check_15tce_v2.json (EC_OUT) — the run-2
 # (P_fit, To_fit, 11 stats x 3 engines) reference used by sections 2-4.
 ```
@@ -53,7 +53,7 @@ minimize |C++pri - oracle_pri| within the LOCK1/2 windows) vs in-house
 
 ```
 EC_REF=/tmp/opencode/engine_check_15tce_v2.json \
-    .venv/bin/python tests/agent/determinism_sweep.py
+    .venv/bin/python tests/agent/probes/determinism_sweep.py
 ```
 6 anchored pages x 3 in-process runs + 1/4-thread BLAS/OpenMP budgets;
 gate: IEEE bit-equality on all 11 stats (NaN flagged, never masked).
@@ -62,7 +62,7 @@ Recorded result: 100% bit-identical (CHANGELOG 2026-10-27).
 ## 3. Degenerate-input behavior (engine vs C++ reference)
 
 ```
-.venv/bin/python tests/agent/degenerate_sweep.py
+.venv/bin/python tests/agent/probes/degenerate_sweep.py
 ```
 Covers no-transit (`nintrans==0`), flat/zero-depth (clean documented
 `ValueError`; the C++ reference instead emits an all-zero row + a NaN
@@ -72,7 +72,7 @@ profile that breaks its own gnuplot), NaN input, single-transit, etc.
 
 ```
 EC_REF=/tmp/opencode/engine_check_15tce_v2.json \
-    .venv/bin/python tests/agent/vectorize_outlier_keep_check.py
+    .venv/bin/python tests/agent/probes/vectorize_outlier_keep_check.py
 ```
 Check 1: keep-sets bit-identical old vs new on 6 pages + synthetics.
 Check 2: 11 stats x 6 pages bit-identical old vs new vs run-2 reference.
@@ -80,20 +80,20 @@ Bench: 0.703 s -> 0.163 s on the 6 pages (4.3x), NaN -> fallback loop.
 
 ## 5. TEC gate-defect reproduction (reported, NOT ported)
 
-- `tests/agent/c_gate_sim.py` — the tstart/tend scan defect on the
+- `tests/agent/probes/c_gate_sim.py` — the tstart/tend scan defect on the
   347538174 alt page (simulated C++ scan vs in-house model-faithful
   gate; variant file for the real binary).  Full report:
   `inhouse/docs/tec_issues/tec_modshift_gate_bug.md`.
-- `tests/agent/d_gate_inventory.py` — same comparison, all 15 TCEs x 2
+- `tests/agent/probes/d_gate_inventory.py` — same comparison, all 15 TCEs x 2
   pages at each page's in-house production (P, To); writes
   `$TEC_SCRATCH/gate_inventory_15tce.json`.
-- `tests/agent/gate_branch_probe.py` — TAT left/right half-branch
+- `tests/agent/probes/gate_branch_probe.py` — TAT left/right half-branch
   (s, e) on the anchored pages.
 
 ## 6. TEC TAT (right-half) out-of-bounds read (reported, NOT ported)
 
 ```
-.venv/bin/python tests/agent/tat_sminus1_perturb.py
+.venv/bin/python tests/agent/probes/tat_sminus1_perturb.py
 ```
 Run the as-is C++ binary on the s=-1 perturbed inputs; writes under
 `$TEC_SCRATCH/tat_perturb`.  Report: `inhouse/docs/tec_issues/tec_tat_oob_bug.md`.
@@ -105,13 +105,13 @@ Full chain, in the intended order (all node-local scratch):
 ```
 # 7.1  pick the sample (v2 class-stratified; needs MAST/portal for the
 #      product lists, XML downloads and 256 KB DVT-header range reads)
-.venv/bin/python tests/agent/pick_s14_86_strata_v2.py \
+.venv/bin/python tests/agent/batches/pick_s14_86_strata_v2.py \
     --pool 1300 --workers 16
 #  -> data/tec_run_inputs_s14_86_strata_20261027.csv
 #  -> $TEC_SCRATCH/s14_86_strata_v2_screen.json (screen + picks)
 # 7.2  stage XML + federated DVT for both engines (one flat dir,
 #      verified offline per row)
-.venv/bin/python tests/agent/stage_products.py \
+.venv/bin/python tests/agent/batches/stage_products.py \
     --csv data/tec_run_inputs_s14_86_strata_20261027.csv \
     --screen-cache $TEC_SCRATCH/s14_86_strata_v2_screen \
     --out $TEC_SCRATCH/s14_86_strata_products
@@ -135,14 +135,14 @@ Full chain, in the intended order (all node-local scratch):
     --cache-dir $TEC_SCRATCH/mastcache_ih --local-only --nproc 20
 
 # 7.5  artifact layout + parity harness
-.venv/bin/python tests/agent/build_runs_artifacts.py \
+.venv/bin/python tests/agent/batches/build_runs_artifacts.py \
     --chain $TEC_SCRATCH/chain_s14_86_strata \
     --runs-run tec_chain_s14_86_strata_<date>
 EC_CHAIN=$TEC_SCRATCH/chain_s14_86_strata \
 EC_ARTS=runs/tec_chain_s14_86_strata_<date> \
 EC_CSV=data/tec_run_inputs_s14_86_strata_20261027.csv \
 EC_OUT=$TEC_SCRATCH/engine_check_s14_86_strata.json \
-    .venv/bin/python tests/agent/engine_check_all_15tce.py
+    .venv/bin/python tests/agent/probes/engine_check_all_15tce.py
 ```
 
 ## 8. Operating notes (learned the hard way)
@@ -276,9 +276,9 @@ followed by 6 `i4` flags and 2 trailing floats. Two consequences:
    row[7]=0.30121 vs in‑house TAT=0.301065), while the in‑house
    fa1/fa2/fred sit in row positions 8‑10.
 
-**Fix (this commit):** `tests/agent/tec_stats_table.py` now maps via
+**Fix (this commit):** `inhouse/tec_stats_table.py` now maps via
 `TEC_INDEX` (positions 0‑10) and derives the four difference stats in
-`TEC_DERIVED`; `tests/agent/compare_inhouse_tec_stats.py` `_load` now
+`TEC_DERIVED`; `tests/agent/parity/compare_inhouse_tec_stats.py` `_load` now
 skips the in‑house table's `#` comment header block (previously the first
 comment line was taken as the CSV header and the whole table failed to
 load). Before the fix, the SME‑50 comparison showed 1212/1350 "diffs" —
@@ -347,7 +347,7 @@ and is now handled as its own batch row; `63126950` p3 completed on retry).
 
 ### 10.4 Root‑cause diagnosis of the branch‑specific divergences (2026‑10‑29)
 
-Driver: `tests/agent/branch_flux_diff.py` (re‑derives the in‑house
+Driver: `tests/agent/probes/branch_flux_diff.py` (re‑derives the in‑house
 med/alt flux through `dvt_fluxes.make_fluxes` with the wrapper's exact
 arguments and diffs element‑by‑element against the TEC chain's own fit
 inputs, preserved as `modshift_{1,2}_runstart.pkl`
@@ -437,8 +437,8 @@ few‑transit signals the two optimizers settle in different local minima.
   EB‑like multi‑stat clusters; TEC‑degenerate 0.0 stats). Evidence bundle:
   `runs/tec_chain_sme50_20261029/comparison/` (post‑fix stats tables + full
   comparison; `*_prefitfix.*` snapshots kept for before/after).
-* Artifacts: `tests/agent/branch_flux_diff.py` (flux‑array diff) and
-  `tests/agent/fit_basin_diff.py` (chain‑vs‑in‑house minimizer
+* Artifacts: `tests/agent/probes/branch_flux_diff.py` (flux‑array diff) and
+  `tests/agent/probes/fit_basin_diff.py` (chain‑vs‑in‑house minimizer
   comparison); the `/tmp/opencode/sme_batch/branch_diff/*.npz` dumps were
   lost in the reboot and are regeneratable from the first driver.
 
@@ -498,14 +498,14 @@ exposed the C++ internal DO_SHIFT states.
   the immediately preceding TAT-right tdepth, producing a non-zero `sigoe`
   from stale state. In-house guards `sigoe -> 0` (well-posed: one parity
   class has no in-transit signal).
-* Artifacts: `tests/agent/sme50_dmm_geometry_probe.py` (C++-exact DMM
-  reproduction + attribution per row), `inhouse/sme50_residual_rootcause.py` (dip-structure classification),
+* Artifacts: `tests/agent/sme50/sme50_dmm_geometry_probe.py` (C++-exact DMM
+  reproduction + attribution per row), `tests/agent/sme50/sme50_residual_rootcause.py` (dip-structure classification),
   `/tmp/opencode/dbg/ms_dbg` + `ms.cpp` (instrumented build).
 
 ## 12. Banded (memory-bounded) `_outlier_keep` (parity-preserving, 2026-11-06)
 
 ```
-.venv/bin/python tests/agent/band_outlier_keep_check.py
+.venv/bin/python tests/agent/probes/band_outlier_keep_check.py
 ```
 Checks 1-2: keep-sets EXACTLY equal old-27 vs new across 4 forced band
 ceilings (default, 100k, 2k, 64 elements -- i.e. band=1 included), 30 shapes

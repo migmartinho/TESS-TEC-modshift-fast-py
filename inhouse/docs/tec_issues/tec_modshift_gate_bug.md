@@ -64,7 +64,7 @@ change happens because whether a dev point is "seen" depends on how many
 
 Repro: `modshift tess_trpzdfit_0000000347538174_01_2.txt <base> <obj>
 6.802646186 2698.971860576 0` on the original and the 7907-line variant
-(variant file: `tests/agent/c_gate_sim.py` regenerates it; the transit region
+(variant file: `tests/agent/probes/c_gate_sim.py` regenerates it; the transit region
 is byte-identical).
 
 ## Evidence B — early stop + mirror contradict the model (38680052, both pages)
@@ -99,7 +99,7 @@ dependent, as shown by Evidence A/B.
 
 On the flag‑ship residual row, all *other* in‑house deviations were fixed
 (midti compaction + 6‑decimal syscall constants; see the SME parity report
-§6.1 and `tests/agent/s1_flux_parity_427240420.py`), and the only remaining
+§6.1 and `tests/agent/probes/s1_flux_parity_427240420.py`), and the only remaining
 carrier is the gate rule itself:
 
 * C++ gate (stride‑2 + mirror): `tstart/tend = ±0.031252` → nintrans 561 →
@@ -121,6 +121,6 @@ carrier is the gate rule itself:
 3. Reconsider the mirror fallback: it asserts left/right symmetry of the
    transit even when the pipeline's own model is asymmetric.
 
-*Reproduction/verification scripts: `tests/agent/c_gate_sim.py` (exact scan
+*Reproduction/verification scripts: `tests/agent/probes/c_gate_sim.py` (exact scan
 simulation, verified to reproduce the binary's gates 1:1),
-`tests/agent/d_gate_inventory.py` (per-page gate comparison).*
+`tests/agent/probes/d_gate_inventory.py` (per-page gate comparison).*

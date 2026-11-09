@@ -106,7 +106,30 @@ disallowed (AGENTS.md).
   discriminate (a) deployed-threshold quirk vs (b) our sub-fit/\u03c7\u00b2
   divergence vs (c) a TEC-side difference.  No engine changes made
   (report-first).
-
+* **Workspace re‑org: one‑off scripts out of `inhouse/`, `tests/agent/` into
+  folders (2026‑11‑09, user‑requested, no behavior change).**
+  Moved the five one‑shot analysis/report builders out of the product tree
+  `inhouse/` (they had been parked there 2026‑11‑02 — a layout anti‑pattern;
+  `inhouse/` now contains only the engine + wrappers + config + docs):
+  `sme50_row_metadata.py`, `sme50_residual_rootcause.py`,
+  `sme50_time_comparison.py`, `modshift_pages_index.py` →
+  `tests/agent/sme50/`; `build_bench_sample.py` →
+  `tests/agent/batches/`.  Re‑organized flat `tests/agent/` (65 flat scripts)
+  into purpose folders with an index (`tests/agent/README.md`):
+  `testing/` (8× `test_*.py`), `batches/` (+`build_bench_sample.py`),
+  `parity/` (tec_ref_* + comparisons), `audits/` (tier‑1 flat/gate audits,
+  1k cross‑check, new `tier1_gate_tecref8_compare.py`), `sme50/`, `probes/`
+  (single‑row bisections, A/B sweeps, C‑gate replays, perf scans); top level
+  keeps `agent_env.py`, `modshift_dbg.cpp`, `README.md`.  Fixed the ~45
+  resulting path references: per‑file `REPO`/`_ROOT` dirname counts, the 14
+  `agent_env` importers' sys.path, and all stale `tests/agent/<name>.py` /
+  `inhouse/<mover>.py` citations in `inhouse/README.md`, 16 docs under
+  `inhouse/docs/`, and engine comment refs in `inhouse/*.py` (two
+  pre‑existing typos pointing at `inhouse/tec_stats_table.py` as
+  `tests/agent/` corrected too).  History sections (old CSV headers in
+  `runs/`, CHANGELOG) intentionally untouched.  Smoke‑verified: 78/78 files
+  byte‑compile, all 14 `agent_env` import chains resolve, re‑ran the moved
+  `tier1_gate_decompose.py` end‑to‑end (identical 68‑branch output).
 
 ## 2026‑11‑08
 

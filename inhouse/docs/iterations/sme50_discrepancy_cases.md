@@ -101,7 +101,7 @@ intended three-copy exclusion.
 **Proof it is the carrier.** A/B replay at the chain's own 6-decimal syscall constants
 with only the clause semantics changed: C++-actual semantics reproduce TEC's published
 values (≤ 0.3%), our three-copy ours (≤ 3.6%) — and nothing else in between
-(`tests/agent/secband_clause_ab_sweep.py`, parity report §6.5). 17 of the 179 official
+(`tests/agent/probes/secband_clause_ab_sweep.py`, parity report §6.5). 17 of the 179 official
 diff cells; `137205922 p2` explicitly ruled *out* (replay identical → that row is Case 5/4).
 
 **Report:** `inhouse/docs/tec_issues/tec_modshift_secplus_clause_bug.md`.
@@ -120,7 +120,7 @@ feature passes on one side and not the other (one-sided presence/absence — see
 - `427240420 p1`: after *all* of our fixes (Case 3), Pri is 953.81 alt / 784.04 med vs
   TEC 927.09 / 772.73 (+2.9% / +1.5%). A C++-faithful replay at the true syscall constants
   reproduces TEC's 927.0887 / depsig 56.8493 **exactly** — the residue is the gate's point
-  selection, not our data path (parity report §6.1, provenance `tests/agent/s1_flux_parity_427240420.py`).
+  selection, not our data path (parity report §6.1, provenance `tests/agent/probes/s1_flux_parity_427240420.py`).
 - Gate *policy* rows: `24059530`, `89281405` (DV `at_effflux = 0`) and `428735978`
   (`at_valid = 0`, `at_snr = −1`; 41.6% depth, DV-flagged non-planetary; twin of `427240420`)
   — TEC withholds the page; we report it by design (no such gate).
@@ -292,7 +292,7 @@ reproducible artifacts in `runs/tec_chain_sme50_20261029/comparison/case5/` (scr
    in-house-at-saved-constants run (its own fit's 6-decimal frame coincides: own To6
    2053.997864 = E_save + 1·P6) — so no unexplained in-house cell remains on this row:
    everything sits in documented, decision-gated classes. Provenance:
-   `tests/agent/tat_replay_saved_constants.py`, evidence
+   `tests/agent/probes/tat_replay_saved_constants.py`, evidence
    `runs/tec_chain_sme50_20261029/comparison/tat_replay/tat_replay_20261103.txt`.
 - **(d) TAT rows — RESOLVED (2026‑11‑03): mechanism bit-faithful; residuals = saved
    6-decimal face + depsig denominator (documented family).** All TAT-diff
@@ -335,7 +335,7 @@ value recomputes from stored inputs on either engine.
 
 ## Case 6 — > 1% relative but officially in parity (the 89 extra cells)
 
-The official comparator (`tests/agent/compare_inhouse_tec_stats.py`) accepts a cell if
+The official comparator (`tests/agent/parity/compare_inhouse_tec_stats.py`) accepts a cell if
 **either** leg holds: `|d| ≤ 0.05` (absolute, in stat units; default `--abs-tol 0.05`)
 **or** `|d| ≤ 0.01 × max(|ih|,|tec|)` (relative). The stats (Pri, Sec, OE, TAT, …)
 are *already depth/σ quantities*, so the absolute leg is a "0.05σ gate" — and for any

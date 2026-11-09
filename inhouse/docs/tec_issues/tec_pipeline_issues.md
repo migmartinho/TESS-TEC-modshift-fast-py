@@ -290,5 +290,5 @@ through `code/tec_chain_wrapper.py`, which per job:
 | §3 skyline degeneracy | `inhouse/dvt_fluxes.py` docstring (repro `KeyError(conv_ppm)`); `runs/archive/tecref_10-16-2026/README.md` §Local sky caveat; `skyline_spoc.py` L99–126 |
 | §4 S{sector} | `dvts_bulk_resamp.py` `S{0:02d}` write; `ses_mes_stats.py` L304; `modshift_test.py` L310/L407; 2026‑10‑23 failure: `runs/archive/tec_chain_15tce_2026-10-23/README.md` |
 | §4 cadence | `ses_mes_stats.py` L326; `tec_make_params.py` L61/L86; 50‑min degeneration A/B in `inhouse/dvt_fluxes.py::_auto_resamp` docstring |
-| seed fix + validation | per‑TCE seed in `code/modshift_test.py` (commit `0cec43e`); `tests/agent/tec_ref_verify_anchor.py`, `tests/agent/tec_ref_compare_15tce.py`; `/tmp/opencode/chain_anchor_seeded/` (deterministic: two re‑runs bit‑identical at 42.3294/42.9170) |
+| seed fix + validation | per‑TCE seed in `code/modshift_test.py` (commit `0cec43e`); `tests/agent/parity/tec_ref_verify_anchor.py`, `tests/agent/parity/tec_ref_compare_15tce.py`; `/tmp/opencode/chain_anchor_seeded/` (deterministic: two re‑runs bit‑identical at 42.3294/42.9170) |
 | §5.8 SES wall time | `/tmp/opencode/chain_15tce_seeded/summary.json` (7× `ses_mes` FAIL, `rc=None`, `wall_s≈600.01`; completed jobs 132.92–590.77 s per `summary.json`); `steps/ses_mes.log` of 12938488 (cut mid‑detrend, `fluxts_conditioning.py:40` warning) |

@@ -27,7 +27,7 @@ plus each page's ``*.stats.json`` into ONE CSV file with:
 
 The fail rules are mirrored from TEC (``code/modshift.cpp`` PLOT
 L984-L1024) and identical to ``modshift_page._flags``; a consistency test
-asserts the two agree on real runs (``tests/agent/test_stats_csv.py``).
+asserts the two agree on real runs (``tests/agent/testing/test_stats_csv.py``).
 
 Usage
 -----

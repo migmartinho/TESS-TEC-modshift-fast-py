@@ -217,7 +217,7 @@ so why did those rows go flat in our replay, and do Tiers 2/3 and the
 flux-triage rejection side also show a divergence that needs a deeper
 fit-level audit?
 
-**Method.** `tests/agent/tier_nopage_audit_all.py` audits every no-page row
+**Method.** `tests/agent/batches/tier_nopage_audit_all.py` audits every no-page row
 (deterministic, no fitting — the fits' depth-0 settlement is already
 established as the cause of the verdict).  Per row, using exactly the batch's
 inputs (saved `lc_*.npy` + the SPOC DV XML): normalize the flux (median divisor,
@@ -306,7 +306,7 @@ parity engine change indicated.*
 
 ### 7.4 Root-cause analysis of the five Tier‑1 rows (E1, 2026-11-08)
 
-`tests/agent/e1_basin_profile.py` (and a per-transit decomposition) probes
+`tests/agent/probes/e1_basin_profile.py` (and a per-transit decomposition) probes
 why the engine settles at depth 0 on 417646390 p1, using the engine's own
 ioblk/likelihood machinery (seeded 20261026, batch-equivalent):
 
@@ -373,14 +373,14 @@ the run XML's `TCE_2`), and 428251130 has no S59 per-sector DVT.
 batch's substitute LC input; on parity-grade inputs the port pages all five
 with sigpri 59–226.**  Extending the same re-run to the *remaining 55*
 Tier-1 no-page rows of the batch (4 MARGINAL + 51 NO-SIGNAL,
-`tests/agent/tier1_dvt_rerun.py`, `runs/inhouse_1k_s14_86_2026-11-05/
+`tests/agent/batches/tier1_dvt_rerun.py`, `runs/inhouse_1k_s14_86_2026-11-05/
 tier1_dvt_rerun_20261108.csv`) → **all 55 also page on both fluxes
 (sigpri 10–226, depths 10–14 kppm consistent with SPOC) — i.e. 60/60 of
 the batch's no-page Tier-1 rows, and hence 250/250 of the entire Tier-1
 sample, produce pages on parity-grade inputs.**  Artifacts:
 `runs/inhouse_1k_s14_86_2026-11-05/<tic>_S14-86_2min/dvt_run_*.{pdf,
-stats.json}`; scripts `tests/agent/dvt_retest_anomaly_rows.py` (per-sector
-DVTs) and `tests/agent/dvt_retest_runlevel.py` (canonical run products).
+stats.json}`; scripts `tests/agent/batches/dvt_retest_anomaly_rows.py` (per-sector
+DVTs) and `tests/agent/batches/dvt_retest_runlevel.py` (canonical run products).
 
 
 ## 8. Bottom line
@@ -409,4 +409,4 @@ DVTs) and `tests/agent/dvt_retest_runlevel.py` (canonical run products).
    regressions.  Wall time 2.48 h (10 workers × 6 threads = 60 of 72 cores);
    968/968 DVT products fetched (50.6 min of download effort in aggregate,
    ≤10 concurrent); total work 83 926 s (23.3 job-h ≈ CPU-h — the per-job pipeline is near-serial: a 1-thread vs 6-thread probe on one mid-size job (356199330 p1) showed only ~4 % speedup, so actual usage ≈1 core per job, ≈10 of 72 cores on average).  Cross-check:
-   `tests/agent/onek_tier_crosscheck.py`.
+   `tests/agent/audits/onek_tier_crosscheck.py`.

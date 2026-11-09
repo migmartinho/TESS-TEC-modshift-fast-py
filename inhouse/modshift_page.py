@@ -169,7 +169,7 @@ def _scale(flux_rel: np.ndarray, model_rel: np.ndarray) -> float:
 # Memory ceiling (in band x wmax elements) for the per-window work in
 # _outlier_keep.  The results are EXACT order statistics computed per row, so
 # they are independent of the band size (verified:
-# tests/agent/band_outlier_keep_check.py); the band only bounds peak memory for
+# tests/agent/probes/band_outlier_keep_check.py); the band only bounds peak memory for
 # very long federated light curves.  Rationale (2026-11-06): the old single
 # (n x wmax) gather/sort materialized n x wmax floats at once -- e.g. 629 925
 # points with max window 103 621 = 486 GiB, which crashed TIC383648251 p4 and
@@ -208,7 +208,7 @@ def _outlier_keep(resid: np.ndarray, phase: np.ndarray,
     uses exactly np.median's even rule (v[k-1] + v[k])/2.  Medians of the
     same value sets are order-independent, so this is bit-identical to
     the former per-point np.median loop (verified:
-    tests/agent/vectorize_outlier_keep_check.py -- keep sets identical on
+    tests/agent/probes/vectorize_outlier_keep_check.py -- keep sets identical on
     all 30 anchored-batch calls, and 11 parity stats x 6 pages
     bit-identical; measured 0.71 s -> 0.16 s (4.3x) on the 87 270-point
     page, full page 3.87 s -> 2.24 s).
@@ -223,7 +223,7 @@ def _outlier_keep(resid: np.ndarray, phase: np.ndarray,
     light curves (a single (629 925 x 103 621) float64 matrix -- 486 GiB --
     previously crashed TIC383648251 p4, and would exceed a 16-32 GiB
     workstation for the same data) while the output keep set stays
-    bit-identical for any band size (tests/agent/band_outlier_keep_check.py).
+    bit-identical for any band size (tests/agent/probes/band_outlier_keep_check.py).
 
     Concurrency (2026-11-06): at most _OUTLIER_KEEP_CONCURRENT_BANDS bands
     (hard-capped at 4) are worked at once; bands are independent and write
@@ -388,7 +388,7 @@ def _center_and_geometry(t: np.ndarray, flux: np.ndarray, model: np.ndarray,
         # audit").  It is also unreachable for this engine -- the
         # trapezoid is centered on the epoch, so the deviant blob always
         # surrounds phase 0 and the gate satisfies tstart < 0 < tend
-        # (all 30 anchored-batch pages; see tests/agent/gate_branch_probe.py).
+        # (all 30 anchored-batch pages; see tests/agent/probes/gate_branch_probe.py).
         duration = tend - tstart
     else:                                                    # L224-228
         half = config.cfgget(st, "fallback_half_duration_days", 0.0208333)
@@ -478,7 +478,7 @@ def _do_shift(t: np.ndarray, flux_rel: np.ndarray, model_rel: np.ndarray,
     # successor t=1761.659 (model -51391 ppm) -> tdepth -52706 ppm ->
     # Pri 927.09 (published); fresh argmin t=3566.561 (model -75763 ppm)
     # -> tdepth -77699 ppm -> Pri 1386.66.  Provenance:
-    # tests/agent/s1_flux_parity_427240420.py.
+    # tests/agent/probes/s1_flux_parity_427240420.py.
     removed_before = int(np.sum(~keep[:midti]))
     midti = min(midti - removed_before, n - 1)
     model_rel = model_rel * _scale(flux_rel, model_rel)      # L653-662
@@ -500,7 +500,7 @@ def _do_shift(t: np.ndarray, flux_rel: np.ndarray, model_rel: np.ndarray,
     # RIGHT half: the first sorted point is already in-transit, so the
     # entry gate fires at j=0 -> startti=-1, and the egress gate fires at
     # the first OOT point -> endti=E>0 (measured on all 30 anchored-batch
-    # pages: tests/agent/gate_branch_probe.py).  C++'s inner loop
+    # pages: tests/agent/probes/gate_branch_probe.py).  C++'s inner loop
     # for(j=-1; j<E; j++) then contains a j=-1 term reading data[-1]
     # (an out-of-bounds global that is zero in practice -> it contributes
     # data[i-1].flux^2) plus the j=0..E-1 in-transit model terms.
@@ -510,7 +510,7 @@ def _do_shift(t: np.ndarray, flux_rel: np.ndarray, model_rel: np.ndarray,
     # <=~0.1 (251878904 med: TAT 3.00 omit vs 2.98 include; C++ oracle
     # 3.014), in-house stays within the batch parity band (TAT gaps
     # <=0.065).  Co-response check under right-in-transit flux
-    # perturbations: tests/agent/tat_sminus1_perturb.py.  Disposition
+    # perturbations: tests/agent/probes/tat_sminus1_perturb.py.  Disposition
     # (keep the ported behavior, 2026-10-26 audit):
     # inhouse/docs/iterations/decision_inhouse_vs_tec.md.
     startti = endti = 0
@@ -570,7 +570,7 @@ def _do_shift(t: np.ndarray, flux_rel: np.ndarray, model_rel: np.ndarray,
         # `nintrans = max(1, W)` referenced an undefined W and could only
         # raise NameError; the clamp was also dead -- the value is unused
         # before the return.  Restored to the literal C++ behavior,
-        # 2026-10-27, tests/agent/degenerate_sweep.py.)
+        # 2026-10-27, tests/agent/probes/degenerate_sweep.py.)
         R.update(ok=True, kept_phase=phase, kept_flux=flux_rel, kept_model=model_rel)
         return R
 
@@ -1054,7 +1054,7 @@ def make_modshift_page(time: np.ndarray, flux: np.ndarray,
     #  C++-faithful replay at those constants reproduces the published
     #  927.0887 / depsig 56.8493 ppm exactly, so the remaining 2.8 %/1.4 %
     #  is the reported gate class (provenance:
-    #  tests/agent/s1_flux_parity_427240420.py).
+    #  tests/agent/probes/s1_flux_parity_427240420.py).
     period = float("%.6f" % float(period))
     epoch = float("%.6f" % float(epoch))
 
@@ -1080,7 +1080,7 @@ def make_modshift_page(time: np.ndarray, flux: np.ndarray,
             "flat/zero-depth model: no in-transit signal; modshift "
             "statistics are undefined (the C++ reference emits zeros "
             "plus a NaN convolved profile here; evidence: "
-            "tests/agent/degenerate_sweep.py)")
+            "tests/agent/probes/degenerate_sweep.py)")
 
     # sub-tests
     # (the main DO_SHIFT runs FIRST: a degenerate main -- no in-transit

@@ -96,9 +96,9 @@ the published **Pri 927.0887 / depsig 56.8493 ppm exactly**; the model‑faithfu
 (min/max of the deviant extent) gives Pri 953.81. The window is the entire remaining
 gap on that row.
 
-**Reproduce:** `tests/agent/c_gate_sim.py` (exact scan simulation; reproduces the
-binary's gates 1:1), `tests/agent/d_gate_inventory.py` (per‑page table: 22 of 30 pages
-disagree, 19 by exactly one in‑transit point), `tests/agent/s1_flux_parity_427240420.py`.
+**Reproduce:** `tests/agent/probes/c_gate_sim.py` (exact scan simulation; reproduces the
+binary's gates 1:1), `tests/agent/probes/d_gate_inventory.py` (per‑page table: 22 of 30 pages
+disagree, 19 by exactly one in‑transit point), `tests/agent/probes/s1_flux_parity_427240420.py`.
 Full detail + suggested fix: `inhouse/docs/tec_issues/tec_modshift_gate_bug.md`.
 
 ---
@@ -145,8 +145,8 @@ Note: our in‑house engine implements the *same effective zero deterministicall
 produces no TEC-vs‑in‑house gap on SME‑50 — it is a defect in both and should be fixed
 upstream, with a TAT re‑baseline, since published values inherit the term.
 
-**Reproduce:** `tests/agent/gate_branch_probe.py` (shows `startti = −1` on all 30
-pages), `tests/agent/tat_sminus1_perturb.py`. Full detail + suggested fixes:
+**Reproduce:** `tests/agent/probes/gate_branch_probe.py` (shows `startti = −1` on all 30
+pages), `tests/agent/probes/tat_sminus1_perturb.py`. Full detail + suggested fixes:
 `inhouse/docs/tec_issues/tec_tat_oob_bug.md` (status "ready to forward", 2026‑10‑26).
 
 ---
@@ -200,9 +200,9 @@ the two variants give identical results — that row's residual is not this issu
 **Suggested fix (one parenthesis, four sites):** move `+period` inside the second
 comparison — `… || data[i+midti].phase > results.seclowtime+widthfac*tend+period)`.
 
-**Reproduce:** `tests/agent/secband_clause_ab_sweep.py` (the table above),
-`tests/agent/secband_clause_probe_219777401.py` (single‑row mechanism),
-`tests/agent/secband_plus_copy_sweep.py` (signature screen across the 27 residual
+**Reproduce:** `tests/agent/probes/secband_clause_ab_sweep.py` (the table above),
+`tests/agent/probes/secband_clause_probe_219777401.py` (single‑row mechanism),
+`tests/agent/probes/secband_plus_copy_sweep.py` (signature screen across the 27 residual
 rows). Full detail: `inhouse/docs/tec_issues/tec_modshift_secplus_clause_bug.md`.
 
 ---
@@ -294,7 +294,7 @@ follow; or (c) accept and document the swaps — the swapped pairs are mostly be
 FA1 threshold and no verdict‑level statistic (Pri, DMM, feature existence) ever
 changes.
 
-**Reproduce:** `inhouse/sme50_residual_rootcause.py` (per‑row dip‑structure
+**Reproduce:** `tests/agent/sme50/sme50_residual_rootcause.py` (per‑row dip‑structure
 classification); context: `inhouse/docs/iterations/sme50_modshift_parity_report.md` § 6.1.
 
 ---

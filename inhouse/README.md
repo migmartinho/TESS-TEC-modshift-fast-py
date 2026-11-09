@@ -162,7 +162,7 @@ CPU rule above ("don't saturate the box") — the two together are the real
 operating envelope for 16–32 GiB machines.
 
 *Evidence:* `inhouse/docs/iterations/reproduce_evidence.md` §12,
-`tests/agent/band_outlier_keep_check.py` (keep-sets bit-identical for band=1
+`tests/agent/probes/band_outlier_keep_check.py` (keep-sets bit-identical for band=1
 through the default and for concurrency K=1 through the K=4 cap; big case
 old 94 s / serial 64 s / K=2 52 s / K=4 26 s with identical rejected sets),
 CHANGELOG 2026-11-06.
@@ -176,7 +176,7 @@ reference instead writes all-zero statistics plus a NaN convolved profile, which
 breaks its own gnuplot script — the Python error is strictly better.) The gate
 is `flat_model_gate` in `inhouse/config.yaml` (default `1e-10`); the code comment
 and evidence live at `inhouse/modshift_page.py` near the `raise`, with the
-sweep in `tests/agent/degenerate_sweep.py`.
+sweep in `tests/agent/probes/degenerate_sweep.py`.
 
 **How to confirm a cluster of failures is *this* class (and not a bug):** the
 last non-warning line in each affected job's log is the same
@@ -225,5 +225,8 @@ page onto one of them would take you **off** the TEC ground truth.
 - **Run it:** `inhouse_page_wrapper.py` (batch driver) → `modshift_tess.py` → `modshift_page.py`
 - **Numerical core:** `smoothn.py` (TEC smoothn, vendored) · `tec_detrend.py` (edge-detrend) · `trpz_fit.py` (trapezoid fit)
 - **Product acquisition:** `tec_products.py` · **config:** `config.py` + `config.yaml`
-- **Stats / CSV:** `modshift_stats_csv.py` · **page index:** `modshift_pages_index.py`
+- **Stats / CSV:** `modshift_stats_csv.py`
 - **Porting shim:** `tec_page_wrapper.py` (re-exports the CSV contract also used by the `code/` reference wrapper)
+- One-off analysis/reporting tools (page-index builders, bench sampling, SME-50
+  one-shot reports) live in **`tests/agent/`** (organized into folders — see
+  `tests/agent/README.md`), not here.

@@ -298,7 +298,7 @@ box.
   gutters shrank (hspace 0.62→0.50, wspace 0.90→0.60).
 - Display‑only: none of this touches the statistics (verified: a baseline
   render and a re‑render with the new layout are identical in every stats
-  JSON field — `tests/agent/test_sme_page_layout.py`).
+  JSON field — `tests/agent/testing/test_sme_page_layout.py`).
 
 ---
 
@@ -766,7 +766,7 @@ An existing batch can be re-emitted without re-running the pages:
 .venv/bin/python inhouse/modshift_stats_csv.py <workdir-or-summary.json> [-o OUT.csv]
 ```
 
-Regression tests: `tests/agent/test_stats_csv.py` (rules vs. the engine's
+Regression tests: `tests/agent/testing/test_stats_csv.py` (rules vs. the engine's
 recorded `flags` on the 15‑TCE batch, boundary semantics, CSV structure).
 
 ## 14. Configuration (tunable parameters) — see [`configuration.md`](configuration.md)

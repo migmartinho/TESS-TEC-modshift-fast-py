@@ -90,7 +90,7 @@ that class, annotate those rows with "engine‑differences pending".
   Sec‑Ter, Sec‑Pos, Odd‑Evn, DMM, Shape, TAT — each for the **alt** (smoothn‑
   detrended) and **med** (median‑detrended) branches.
 * **Tolerance:** a stat is "close" when |Δ| ≤ 0.05 σ **or** |Δ| ≤ 1 % of
-  max(|a|, |b|) (comparator `tests/agent/compare_inhouse_tec_stats.py`).
+  max(|a|, |b|) (comparator `tests/agent/parity/compare_inhouse_tec_stats.py`).
 * **Ground truth:** the TEC chain's published rows
   (`spoc_modshift_sector-14-86_*.txt` / `..._med_*.txt` in the job dirs under
   `runs/tec_chain_sme50_20261029/`). Suspected TEC defects are documented, never
@@ -112,7 +112,7 @@ that class, annotate those rows with "engine‑differences pending".
 * **Comparison harness:**
   `inhouse/batch_stats_csv.py` (in‑house table),
   `inhouse/tec_stats_table.py` (TEC table in the same layout),
-  `tests/agent/compare_inhouse_tec_stats.py` (join + diff).
+  `tests/agent/parity/compare_inhouse_tec_stats.py` (join + diff).
 * **Persistent evidence copies:** `runs/tec_chain_sme50_20261029/comparison/`
   (`inhouse_50_stats.csv`, `tec_stats_50.csv`, `sme50_full_comparison.txt`,
   `sme50_metadata.csv`, plus the `*_pre*.*` round snapshots (now in
@@ -249,8 +249,8 @@ seconds are machine-specific.
    conditioning/fit/page stages. As of 2026-11-01 the two vectorizable blocks
    (conditioning's per-point `_secnum_for`, formerly 285k `np.unique` calls;
    and the trapezoid fit's per-eval full-light-curve scan) are optimized and
-   **verified bit-identical** (`tests/agent/perf_secnum_equiv.py` PASSED;
-   `tests/agent/perf_fit_equiv_check.py` 5/5 probe rows with identical
+   **verified bit-identical** (`tests/agent/probes/perf_secnum_equiv.py` PASSED;
+   `tests/agent/probes/perf_fit_equiv_check.py` 5/5 probe rows with identical
    objective call counts; full 50-row re-run statistics CSV zero-diff;
    comparator still canonical 273). Post-speedup the consistently-slow set is
    `230013820 p2` 82.0 s, `219099369` 72.2 s, `230088977` 61.9 s,
@@ -418,7 +418,7 @@ samples on a 51-ppm-depth row), and in-house tracks every face (0 ↔ 0, finite
 ↔ finite, identical depths). No port gap; the cells stay decision-gated
 (fit-choice face + depsig family) per Case‑5 (d) of
 `inhouse/docs/iterations/sme50_discrepancy_cases.md`. Provenance:
-`tests/agent/tat_replay_saved_constants.py`; evidence
+`tests/agent/probes/tat_replay_saved_constants.py`; evidence
 `runs/tec_chain_sme50_20261029/comparison/tat_replay/tat_replay_20261103.txt`.
 
 ### 5.3 Odd‑Evn — zero‑side cells are C++ stale state (measured) (see §6.2)
@@ -474,7 +474,7 @@ measured sub‑classes:
 | Sub‑class (measured) | Evidence |
 |---|---|
 | **Label swap among comparable features** (12 of 13 rows) | The sec/ter/pos *feature set* is the same multiset, permuted across slots. `219777401`: pri/sec/ter/pos identical to 3 s.f. (172 / 3.87 / 2.53 / 2.99) yet the sec/ter *phases* disagree by 0.3–0.4; same within ~1–10 % on `160618495 p1`, `302386283`, `137205922 p1`, `305160955` alt, `417663178` alt. Swapped features are often below FA1 (weak), but on `427240420` they form a comparable **above**‑threshold pair at 9–15 σ — the swap never changes the verdict (Pri, DMM, feature existence); it changes the reported slot values and the sign of the pairwise tests (`Sec−Ter`: TEC −1.8 vs in‑house +3.3 on `427240420`). |
-| **Stats from the (same) fit** — mechanism RESOLVED 2026‑11‑01 ⚠ | On `427240420` **both engines fit the same basin** (plateau 117 382 / 118 376 ppm; To agrees to ~4e‑6 d) and the flux/model/time inputs agree to ≤5e‑7, yet Pri was 49 % off (ih 1386.66 vs TEC 927.0887 alt / 1136.42 vs 772.73 med). The gap is **decomposed fully** into in‑house deviations from what the C++ tool actually consumed: **(i) `midti` anchor bookkeeping** — C++ *compacts* the pre‑rejection anchor index (kept successor in phase order); the in‑house port re‑ran argmin over the kept array. On this multi‑dip page the anchor itself is outlier‑rejected, so the two rules land on *different transits* (t=1761.659, model 51 391 ppm, vs t=3566.561, model 75 763 ppm) — scales and kept sets are identical (s1 0.999988, 2485 rejected, s2 1.025568); **(ii) stats‑stage constants** — the chain invokes the C++ binary with period/epoch in Python `{:f}` (6 decimals: **0.694208 / 1738.728885**, `teccode/modshift_test.py` L528‑529; epoch = the fitted To), which set every phase window; in‑house phased at full precision; **(iii) the `tstart/tend` gate class** (C++ stride‑2 scan + mirror fallback — the *already‑reported* TEC gate defect, `inhouse/docs/tec_issues/tec_modshift_gate_bug.md`, dispositioned **not ported**). Fixed (i)+(ii) in‑house: Pri → **953.81 (alt, was 1386.66) / 784.04 (med, was 1136.42)**; the residual 2.9 %/1.5 % sits inside the reported gate class (a C++‑faithful replay at the true syscall constants reproduces the published 927.0887 / depsig 56.8493 ppm exactly — provenance `tests/agent/s1_flux_parity_427240420.py`). The formerly documented TAT gap (old in‑house 189.96 / 169.88 vs TEC 0) is also closed by the compaction fix — §5.2(a): the in‑house left half now lands on the same zero‑model point (compacted anchor), giving TAT 0.0 == TEC 0.0 on both pages; the `Sec−Ter` sign remains the tie‑break class. And `137205922 p2` Pri is **in agreement** in the official comparison — its earlier "91 % off" was a planet↔candidate misalign; its real residual is `med_sec` −34 %. |
+| **Stats from the (same) fit** — mechanism RESOLVED 2026‑11‑01 ⚠ | On `427240420` **both engines fit the same basin** (plateau 117 382 / 118 376 ppm; To agrees to ~4e‑6 d) and the flux/model/time inputs agree to ≤5e‑7, yet Pri was 49 % off (ih 1386.66 vs TEC 927.0887 alt / 1136.42 vs 772.73 med). The gap is **decomposed fully** into in‑house deviations from what the C++ tool actually consumed: **(i) `midti` anchor bookkeeping** — C++ *compacts* the pre‑rejection anchor index (kept successor in phase order); the in‑house port re‑ran argmin over the kept array. On this multi‑dip page the anchor itself is outlier‑rejected, so the two rules land on *different transits* (t=1761.659, model 51 391 ppm, vs t=3566.561, model 75 763 ppm) — scales and kept sets are identical (s1 0.999988, 2485 rejected, s2 1.025568); **(ii) stats‑stage constants** — the chain invokes the C++ binary with period/epoch in Python `{:f}` (6 decimals: **0.694208 / 1738.728885**, `teccode/modshift_test.py` L528‑529; epoch = the fitted To), which set every phase window; in‑house phased at full precision; **(iii) the `tstart/tend` gate class** (C++ stride‑2 scan + mirror fallback — the *already‑reported* TEC gate defect, `inhouse/docs/tec_issues/tec_modshift_gate_bug.md`, dispositioned **not ported**). Fixed (i)+(ii) in‑house: Pri → **953.81 (alt, was 1386.66) / 784.04 (med, was 1136.42)**; the residual 2.9 %/1.5 % sits inside the reported gate class (a C++‑faithful replay at the true syscall constants reproduces the published 927.0887 / depsig 56.8493 ppm exactly — provenance `tests/agent/probes/s1_flux_parity_427240420.py`). The formerly documented TAT gap (old in‑house 189.96 / 169.88 vs TEC 0) is also closed by the compaction fix — §5.2(a): the in‑house left half now lands on the same zero‑model point (compacted anchor), giving TAT 0.0 == TEC 0.0 on both pages; the `Sec−Ter` sign remains the tie‑break class. And `137205922 p2` Pri is **in agreement** in the official comparison — its earlier "91 % off" was a planet↔candidate misalign; its real residual is `med_sec` −34 %. |
 | **One‑sided gating of marginal features** | Feature present on one side, absent on the other: `305160955` med ter 2.67 vs 0; `3462120` med; `160618495 p2` sec (sign flip); `441808642` med 7–8 vs 63–96. |
 
 Seeding is **already shared and proven**: both engines seed `20261026`, and
@@ -568,7 +568,7 @@ typo), formally reported in `inhouse/docs/tec_issues/tec_modshift_secplus_clause
 same disposition class as the reported gate defect.
 
 **Screen (all 27 residual rows / 269 cells).**
-`tests/agent/secband_plus_copy_sweep.py` flags exactly these non‑gate page
+`tests/agent/probes/secband_plus_copy_sweep.py` flags exactly these non‑gate page
 instances, where the TEC‑published `ter`/`pos` phase sits inside the
 `+period` copy of the in‑house secondary band and the in‑house selection
 differs:
@@ -602,9 +602,9 @@ To‑plateau class:
 | sigpos  | 4.0444 | **4.04336** | 2.1341 | 2.13489 |
 | sechigh | +0.65239 | **+0.652564** | +0.49594 | +0.496141 |
 
-(`tests/agent/secband_clause_probe_219777401.py`.)
+(`tests/agent/probes/secband_clause_probe_219777401.py`.)
 
-**Evidence B — A/B replay across the flagged pages (2026‑11‑02, `tests/agent/secband_clause_ab_sweep.py`).**  CXX variant = C++ actual clause (base + −P copies excluded); IH = three‑copy.  Each target replayed at the 6‑decimal syscall constants with the C++ gate; only the clause differs.
+**Evidence B — A/B replay across the flagged pages (2026‑11‑02, `tests/agent/probes/secband_clause_ab_sweep.py`).**  CXX variant = C++ actual clause (base + −P copies excluded); IH = three‑copy.  Each target replayed at the 6‑decimal syscall constants with the C++ gate; only the clause differs.
 
 
 | target | variant | pri | sec | ter | pos | vs. that side’s published |
@@ -687,7 +687,7 @@ residual — see report", consistent with the *not‑ported* gate disposition.
    `+period` clause (port the C++‑actual exclusion or keep the intended
    three‑copy semantics) — §6.5; per‑row evidence in
    `comparison/sme50_residual_rootcause.csv`, §6.1 and §6.5. The §6.5
-   A/B replay is complete (`tests/agent/secband_clause_ab_sweep.py`,
+   A/B replay is complete (`tests/agent/probes/secband_clause_ab_sweep.py`,
    Evidence B of §6.5): the clause is verified as carrier of 17 of the
    179 non-gate residual cells (137205922 p1, 219777401 p1); the
    candidate-defect report is
@@ -723,16 +723,16 @@ residual — see report", consistent with the *not‑ported* gate disposition.
   --tec-workdir runs/tec_chain_sme50_20261029/tec \
   --csv data/tec_run_sample-spoc-s14s86-from-tev_10-28-2026_0955.csv \
   --out runs/tec_chain_sme50_20261029/comparison/tec_stats_50.csv
-./.venv/bin/python tests/agent/compare_inhouse_tec_stats.py \
+./.venv/bin/python tests/agent/parity/compare_inhouse_tec_stats.py \
   --inhouse /tmp/opencode/sme_batch/inhouse_50_stats.csv \
   --tec /tmp/opencode/sme_batch/tec_stats_50.csv
 ```
 
-Diagnostics kept in‑repo: `tests/agent/fit_basin_diff.py` (chain‑vs‑in‑house
-minimizer comparison), `tests/agent/branch_flux_diff.py` (flux/array
-comparison), `inhouse/sme50_row_metadata.py` (per‑row target context),
-`tests/agent/sme50_dmm_geometry_probe.py` (C++‑exact DMM reproduction +
-per‑row attribution), `inhouse/sme50_residual_rootcause.py`
+Diagnostics kept in‑repo: `tests/agent/probes/fit_basin_diff.py` (chain‑vs‑in‑house
+minimizer comparison), `tests/agent/probes/branch_flux_diff.py` (flux/array
+comparison), `tests/agent/sme50/sme50_row_metadata.py` (per‑row target context),
+`tests/agent/sme50/sme50_dmm_geometry_probe.py` (C++‑exact DMM reproduction +
+per‑row attribution), `tests/agent/sme50/sme50_residual_rootcause.py`
 (dip‑structure classification of the residual rows),
 `inhouse/docs/iterations/reproduce_evidence.md` (§9 gate policy, §10 diagnosis and fix,
 §11 DMM sign fix + TAT/OE stale‑state evidence), `CHANGELOG.md`.

@@ -65,7 +65,7 @@ first iteration touches `data[−1]`. No data quirk is involved — the
 one-sided geometry of the right subset alone guarantees it.
 Measured: all 30/30 pages of the 15-TCE anchored batch (each med and alt
 page) hit this path on the right half, with `end` = 58…1811
-(`tests/agent/gate_branch_probe.py`).
+(`tests/agent/probes/gate_branch_probe.py`).
 
 ## Exact locations
 
@@ -121,7 +121,7 @@ The out-of-bounds access is L717 executed with `j = −1`:
   the code (`PARITY CRITICAL` block) and in
   `inhouse/docs/iterations/decision_inhouse_vs_tec.md` ("Edge-behavior audit").
 - Reproducer scripts (run the as-is C++ binary + our engine; read-only):
-  `tests/agent/gate_branch_probe.py`, `tests/agent/tat_sminus1_perturb.py`.
+  `tests/agent/probes/gate_branch_probe.py`, `tests/agent/probes/tat_sminus1_perturb.py`.
 
 ## Suggested fixes (either removes the UB; both shift TAT values)
 

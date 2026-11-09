@@ -297,7 +297,7 @@ def _secnum_for(cad: np.ndarray, time: np.ndarray, lc_init: np.ndarray,
     # bincount table below is indexed by the same ascending uniques with the
     # same argmax, which reproduces that tie-break exactly.  Verified
     # bit-identical against the loop on synthetic + real grids:
-    # tests/agent/perf_secnum_equiv.py.
+    # tests/agent/probes/perf_secnum_equiv.py.
     nrows = g.shape[0]
     uniq, rev = np.unique(g.ravel(), return_inverse=True)
     grp = np.repeat(np.arange(nrows), resamp)

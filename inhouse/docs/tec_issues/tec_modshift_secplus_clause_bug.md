@@ -3,8 +3,8 @@
 **Status:** candidate TEC defect per project policy (TEC statistics are the
 reference; suspected TEC bugs are reported, not silently replicated).
 Quantification evidence for the SME-50 batch is in sections "Evidence A/B"
-below and in `tests/agent/secband_clause_ab_sweep.py` (A/B replay) and
-`tests/agent/secband_plus_copy_sweep.py` (batch signature screen).
+below and in `tests/agent/probes/secband_clause_ab_sweep.py` (A/B replay) and
+`tests/agent/probes/secband_plus_copy_sweep.py` (batch signature screen).
 
 **Disposition (pending SME):** identical decision class to the reported
 `tstart/tend` gate defect
@@ -64,8 +64,8 @@ carry the `...tend)+period` pattern shown above.
 A/B replay on the chain-published tess arrays at the 6-decimal syscall
 constants (`P = 4.608595`, med `To` bin `1933.073342`), both variants
 differing **only** in the secondary-band `+period` exclusion
-(`tests/agent/secband_clause_probe_219777401.py`,
-`tests/agent/secband_clause_ab_sweep.py`):
+(`tests/agent/probes/secband_clause_probe_219777401.py`,
+`tests/agent/probes/secband_clause_ab_sweep.py`):
 
 | quantity        | CXX variant (base,−P)   | TEC published         | IH variant (base,±P)  | in-house published    |
 |-----------------|-------------------------|-----------------------|-----------------------|-----------------------|
@@ -102,7 +102,7 @@ these page instances:
 A/B replay of the C++-faithful `DO_SHIFT` (chain-published tess arrays,
 6-decimal constants, C++ gate + midti compaction) for the flagged pages —
 only the secondary-band copy set differs between variants
-(`tests/agent/secband_clause_ab_sweep.py`, output 2026-11-02):
+(`tests/agent/probes/secband_clause_ab_sweep.py`, output 2026-11-02):
 
 | target              | variant | pri       | sec       | ter        | pos        | verdict                                |
 |---------------------|---------|-----------|-----------|------------|------------|----------------------------------------|

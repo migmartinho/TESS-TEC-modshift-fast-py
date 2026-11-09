@@ -399,7 +399,7 @@ def _perf_precompute(ioblk: pgmcmc_ioblk) -> dict:
     every evaluation, so computing the trapezoid only on the band that can
     ever be in support yields bit-identical model values, bit-identical
     chi2 at every call, and therefore the identical NM trajectory and basin
-    (verified: tests/agent/perf_fit_equiv_check.py, incl. the TCE-seed
+    (verified: tests/agent/probes/perf_fit_equiv_check.py, incl. the TCE-seed
     stationary 427240420 and the near-tie 441808642).  The ``+ cadlen``
     margin covers subsampled evaluation points, which are evaluated within
     +/- cadlen/2 of their sample point.

@@ -51,7 +51,7 @@ file and nowhere else as a hidden literal:
     config file to every job and records it in the job summary; the
     stats-CSV flag rules read each page's own `flag_dmm_max` /
     `flag_shape_max` when embedded (parity defaults otherwise).
-- **Verification.** `tests/agent/test_config_parity.py`: the bundled file
+- **Verification.** `tests/agent/testing/test_config_parity.py`: the bundled file
   validates and equals the engine defaults; bad keys/types are rejected;
   partial overrides merge; **cfg=None vs bundled config give identical
   statistics** on a synthetic light curve; and liveness — a threshold
