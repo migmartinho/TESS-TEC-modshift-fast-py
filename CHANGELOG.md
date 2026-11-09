@@ -74,6 +74,38 @@ disallowed (AGENTS.md).
   / 5 % rel-error gates.  No blocker to the parity claim: it rests on the
   E1 input-closure (60/60 → 250/250 Tier-1) plus the SME-50 ≤0.5 %
   stat-math proofs.
+* **Tier-1 gate re-evaluation + decomposition (2026‑11‑09, report-only).**
+  Re-applying TEC's *exact* Tier-1 gate conditions to our 1k DVT numbers
+  (source `code/modshift_test.py` L576‑626: primaryGd False iff
+  sigpri/fred < FA1 *or* sigpri−sigter < FA2 *or* sigpri−sigpos < FA2;
+  significant-secondary iff NOT(sigsec/fred ≥ FA1 & sigsec−sigter ≥ FA2 &
+  sigsec−sigpos ≥ FA2); `code/rank_tces.py` L485‑497: sigoe > 2.8, or 4.0
+  if SPOC SNR > 30) flags **34/250 Tier-1 rows** (26 on OE, 13 on Uniq, 9 on
+  SigSec, rows with overlap) although the production flag string is empty
+  for all 250 (verified: production flags are non-empty only on the sample's
+  Tier-2 rows) — i.e. a per-row statistic divergence on those rows, in the
+  same family as the known "secondary/tertiary/positive \u03c7\u00b2" issue
+  (the OE gate has no threshold ambiguity).  Decomposition
+  (`tests/agent/tier1_gate_decompose.py`; artifacts in
+  `runs/inhouse_1k_s14_86_dvt_2026-11-08/`: `tier1_gate_conflicts_20261109.csv`
+  + `tier1_gate_decomposition_20261109.csv`): **no stats-formula bug** (OE
+  ratios 0.87–1.02 vs the exact \u221a2 half-sample scaling; Uniq/SigSec are
+  direct comparisons of stored values) and **no ephemeris drift** (fit
+  period = SPOC period on all OE rows).  Buckets (68 branch-rows): 33
+  "OE-real-claim" (both parity sub-fits sane; a genuine odd/even depth
+  asymmetry of 2.3–71 % of depth, median 13.7 %, near-balanced parity
+  point counts), 1 "OE-subfit-off" (288638936 p2 med: odd parity sub-fit
+  75 % off the main depth — spurious-solution class), 13 "UNIQ-fat" + 11
+  "HS-fat" (primary-unique/significant-secondary claims whose *tightest*
+  test always binds at the FA1/FA2 boundary), 6 near-boundary (≤15 %
+  slack) for which the deployed-threshold quirk (doc §6.1 schema drift:
+  deployed threshany/threshdiff may be constants, not per-row FA1/FA2) is a
+  live candidate.  Next step (pending user): a TEC reference run on ~8
+  representative rows (199688472 p1, 199688420 p1, 288638936 p2,
+  120826158 p1, 230086768 p1, 229799691 p1, 219851336 p1, 198416052 p1) to
+  discriminate (a) deployed-threshold quirk vs (b) our sub-fit/\u03c7\u00b2
+  divergence vs (c) a TEC-side difference.  No engine changes made
+  (report-first).
 
 
 ## 2026‑11‑08
