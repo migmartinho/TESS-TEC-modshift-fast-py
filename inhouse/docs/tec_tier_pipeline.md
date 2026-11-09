@@ -207,27 +207,111 @@ AGENTS.md, report before changing)
 4. `rank_tces`'s joins (`modUniqFlg[kidx]`) assume **every pool TCE has both
    modshift rows**; TCEs dropped to `badTic` would break the indexing.
 
-## 7. Tier‑1 flat-row audit (S14–86 1k sample, 2026-11-08)
+## 7. No‑page audit, full populations of all four sets (S14–86 1k sample,
+2026-11-08, final)
 
-Method: `tests/agent/tier1_flat_audit.py` — for a chosen row, normalize the
-saved batch LC (exactly as the driver does), fold with the SPOC ephemeris
-(binned, 200 bins; off-transit scatter as noise proxy), run the engine's own
-seeded trapezoid fit, and repeat after the engine's median conditioning; plus
-a per-transit depth sweep.
+**Question.** 781 of the 1000 sample rows paged; 218 came back flat/zero-depth
+(+1 degenerate) and were written without a summary page.  The sets' labels
+come from TEC's 2025-05-20 production run, whose Tiers 1–3 are *pass* sets —
+so why did those rows go flat in our replay, and do Tiers 2/3 and the
+flux-triage rejection side also show a divergence that needs a deeper
+fit-level audit?
 
-| TCE | SPOC (depth, SNR, ntrans) | Dip in saved flux? | Engine fit | Verdict |
-|---|---|---|---|---|
-| 329170577 p1 | 33 ppm, 6.7, 595 | none (folded depth −437 ppm vs 190 ppm scatter; deepest "window" is a +316 ppm bump at half phase) | depth = 0 | **flat justified** — a 33 ppm signal is inside this flux's noise floor; the Tier-1 label rests on that run's draw through its conditioning |
-| 356980226 p3 | 41 ppm, 6.9, 89 | none (−314 ppm vs 241 ppm scatter) | depth = 0 | **flat justified** — same class |
-| 233680607 p2 | 534 ppm, 7.6, **2** | not resolvable (2 transits, ~1.1 % point scatter) | depth = 0 | **flat justified** — 2 transits on a variable star; no robust pooled signal |
-| **115182469 p1** | 1027 ppm, 13.2, 18 | **yes — 13/19 transits show ≥300 ppm dips, median 455 ppm, max 1016 ppm** at the predicted phase | **depth = 0** (bigT 0.011 d) | **FIT-BASIN DIVERGENCE** — a real recurring dip exists in *both* fluxes yet every fit start settled at zero depth |
-| **428251130 p1** | 5879 ppm, 35.3, **2** | **yes — both (2) transits show ~1200/1700 ppm dips** | depth 33381 ppm, bigT 0.502 d = littleT (zero ingress), "Bounded Vals Bad" | **FIT DIVERGENCE on an ntrans=2 case** → the degenerate-main verdict; the fit rode a spurious huge-depth, zero-ingress solution |
+**Method.** `tests/agent/tier_nopage_audit_all.py` audits every no-page row
+(deterministic, no fitting — the fits' depth-0 settlement is already
+established as the cause of the verdict).  Per row, using exactly the batch's
+inputs (saved `lc_*.npy` + the SPOC DV XML): normalize the flux (median divisor,
+as the driver does); per transit k measure the median in-transit depth vs a
+local out-of-transit baseline, with probe-faithful windows
+(`|t−mid| < dur/2×1.1` in-transit, the 1.1…5× half-width band as local
+baseline);  z = depth / local σ;  plus the pooled per-transit significance and a
+deepest-window scan on a 200-bin fold (used only as a weak-signal tie-breaker).
+Classification: **STRONG** = consensus dip at the TCE geometry (≥2 transits
+z≥3 and median transit z≥2); **MARGINAL** = some z≥2 transits; **NO-SIGNAL**
+otherwise.
 
-**Read-across.** Of 5 audited: 3/5 no-page rows have *no* usable signal in the
-saved flux (flat is the honest answer; the label is a product of the reference
-run's conditioning + stochastic draw), while **2/5 contain a real recurring
-dip that our seeded fit does not recover** — that class is the one to chase on
-parity (fit basin / conditioning difference), and per AGENTS.md it is reported
-here rather than silently "fixed". The 2-transit cases (both diverging rows and
-233680607) are intrinsically the weakest class: with ≤2 in-transit events the
-free-epoch fit has little power to pin the geometry, so basin choice dominates.
+> Metric fix on 2026-11-08: the first pass of the audit used an in-transit
+> half-width of `dur×1.2/period` (~2× the transit box), which diluted clear
+> 3–4σ dips to z≈1 (417646390 p1 read 0.86 that way vs 2.9–4.3 per transit
+> under the probe-faithful window).  All numbers below are post-fix.
+
+**Result** (219 rows; `runs/inhouse_1k_s14_86_2026-11-05/nopage_audit_20261108.csv`):
+
+| set | no-page | STRONG | MARGINAL | NO-SIGNAL | fit-level audit needed? |
+|---|---|---|---|---|---|
+| Tier 1 | 60 | **5** | 4 | 51 | **YES — 5 rows** |
+| Tier 2 | 60 | 0 | 7 | 53 | no (max med_z +2.85 in one 2-transit row; nothing consensus) |
+| Tier 3 | 38 | 0 | 4 | 34 | no |
+| Flux Triage (no pass) | 61 | 1 | 9 | 51 | no parity impact (rejected before modshift; see below) |
+
+The medians-of-per-transit-z order the sets as expected (Tier 1 med_z p50
+0.52 ≥ T2 0.37 ≥ T3 0.34 ≥ FT 0.31): the Tier-1 set carries the strongest
+residual in-transit features; the flux-triage rejection side the weakest — the
+population behavior is self-consistent once the two classes below are
+separated.
+
+### 7.1 The five Tier‑1 parity candidates (reported, NOT fixed — per
+AGENTS.md "TEC is ground truth; report before changing")
+
+Consensus 3+σ dips at the SPOC-predicted times in the exact flux the batch
+consumed, yet the engine's seeded trapezoid fits settled at depth 0 (or, for
+428251130, roamed to a spurious 33 kppm zero-ingress solution — the one
+"degenerate" main verdict):
+
+| TCE | SPOC (depth, SNR, ntrans) | per-transit z in our flux | engine fit |
+|---|---|---|---|
+| 417646390 p1 | 7784 ppm, 168, 26 | 25/26 transits z 2.9–4.6 (med 3.6) | depth = 0 |
+| 15692883 p1 | 4133 ppm, 101, 10 | 9/10 transits z 3.7–4.5 (med 3.8) | depth = 0 |
+| 75878355 p2 | 1518 ppm, 107, 22 | 18/22 transits z 2.5–3.5 (med 3.3) | depth = 0 |
+| 169461816 p1 | 8685 ppm, 84, 9 | 7/9 transits z 3.2–4.6 (med 3.2) | depth = 0 |
+| 428251130 p1 | 5879 ppm, 35, **2** | 2/2 transits z ≈ 3.5 (~4.8–5.2 kppm) | depth 33 381 ppm, zero ingress ("Bounded Vals Bad") |
+
+This is the parity-chase list.  The fits are best-of-6 Nelder‑Mead from the
+SPOC seed with the period fixed — the basins are therefore determined by
+conditioning, likelihood shape (in-transit point count per transit: these are
+~20–120 points per transit), and the bounded search (depth 0…10×SPOC, ingress
+width 0.1…3× duration).  Next step (separate effort): fit-level audit of one
+of these rows, comparing against a TEC-chain reference where available (only
+TIC 3462120 p1 currently has local TEC artifacts under
+`runs/tec_chain_sme50_20261029/tec/`).
+
+### 7.2 The rows that are *not* parity candidates
+
+- **Shallow/no-floor rows** — the bulk of all four sets (e.g. Tier‑1
+  329170577 p1 at 33 ppm / SNR 6.7; 356980226 p3 at 41 ppm): no usable dip
+  survives the noise floor in *our* archived flux, so the flat verdict is the
+  honest answer for these inputs.  The Tier-1 labels rest on the reference
+  run's own conditioning/draw through *its* fluxes — flux-triage and modshift
+  each vet different fluxes (see §5), and a label for one run is not a
+  guarantee for a replay on another.
+- **115182469 p1** (1027 ppm, SNR 13.2, 18 transits) — corrected reading:
+  ~13 transits at ~1.5–2σ, median transit z ≈ 0.5, pooled ~1.5–2σ.  A
+  sub-threshold, marginal signal; flat is defensible.  (An earlier,
+  absolute-ppm-only reading of this row suggested "13/19 transits ≥ 300 ppm,
+  real dip" — superseded by the noise-normalized, corrected windows.)
+- **Tier‑1 borderline:** 336840314 p1 (8747 ppm, SNR 74, 35 transits;
+  consensus 2σ, median z 1.95, no transit ≥3σ) — closest miss of the STRONG
+  class; listed on the watch list if the fit-level audit of §7.1 shows a
+  systemic basin problem at ~2σ per-transit depth.
+- **Tier 2 / Tier 3:** no STRONG rows; the 11 MARGINAL rows are all
+  ≤1.5σ transits (mostly 2-transit or high-SNR-few-transit shapes) with median
+  per-transit z ≤ 2.  Consistent with "these sets are FP-vetting buckets by
+  construction" — no fit-level audit required.
+- **71847068 p1 (Flux Triage no-pass):** a genuine anomaly *in its own right*
+  — SPOC depth 84 209 ppm / SNR 782, and the saved flux shows 18/33 transits
+  dipping 45–50 kppm at 30–140σ — yet it was *rejected* by flux triage.  It is
+  outside the parity port's scope (it never reaches modshift in our chain),
+  so it is noted here and not chased; if its upstream rejection ever needs
+  explaining, the triage's Coughlin–Donahue sigmap and its ses2Mes/altDetrend
+  inputs are the place to look.
+
+### 7.3 Bottom line
+
+1. The no-page population is dominated by honest no-signal flats (159/219),
+   consistent with the sets' definitions and our flux's noise floor.
+2. **Tier 1 is the only set requiring a deeper audit**: 5 rows (2.5 % of the
+   Tier-1 no-page rows) where the flux carries a 3–5σ consensus dip per
+   transit at the SPOC geometry and our seeded engine fit still lands at
+   depth 0 — genuine fit-basin/engine divergence, reported per AGENTS.md.
+3. Tiers 2, 3 and the flux-triage rejection side do **not** show that pattern
+   with the corrected metric.

@@ -11,6 +11,37 @@ disallowed (AGENTS.md).
 ---
 
 
+## 2026‑11‑08
+
+### Documentation + audit: TEC tier-assignment pipeline and the no-page populations
+
+* `inhouse/docs/tec_tier_pipeline.md` — full TCE flow through the TEC
+  reference (flux vetting -> ranking pool -> dual modshift fits -> pass-test
+  flags -> tier waterfall) with code cites, the Uniq/secondary/override gate
+  definitions, the output column map, and flagged (unfixed, per AGENTS.md)
+  TEC-reference quirks (stdout schema drift vs `modshift.cpp` L258; the
+  `seconaryBdRsn` typo at `modshift_test.py` L604; hardcoded `/pdo/...`
+  path; `badTic` join hazard).
+* `tests/agent/tier1_flat_audit.py` — per-row reproduction of the batch's LC
+  path (driver normalization, SPOC-geometry binned fold + deepest-window
+  scan, engine `trpz_fit` on the alt and median-conditioned fluxes).
+* `tests/agent/tier_nopage_audit_all.py` — full-population no-page audit of
+  all 219 no-page rows across the four sampled sets; noise-normalized
+  per-transit significance in the saved batch flux (probe-faithful windows —
+  the first draft's ~2×-wide in-transit window diluted clear 3–4σ dips to
+  z≈1 and was corrected before the final run).
+  Result (`runs/inhouse_1k_s14_86_2026-11-05/nopage_audit_20261108.csv`):
+  Tier 1 60 no-page = **5 STRONG** + 4 MARGINAL + 51 NO-SIGNAL; Tier 2 0
+  STRONG; Tier 3 0 STRONG; Flux Triage no-pass 1 (71847068 p1, a noted
+  upstream anomaly, outside parity scope).
+* **Five Tier-1 parity candidates (reported, not fixed):** 417646390 p1,
+  15692883 p1, 75878355 p2, 169461816 p1, 428251130 p1 — consensus 3–5σ
+  in-transit dips at the SPOC geometry in the exact flux the batch consumed,
+  yet the seeded engine fits settled at depth 0 (428251130: spurious 33 kppm
+  zero-ingress solution).  Next step is a fit-level audit of this class
+  against a TEC-chain reference.
+
+
 ## 2026‑11‑07
 
 ### Milestone: the 1000‑TCE S14–86 2‑min sample is complete
