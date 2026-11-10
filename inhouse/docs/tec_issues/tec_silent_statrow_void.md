@@ -84,6 +84,14 @@ proven for these rows** — the discriminating check is replaying the local
 - We **do not mirror the void**: the in-house pipeline emits a full,
   guarded, internally consistent stat set (degenerate sub-samples → defined
   values, e.g. `sigoe = 0` with the reason recorded in timing artifacts).
+- **We distinguish "did not run" from a measured 0.**  Each significance
+  generator carries a `not_applicable` flag (`na_sig*`, `na_sigoe`,
+  `na_siglr`); the page renders a not-applicable cell as `0 †` (the number is
+  still `0`, value-faithful to the reference; see `inhouse/README.md`
+  "A `0.0` that means 'did not run' vs a measured 0") and the page's
+  `*.stats.json` carries the boolean flags.  This is the in-house analogue of
+  the *"void bit"* suggested to TEC below — the mechanism that makes
+  "no verdict" distinguishable from "clean".
 - This is a **robustness advantage / coverage hole in TEC**, documented here
   per the report-first rule — **no in-house code change made to reproduce
   the void**, and no TEC-side change made (read-only).

@@ -13,6 +13,40 @@ disallowed (AGENTS.md).
 
 ## 2026‑11‑10
 
+### Feature: distinguish "stat did not run" from a measured 0 (parity-safe)
+
+* **Motivation** — a `0.0` on a modshift page / in the stats sidecar could be
+  read two ways: "the test ran and the result is a clean 0" **or** "the test
+  could not be computed (no / flat in-transit sub-sample)".  The two are
+  different precisely where it matters (a `0` = "no deviation" is a verdict;
+  "not run" = no information), and this conflation is the same root cause as
+  the TEC silent-void issue.  This change separates the two **without changing
+  any C-faithful value** (parity with the reference is preserved).
+* **In-house engine** (`inhouse/modshift_page.py`): the significance
+  generators now emit a per-stat `not_applicable` flag:
+  `sig()` → `(value, na)` for `na_sigpri/sec/ter/pos`; `_oe` → `sigoe_na`;
+  `_tat` → `siglr_na`.  `na` is True exactly when the 0.0 was left by a
+  guard-skip (event/chi2 not found, flat residual, or a parity/left-right
+  sub-fold that could not be formed), i.e. "did not run".  All C-faithful
+  values are unchanged; the flags are additive.
+* **Page overlay** (`inhouse/modshift_page.py::_draw_table`): a significance
+  cell whose 0.0 is not-applicable is rendered as `0 †` (the **number stays
+  `0`** — the dagger only overlays a meaning, exactly like `red = flagged`);
+  the table legend is extended to
+  `red = flagged    † = not run (0.0 shown; stat did not apply here)`.
+* **Data sidecar**: each page's `*.stats.json` now carries the boolean
+  `na_sigpri/sec/ter/pos`, `na_sigoe`, `na_siglr` fields
+  (`inhouse/modshift_tess.py::_write_page_stats` writes them generically).
+* **Test**: `tests/agent/probes/na_flag_and_page_overlay_check.py` — proves on
+  the page (dagger only on not-applicable zeros, value unchanged, legend),
+  the data sidecar (flags present + invariant `NA ⇒ 0.0`, `≠0.0 ⇒ not-NA`),
+  and the generator a single-transit case yields `na_sigoe/na_siglr = True`
+  (value 0.0) while `pri/sec/ter/pos` ran.  Existing `degenerate_sweep.py`
+  probe still passes (no regression).
+* **Docs**: `inhouse/README.md` "did-not-run vs measured 0" note;
+  `inhouse/docs/tec_issues/tec_silent_statrow_void.md` links this as the
+  in-house disambiguation (the same "void bit" the TEC side needs).
+
 ### Docs: 57 unfiled Tier-3 TCEs investigated in the relerror report
 
 * Exported the 57 Tier-3 TCEs TEV/MIT did not file (57 distinct targets,

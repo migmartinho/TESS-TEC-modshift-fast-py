@@ -732,18 +732,32 @@ def _do_shift(t: np.ndarray, flux_rel: np.ndarray, model_rel: np.ndarray,
 
     depsig = rmsmin / math.sqrt(nintrans) if nintrans > 0 else 0.0   # L863
 
-    def sig(c: float) -> float:
-        """Normalized significance of a chi2 value c (-tdepth weighting)."""
-        if c >= BIG or c <= -BIG:
+    def sig(c: float) -> tuple[float, bool]:
+        """Normalized significance of a chi2 value c (-tdepth weighting).
+
+        Returns ``(value, not_applicable)``.
+
+        * ``value`` is the C-faithful significance (UNCHANGED from the
+          reference engine's behaviour -- do not alter for parity).
+        * ``not_applicable`` is True when the 0.0 means "no computable shift
+          signal" (the event's chi2 was a not-found sentinel, or the residual
+          baseline was flat so no z-score is defined); False when a real
+          shift was measured (a measured 0 is then a valid "no deviation"
+          result).  This separates "test did not run" from a genuine 0 without
+          changing any printed value.
+        """
+        not_applicable = c >= BIG or c <= -BIG      # event/chi2 not found
+        if not_applicable:
             c = chi2med
         # Guard both divisors: a exactly-flat residual (depsig == 0) means no
         # shift signal can be defined (matches the C++ den-guards).
-        return (-tdepth * (c - chi2med) / den / depsig
-                if den != 0 and depsig != 0 else 0.0)
-    sigpri = sig(chi2inlow)
-    sigsec = sig(chi2outlow)
-    sigter = sig(chi2terlow)
-    sigpos = sig(2.0 * chi2med - chiouthigh)
+        if den != 0 and depsig != 0:
+            return -tdepth * (c - chi2med) / den / depsig, not_applicable
+        return 0.0, True
+    sigpri,   n_pri = sig(chi2inlow)
+    sigsec,   n_sec = sig(chi2outlow)
+    sigter,   n_ter = sig(chi2terlow)
+    sigpos,   n_pos = sig(2.0 * chi2med - chiouthigh)
 
     def norm(ph: float) -> float:
         """Normalize a phase (days) to period units in the C++ frame."""
@@ -762,6 +776,11 @@ def _do_shift(t: np.ndarray, flux_rel: np.ndarray, model_rel: np.ndarray,
              kept_phase=phase, kept_flux=flux_rel, kept_model=model_rel,
              tdepth_ppm=tdepth * 1e6, depsig_ppm=depsig * 1e6,
              sigpri=sigpri, sigsec=sigsec, sigter=sigter, sigpos=sigpos,
+             # not-applicable per significance stat (value 0.0 = "did not
+             # run", NOT a measured 0 -- see sig()).  Additive field: never
+             # alters the C-faithful values above.
+             na_sigpri=bool(n_pri), na_sigsec=bool(n_sec),
+             na_sigter=bool(n_ter), na_sigpos=bool(n_pos),
              sigfa1=sigfa1, sigfa2=sigfa2, fred=fred,
              depfacsec=depfacsec, depfacter=depfacter, depfacpos=depfacpos,
              prilowtime=prilowtime, seclowtime=seclowtime,
@@ -793,7 +812,9 @@ def _tat(t: np.ndarray, flux_rel: np.ndarray, model_rel: np.ndarray,
     `times` (optional) sink receives the two half passes under `left` /
     `right` (each a `_do_shift` pass sink).
 
-    Returns dict(siglr, left, right) with the per-half _do_shift results.
+    Returns dict(siglr, siglr_na, left, right) with the per-half _do_shift
+    results; ``siglr_na`` is True when the statistic was not computable
+    (so a 0.0 there means "did not run", not a measured zero).
     """
     period = geom["period"]
     epoch = geom["epoch"]
@@ -817,9 +838,14 @@ def _tat(t: np.ndarray, flux_rel: np.ndarray, model_rel: np.ndarray,
     ld, le = L.get("tdepth_ppm", 0.0), L.get("depsig_ppm", 1e9)
     rd, re = Rt.get("tdepth_ppm", 0.0), Rt.get("depsig_ppm", 1e9)
     siglr = 0.0
-    if L.get("ok") and Rt.get("ok") and abs(ld) > 0 and abs(rd) > 0 and le and re:
+    # not_applicable: True when the left/right sub-fold could not be formed
+    # (a half is absent/flat) so siglr left its initial 0.0 -- a "did not
+    # run" that must be told apart from a measured 0 (see sig() in _do_shift).
+    siglr_na = not (L.get("ok") and Rt.get("ok") and abs(ld) > 0
+                    and abs(rd) > 0 and le and re)
+    if not siglr_na:
         siglr = abs(ld - rd) / math.sqrt(le * le + re * re)     # all in ppm -> unit free
-    return {"siglr": siglr, "left": L, "right": Rt}
+    return {"siglr": siglr, "siglr_na": bool(siglr_na), "left": L, "right": Rt}
 
 
 def _oe(t: np.ndarray, flux_rel: np.ndarray, model_rel: np.ndarray,
@@ -831,7 +857,9 @@ def _oe(t: np.ndarray, flux_rel: np.ndarray, model_rel: np.ndarray,
     `times` (optional) sink receives the two parity passes under `odd` /
     `even` (each a `_do_shift` pass sink).
 
-    Returns dict(sigoe, odd, even, odddepth_ppm, evndepth_ppm).
+    Returns dict(sigoe, sigoe_na, odd, even, odddepth_ppm, evndepth_ppm);
+    ``sigoe_na`` is True when the parity sub-folding was not computable
+    (so a 0.0 there means "did not run", not a measured zero).
     """
     period = geom["period"]
     epoch = geom["epoch"]
@@ -867,9 +895,14 @@ def _oe(t: np.ndarray, flux_rel: np.ndarray, model_rel: np.ndarray,
     od, og = Odd.get("tdepth_ppm", 0.0), Odd.get("depsig_ppm", 1e9)
     ed, eg = Evn.get("tdepth_ppm", 0.0), Evn.get("depsig_ppm", 1e9)
     sigoe = 0.0
-    if Odd.get("ok") and Evn.get("ok") and abs(od) > 0 and abs(ed) > 0 and og and eg:
+    # not_applicable: True when the odd/even parity sub-folding could not be
+    # formed (a parity class absent/flat) so sigoe left its 0.0 -- a "did not
+    # run" to tell apart from a measured 0 (see sig() in _do_shift).
+    sigoe_na = not (Odd.get("ok") and Evn.get("ok") and abs(od) > 0
+                    and abs(ed) > 0 and og and eg)
+    if not sigoe_na:
         sigoe = abs(od - ed) / math.sqrt(og * og + eg * eg)    # both in ppm -> unit free
-    return {"sigoe": sigoe, "odd": Odd, "even": Evn,
+    return {"sigoe": sigoe, "sigoe_na": bool(sigoe_na), "odd": Odd, "even": Evn,
             "odddepth_ppm": od, "evndepth_ppm": ed}
 
 
@@ -1124,10 +1157,14 @@ def make_modshift_page(time: np.ndarray, flux: np.ndarray,
 
     full = dict(
         sigpri=M["sigpri"], sigsec=M["sigsec"], sigter=M["sigter"], sigpos=M["sigpos"],
+        # not-applicable flags (value 0.0 = "did not run", not a measured 0):
+        na_sigpri=M.get("na_sigpri", False), na_sigsec=M.get("na_sigsec", False),
+        na_sigter=M.get("na_sigter", False), na_sigpos=M.get("na_sigpos", False),
         sigfa1=M["sigfa1"], sigfa2=M["sigfa2"], fred=M["fred"] if np.isfinite(M["fred"]) else 0.0,
         sigpri_sigter=M["sigpri"] - M["sigter"], sigpri_sigpos=M["sigpri"] - M["sigpos"],
         sigsec_sigter=M["sigsec"] - M["sigter"], sigsec_sigpos=M["sigsec"] - M["sigpos"],
         sigoe=Oe["sigoe"], dmm=dmm, shape=shape_metric, siglr=Tat["siglr"],
+        na_sigoe=Oe.get("sigoe_na", False), na_siglr=Tat.get("siglr_na", False),
         tdepth_ppm=M["tdepth_ppm"], depsig_ppm=M["depsig_ppm"],
         prilowtime=M["prilowtime"], seclowtime=M["seclowtime"],
         terlowtime=M["terlowtime"], sechightime=M["sechightime"],
@@ -1742,10 +1779,19 @@ def _render(full: dict[str, Any], M: dict[str, Any], Tat: dict[str, Any],
 def _draw_table(ax: plt.Axes, full: dict[str, Any], label: str) -> None:
     """TEC's statistics box (PLOT L936-1024): outer border, one horizontal
     separator between the statistics NAMES (top row) and their VALUES (bottom
-    row), and a vertical divider between every column.  Flagged values are red."""
+    row), and a vertical divider between every column.  Flagged values are red.
+
+    A significance test that did not run (its 0.0 is "not applicable", not a
+    measured zero) is rendered as ``0`` with a dagger ``†``; the meaning of the
+    dagger is a second legend entry alongside ``red = flagged`` (the value is
+    left unchanged -- the dagger only overlays a meaning, like the red colour).
+    """
     ax.axis("off")
     cols = ["Pri", "Sec", "Ter", "Pos", "FA1", "FA2", "FRed",
             "Pri-Ter", "Pri-Pos", "Sec-Ter", "Sec-Pos", "Odd-Evn", "DMM", "Shape", "TAT"]
+    # page column -> full-dict key holding the stat's not-applicable flag
+    na_by_col = {"Pri": "na_sigpri", "Sec": "na_sigsec", "Ter": "na_sigter",
+                 "Pos": "na_sigpos", "Odd-Evn": "na_sigoe", "TAT": "na_siglr"}
     vals = [full["sigpri"], full["sigsec"], full["sigter"], full["sigpos"],
             full["sigfa1"], full["sigfa2"], full["fred"],
             full["sigpri_sigter"], full["sigpri_sigpos"], full["sigsec_sigter"],
@@ -1763,11 +1809,18 @@ def _draw_table(ax: plt.Axes, full: dict[str, Any], label: str) -> None:
     for c in range(n):
         x0 = c / n
         col = "red" if flags.get(cols[c], False) else "k"
+        txt = _fmt(vals[c])
+        # dagger: this significance test did not run for this candidate, so its
+        # 0.0 means "not applicable", not a measured zero (value unchanged).
+        if vals[c] == 0 and full.get(na_by_col.get(cols[c], ""), False):
+            txt = txt + " \u2020"
         ax.text(x0 + 0.5 / n, 0.75, cols[c], transform=ax.transAxes, fontsize=8.5,
                 ha="center", va="center")
-        ax.text(x0 + 0.5 / n, 0.25, _fmt(vals[c]), transform=ax.transAxes,
+        ax.text(x0 + 0.5 / n, 0.25, txt, transform=ax.transAxes,
                 fontsize=9.5, ha="center", va="center", color=col)
-    ax.text(1.0, 1.02, "red = flagged", transform=ax.transAxes, fontsize=8,
+    ax.text(1.0, 1.02,
+            "red = flagged    \u2020 = not run (0.0 shown; stat did not apply here)",
+            transform=ax.transAxes, fontsize=8,
             ha="right", va="bottom", color="dimgray")
 
 

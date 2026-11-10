@@ -185,6 +185,31 @@ message is your "failure," you have **correct behavior** — these TCEs should
 simply have **no** modshift page and **no** statistics in the outputs. Forcing a
 page onto one of them would take you **off** the TEC ground truth.
 
+### A `0.0` that means "did not run" vs a measured 0
+
+A significance statistic can be `0.0` two different ways: **(a)** the test ran
+and the result is a clean `0` (a valid "no deviation" verdict), or **(b)** the
+test could not be computed (no / flat in-transit sub-sample — e.g. no tertiary
+event, an empty parity class, a flat residual).  Reading them identically is
+exactly the conflation behind the TEC silent-void issue.
+
+The port separates them **without changing any number** (parity preserved):
+
+- Each significance generator carries a `not_applicable` flag
+  (`na_sigpri/sec/ter/pos`, `na_sigoe`, `na_siglr`) — `True` when the `0.0`
+  was left by a guard-skip, `False` when a real `0` was measured.
+- The **page** renders a not-applicable cell as `0 †` (the number is still
+  `0`; the dagger only overlays a meaning, like `red = flagged`), with the
+  legend `red = flagged    † = not run (0.0 shown; stat did not apply here)`.
+- Each page's `*.stats.json` carries the boolean `na_*` fields, so a
+  consumer never has to guess which `0` a `0` is.
+
+Invariant: `not_applicable ⇒ value == 0.0` and `value != 0.0 ⇒
+not_applicable is False`. Verified by
+`tests/agent/probes/na_flag_and_page_overlay_check.py` (page + data + a
+single-transit case where `Odd-Evn`/`TAT` are `0 †` while `Pri/Sec/Ter/Pos`
+ran).
+
 ### Stopping & re-running a run (two gotchas)
 
 - **Don't kill by a broad name match.** `pkill -f inhouse_page_wrapper.py` also
