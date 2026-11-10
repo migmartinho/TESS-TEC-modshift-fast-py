@@ -13,6 +13,58 @@ disallowed (AGENTS.md).
 
 ## 2026‑11‑10
 
+### Feature: vetting-flip analysis — does the port change the verdict? (Q2)
+
+* **Motivation** — the SMEs' downstream question is not "how close are the
+  numbers" but "would the port's modshift results change the vetting tier?".
+  Relative error only answers the first.  This analysis answers the second,
+  apples-to-apples.
+* **Method** — replay the *same* deployed gates
+  (`code/modshift_test.py` L576-626: `uniq_bad` / `sig_sec` as transcribed in
+  `tests/agent/parity/tevmit_1k_adjudicate.py`) on *both* pipelines' own
+  15-statistic blocks, per variant (Uniq / HasSec deterministic; OE bracketed
+  at 2.8 and 4.0 — SNR-conditional, no per-TCE SNR in these tables).  A flip
+  = the two statistics straddle the threshold; not a gate-logic artifact.
+* **Gotcha this is built around** — `code/rank_tces.py` L550-553 writes only
+  `"Tier 3 <hasSec> <sweetFail>"` (no flag list) for Tier-3 rows, so the
+  production HasSec verdict is a *tier* count ("Tier 3 True …" badge = 186 of
+  612), **not** the `fail_flags_descr` token column (populated only for
+  Tier-1/2; captures only the 20 `*Planet?*`-override TCEs).  Any
+  "port over/under-fires HasSec" reading derived from the token column (the
+  ~5× figure that surfaced mid-analysis) is an artifact.
+* **Result (612 paged TCEs)** — per-(TCE, variant) flips: UniqAlt 6,
+  UniqDV 11 (port 28/92 fires vs production 32/95), HasSecAlt 8,
+  HasSecDV 7 (165/174 vs 167/175); OE bracketed 29 / 26.  → **27 TCEs
+  (4.4 %) with a decisive Uniq/HasSec flip, 29 (4.7 %) with an OE flip,
+  50/612 (8.2 %) with any modshift-variant verdict flip**.  Direction is
+  bidirectional (11 vs 21 variant-fires; TCE-level 9 "port flags more" /
+  16 "port clearer" / 2 mixed) — **no systematic port bias**.
+* **Validation (gate ⊕ production's own badge)** — `secondaryGd`-any on
+  production's published stats = 206 = 185 (from the badge) + 20 (`*Planet?*`
+  overrides, correctly demoted by the ladder) + 1; hasSec badge = 186 =
+  185 + 1; Uniq-any = 103 = 78 disclosed tokens + 25 hidden in Tier-3 badges.
+  The only residuals are the two known **class-B production-internal**
+  gate-vs-badge disagreements (288347732 p1 — is one of the 27 flips;
+  389917532 p1 — in-house and production gates agree, not a flip).
+* **Artifacts** — `tests/agent/parity/tevmit_1k_vetting_flip.py` (read-only
+  over inputs; compiles clean); `runs/relerror_1k_tevmit_20261109/
+  onek_tevmit_vetting_flips.csv` (612 rows: per-(TCE, variant) gate verdicts
+  both sides, flip bits, OE raw values, `flip_detail`); report
+  `runs/relerror_1k_tevmit_20261109/SUMMARY.md` §4 (method, gotcha, results,
+  27-TCE flip list, direction, validation, class-B footnote), §6 verdict
+  extended with the Q2 answer, §7 artifacts.
+
+### Feature: `--metric {both,rel,abs}` on the relerror figure generator (Q1 deliverable)
+
+* `inhouse/relerror_report.py` — `make_figure(..., metrics=...)` + a new
+  `--metric` CLI option (default `both` unchanged): `rel` emits the
+  **relative-error-only** SME figure set (alt over med, no absolute panels)
+  as `…_relerror_onlyrel_<Stat>.png`; `abs` analogous with `_onlyabs_`;
+  per-branch rel-stats block and all CSV tables (which carry both metrics)
+  are unchanged.  Regenerated the 15 figures at
+  `runs/relerror_1k_tevmit_20261109/figures/onek_tevmit_relerror_onlyrel_*.png`
+  (Pri…TAT).  Numbers (18 313 comparable cells) unchanged.
+
 ### Docs: one-per-Tier example TCEs for the silent-void class (relerror §1)
 
 * Added a "one example per Tier" table to `runs/relerror_1k_tevmit_20261109/SUMMARY.md` §1

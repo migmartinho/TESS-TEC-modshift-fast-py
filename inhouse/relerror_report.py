@@ -372,47 +372,75 @@ def _panel(ax: plt.Axes, family: str, metric: str, branch: str,
 
 def make_figure(cells: pd.DataFrame,
                 fig_data: Dict[str, Dict[str, Tuple[Sequence[float], np.ndarray]]],
-                outdir: str, stem: str) -> List[str]:
+                outdir: str, stem: str,
+                metrics: Sequence[str] = ("rel", "abs")) -> List[str]:
     """Write one figure per statistic (15 PNGs); return their paths.
 
-    Layout per figure — top: mean / std / median / MAD / min / max of the
-    relative error, split into an ``alt`` block (left) and a ``med`` block
-    (right); below: a 2x2 grid of histogram panels with top row ``alt`` /
-    bottom row ``med`` and left column relative % / right column absolute.
+    ``metrics`` chooses the panel column(s):
+
+    * ``("rel", "abs")`` (default) — 2×2 grid, top row ``alt`` / bottom row
+      ``med``, left column relative %, right column absolute.  Filename
+      ``{stem}_relerror_{name}.png``.
+    * ``("rel",)`` (the SME deliverable: relative error only, no absolute) —
+      2×1 stack, ``alt`` over ``med``.  Filename
+      ``{stem}_relerror_onlyrel_{name}.png``.
+    * ``("abs",)`` — absolute only, analogous layout with the
+      ``_onlyabs_`` stem.
+
+    In all cases the per-branch mean / std / median / MAD / min / max of the
+    *relative* error is shown as a monospace stats block at the top (alt left,
+    med right), so the numeric tail statistics travel with the figure.
     """
+    metrics = tuple(metrics)
+    ncol = len(metrics)
+    if ncol == 2:
+        suffix, ncols_legend, abs_label = "", 4, None
+    elif ncol == 1 and metrics[0] == "rel":
+        suffix, ncols_legend, abs_label = "_onlyrel", 3, None
+    else:
+        suffix, ncols_legend, abs_label = "_onlyabs", 1, "absolute (no gate)"
+
+    width = 11.8 if ncol == 2 else (7.6)
     paths: List[str] = []
     for s in STATS:
         name = STAT_NAME[s]
-        fig = plt.figure(figsize=(11.8, 10.0))
-        fig.suptitle(f"{name} — in-house vs TEC deviation "
-                     f"(relative error normalized on TEC)",
-                     fontsize=13, y=0.99)
+        fig = plt.figure(figsize=(width, 10.0))
+        title = (f"{name} — in-house vs TEC deviation "
+                 f"({'relative' if 'rel' in metrics else 'absolute'} error) "
+                 f"(normalized on TEC)" if metrics == ("rel",)
+                 else f"{name} — in-house vs TEC deviation "
+                      f"(relative error normalized on TEC)")
+        fig.suptitle(title, fontsize=13, y=0.99)
         legend_handles = [
             Patch(facecolor="#3d8b5f", edgecolor="none", label="≤ 1 %"),
             Patch(facecolor="#d9a441", edgecolor="none", label="≤ 10 %"),
             Patch(facecolor="#c25b4e", edgecolor="none", label="> 10 %"),
-            Patch(facecolor="#5b7fb0", edgecolor="none",
-                  label="absolute panels (no gate)"),
         ]
+        if abs_label:
+            legend_handles.append(Patch(facecolor="#5b7fb0", edgecolor="none",
+                                        label=abs_label))
         fig.legend(handles=legend_handles, loc="upper center",
-                   bbox_to_anchor=(0.5, 0.962), ncol=4, frameon=False,
+                   bbox_to_anchor=(0.5, 0.962), ncol=ncols_legend, frameon=False,
                    fontsize=9.5, handletextpad=0.4, columnspacing=1.4)
         blocks = []
         for b in BRANCHES:
             vals = cells.loc[(cells.stat == s) & (cells.branch == b),
                              "rel_err_pct"].dropna().to_numpy(float)
             blocks.append(_stats_block(b, _rel_stats(vals)))
+        # alt left, med right (both branch blocks sit side-by-side regardless
+        # of the panel layout, so the numeric stats always travel with the
+        # histogram panels).
         fig.text(0.06, 0.915, blocks[0], ha="left", va="top",
                  family="monospace", fontsize=9.5)
         fig.text(0.55, 0.915, blocks[1], ha="left", va="top",
                  family="monospace", fontsize=9.5)
-        gs = fig.add_gridspec(2, 2, left=0.06, right=0.98, top=0.755,
+        gs = fig.add_gridspec(2, ncol, left=0.06, right=0.98, top=0.755,
                               bottom=0.09, wspace=0.34, hspace=0.66)
         for i, b in enumerate(BRANCHES):
-            for j, metric in enumerate(("rel", "abs")):
+            for j, metric in enumerate(metrics):
                 _panel(fig.add_subplot(gs[i, j]), f"{b}_{s}", metric, b,
                        fig_data)
-        path = os.path.join(outdir, f"{stem}_relerror_{name}.png")
+        path = os.path.join(outdir, f"{stem}_relerror{suffix}_{name}.png")
         fig.savefig(path, dpi=150)
         plt.close(fig)
         paths.append(path)
@@ -431,7 +459,15 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     ap.add_argument("--outdir", default=os.path.join(_REPO, _DEFAULT_CMP))
     ap.add_argument("--stem", default="sme50",
                     help="output file stem (default: sme50 — the official batch)")
+    ap.add_argument("--metric", default="both", choices=("both", "rel", "abs"),
+                    help="histogram metric(s) in the figure panels: "
+                         "both = rel + abs (default), rel = relative only "
+                         "(the SME deliverable), abs = absolute only.  "
+                         "CSV tables always carry both.  File name suffix: "
+                         "rel / abs figures use _onlyrel_ / _onlyabs_.")
     args = ap.parse_args(argv)
+    _METRICS = {"both": ("rel", "abs"), "rel": ("rel",), "abs": ("abs",)}
+    metrics = _METRICS[args.metric]
 
     base = args.stem
     ih = _load(args.inhouse)
@@ -446,7 +482,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     in5 = float((rel_def.abs() <= 5.0).mean()) if n_rel else float("nan")
 
     cmd = (f"./.venv/bin/python inhouse/relerror_report.py "
-           f"--inhouse {args.inhouse} --tec {args.tec} --outdir {args.outdir}")
+           f"--inhouse {args.inhouse} --tec {args.tec} --outdir {args.outdir}"
+           f" --metric {args.metric}")
     os.makedirs(args.outdir, exist_ok=True)
 
     cell_path = os.path.join(args.outdir, f"{base}_relerror_cells.csv")
@@ -498,7 +535,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     figdir = os.path.join(args.outdir, "figures")
     os.makedirs(figdir, exist_ok=True)
-    pngs = make_figure(cells, fig_data, figdir, base)
+    pngs = make_figure(cells, fig_data, figdir, base, metrics=metrics)
 
     # ---- console summary ----------------------------------------------------
     print(f"TCEs joined: {len(ih)} | cells: {len(cells)}")
