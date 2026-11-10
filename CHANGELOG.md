@@ -13,6 +13,22 @@ disallowed (AGENTS.md).
 
 ## 2026‑11‑10
 
+### Docs: 57 unfiled Tier-3 TCEs investigated in the relerror report
+
+* Exported the 57 Tier-3 TCEs TEV/MIT did not file (57 distinct targets,
+  all S14‑86 2min) to
+  `runs/relerror_1k_tevmit_20261109/unfiled_tier3_57.csv` (uid, mode,
+  flux‑triage fields, in-house page status + sigPri/sigSec/FA1 alt).
+* `runs/relerror_1k_tevmit_20261109/SUMMARY.md` §1: new detail block —
+  all 57 have `tec_fluxtriage_pass=1.0` (PASS), empty
+  `fail_flags_bits`/`priority_rank`, blank `known_flag`: identical to the
+  193 filed Tier-3 rows in every 1k-table column, so the exclusion is not
+  a data-side veto; in-house paged 55/57 (flat only 359677968 p1 +
+  455896112 p1, flat on both sides); deciding factor is production/TEV
+  internal (Tier-3 internal cause hasSec vs sweetFail in
+  `code/rank_tces.py`, or per-target/list-driven selection — consistent
+  with the 782/968-target filing pattern).
+
 ### Docs: page-generation cross-tab (port vs production) in the relerror report
 
 * `runs/relerror_1k_tevmit_20261109/SUMMARY.md` §1 + §5: the 2×2 over the
