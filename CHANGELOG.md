@@ -13,6 +13,66 @@ disallowed (AGENTS.md).
 
 ## 2026‑11‑09
 
+### Milestone: TEV/MIT production modshift pages for the 1k set — extraction, validation, and full adjudication
+
+* TEV/MIT shared their per-planet report PDFs for the 1k S14-S86 sample
+  (963 files, `data/tev-mit-tec_1k-tces_s14s86_11-9-2026/`).  New extractor
+  `tests/agent/parity/tevmit_1k_extract_15stats.py` (`pypdf` added):
+  locates the modshift page(s) inside each multi-page target report (the DV
+  SPOC pages occupy the rest), reads the top 15-statistic block
+  (Pri/Sec/Ter/Pos/FA1/FA2/FRed + 4 diff operands + Odd-Evn/DMM/Shape/TAT),
+  the `TIC P E` header, and the per-planet tier badge.  Robustness: text
+  layer confirmed (no OCR), page-order = ALT then MED (verified against
+  local TEC on 64214215: all 15 cells agree at display precision, and
+  matches `rank_tces.py` L593-594 embed order), pypdf's per-stream token
+  budget escalated per page (~15 monster LC pages exceed the 2e6 default),
+  extraction failures recorded distinctly from genuine silent rows, built-in
+  anchors/consistency checks always run (passed).
+* **Result:** 842 planets paged (1684 alt+med pages), **107 planets with no
+  modshift page** (the silent class), 0 modshift-page read failures.
+  Outputs in `runs/tevmit_1k_20261109/` (page CSV, file CSV, 1000-row
+  master adjudication CSV, class listings, SUMMARY.md).
+* Adjudication `tests/agent/parity/tevmit_1k_adjudicate.py` (gates +
+  tier-ladder replayed from verified ground truth, `code/modshift_test.py`
+  L576-626 + `code/rank_tces.py` L438-553, read-only):
+  - **Class A (page-badge vs TCE-table tier): 0/612 mismatches** —
+    production internally consistent.
+  - **Class B (deployed gates on production's own stats vs production
+    flags): 2/612 mismatches**, both SigSec-family: 288347732 p1 is 0.1 %
+    across the FA1 clause on rounded values (boundary, not semantic);
+    389917532 p1 fires the three-clause gate with a 5× margin yet
+    production records `hasSec=False` (sweetFail instead) — confirms the
+    deployed sig-sec stage carries **one extra condition** beyond
+    `sec/fred≥FA1 ∧ sec−ter≥FA2 ∧ sec−pos≥FA2` (the `secOvrRid` /
+    `HasSec*Planet?`-class clause family, now live-confirmed).
+    88 rows sit in the SNR-dependent OE band (2.8, 4.0]; token outcomes
+    (44 present / 51 absent across cells) consistent with the
+    2.8/4.0-if-SNR>30 rule.
+  - **Class C (production vs in-house over all 612 paged rows):** median
+    relative diff pri 0.2-0.3 %, sec 0.4-0.6 %, ter/pos 0.4-0.7 %,
+    **FA1 0.07 %**, FA2 0.17 %, DMM 0.19 % (alt and med alike); tails are
+    the known flat/ter/pos/OE≈0 near-zero cells. **Parity held across the
+    population on every gate-relevant statistic.**
+* **The 34 Tier-1 gate conflicts are fully adjudicated:** 22 of 34 are the
+  **production silent-void class** (no modshift page in the TEV report →
+  Tier-1 by default in the bad-news-only ladder) — including 199688472/
+  199688420/229799691 p1, **288638936 p2** (the "OE 6.43" question is moot:
+  production never published OE for it), 230086768 p1, 235676989 p1 and the
+  other 6 VOID-RISK rows; the remaining 12 are paged, Tier-1, with the
+  deployed gates replaying **clean on production's own statistics** — among
+  them 219851336 p1 (SigSec) and 198416052 p1 (Uniq), where our claim rests
+  on sec/pri/ter fit levels 3-9 % different from production's at the FA1/FA2
+  boundary (known sec/ter/pos-χ² family), while FA1/FA2/FRed agree across
+  local TEC, in-house and production.
+* **Silent class production-confirmed** (`inhouse/docs/tec_issues/
+  tec_silent_statrow_void.md` updated): 81 of 1000 sampled rows (107/963
+  planets) carry no modshift page in production; 47 of them are Tier-1 with
+  **zero catalog flags** and 23 are *known planets* (incl. 199688472 p1) —
+  same behavior as the local TEC chain on the 6 reproducible rows.
+* Housekeeping: `pypdf` added to `pyproject.toml` (uv); no DVT/light-curve
+  FITS introduced by this work (PDF reports only); the two audit tools live
+  in `tests/agent/parity/` per the 2026-11-09 tests/agent folderization.
+
 ### Milestone: the full 1000-row S14–86 sample re-run on parity inputs (DVT FITS + DV XML)
 
 * **Driver** `tests/agent/onek_dvt_parity_run.py`: 10 workers × 6 BLAS

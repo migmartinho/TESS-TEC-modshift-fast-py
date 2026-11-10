@@ -322,7 +322,12 @@ the 3 identical voids in the SME‑50 run: 24059530 p1, 89281405 p1,
 428735978 p1), on **both** flux flavors, with the built‑in half‑period retry
 also failing. Root cause at the C++ line level not yet pinned; the signature
 (only rows with flat/negative/empty parity sub‑samples) matches this defect
-class. Unlike Issues 1–4 this one is about **absence of output**: rows that
+class. **Production confirmation (2026‑11‑09):** the TEV/MIT 1k report PDFs
+show the same class live — 81 of the 1k rows (107 of 963 reported planets)
+carry **no modshift page at all**, 47 of them Tier‑1 with zero catalog flags and
+23 of them *known planets* — so production is silently voiding these TCEs too,
+and the hole is invisible in the TCE catalog on both sides. Unlike Issues 1–4
+this one is about **absence of output**: rows that
 pass flux triage enter the stat stage, the C++ stage returns no numbers at
 all (`Bad modshift return values`), and `code/modshift_test.py` drops the row
 into a `badTic` array that is **printed to stdout only** (L642–643) — no stat

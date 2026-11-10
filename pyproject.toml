@@ -19,6 +19,7 @@ dependencies = [
     "requests>=2.34.2",
     "pandas>=2.3.3",
     "ipykernel>=7.4.0",
+    "pypdf>=7.0.0",
 ]
 
 [tool.uv]

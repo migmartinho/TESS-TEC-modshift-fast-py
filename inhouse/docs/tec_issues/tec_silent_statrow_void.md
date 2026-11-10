@@ -99,6 +99,33 @@ proven for these rows** — the discriminating check is replaying the local
 3. Add a degenerate-input test (flat/negative parity sub-sample) to the
    C++ stage.
 
+## Production confirmation (2026-11-09)
+
+TEV/MIT shared their own per-planet report PDFs for the 1k S14-S86 sample
+(963 files, `data/tev-mit-tec_1k-tces_s14s86_11-9-2026/`).  Extracting the
+modshift page (or its absence) from every report —
+`tests/agent/parity/tevmit_1k_extract_15stats.py` — finds the same class
+**in production itself**:
+
+- **107 of 963 reported planets (81 of the 1000 sampled 1k rows) have no
+  modshift page at all** in the TEV report: no stats, no page, no modshift
+  flag.  Of those 81 rows: 47 are **Tier 1 with zero flags in the catalog**
+  (indistinguishable from "clean"), 32 are Tier 2 flagged only by
+  non-modshift stages (centroid/Rp/PDC), 2 Tier 3.
+- **23 known-planet rows are silent**, including 199688472 p1 — the same
+  deep validated planet whose local TEC chain void we reproduced.
+- All three of the 1k-set rows confirmed void locally in the 8-row reference
+  run (199688472 p1, 199688420 p1, 229799691 p1) are silently absent from
+  their production reports as well; 230086768 p1 (local `ses_mes` could not
+  complete; our engine computes a full sigsec-level stat set) is also silent
+  in production.
+- The 22 production-silent rows among the 34 Tier-1 gate "conflicts"
+  therefore dissolve: the production tier-1 label IS the silent-void
+  default (bad-news-only ladder, `code/rank_tces.py` L539-553), exactly as
+  argued for the local chain.
+
+Full adjudication record: `runs/tevmit_1k_20261109/SUMMARY.md`.
+
 ## Related
 
 - `inhouse/docs/tec_issues/tec_modshift_gate_bug.md`,
