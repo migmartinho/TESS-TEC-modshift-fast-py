@@ -13,6 +13,15 @@ disallowed (AGENTS.md).
 
 ## 2026‑11‑10
 
+### Docs: one-per-Tier example TCEs for the silent-void class (relerror §1)
+
+* Added a "one example per Tier" table to `runs/relerror_1k_tevmit_20261109/SUMMARY.md` §1
+  (on disk): **Tier 1 → 0000000199688472 p1** (validated known planet, no flags),
+  **Tier 2 → 0000000198412165 p2** (`CenOOT_CenTIC_`), **Tier 3 → 0000000232634196 p1**
+  (no modshift mark).  All three production-SILENT / in-house-paged, with the
+  alt-flavour in-house `SigPri / SigSec / Odd-Evn` values the production page
+  never produced (e.g. 199688472 p1: 2649.7 / 86.6 / 2.88).
+
 ### Docs: flag breakdown of the 81 silent-void rows (why they still get a Tier)
 
 * Explains (and backs with the production master CSV) that the 81 silent rows
