@@ -1,8 +1,10 @@
 # TEC pipeline issue (candidate): silent stat-row void on flux-triage-PASS TCEs
 
 **Date:** 2026-11-09
-**Status:** candidate — reproduced locally 6/6 (3 runs × 2 flux flavors); not yet
-confirmed against the production environment's own labels
+**Status:** candidate — reproduced locally **7/7** (4 runs × 2 flux
+flavors, incl. 230086768 p1 via the 16-core 2026‑11‑09 retry);
+**production‑CONFIRMED** — TEV/MIT's own reports carry no modshift page for
+the same class (81/1000 sampled rows, incl. all locally-reproduced rows)
 **Severity:** high (tier-ladder coverage hole that is invisible in all
 persistent production artifacts; affects at least one *known* planet)
 **Source of truth checked:** `code/modshift_test.py` L542–555, L633–643
@@ -116,9 +118,14 @@ modshift page (or its absence) from every report —
   deep validated planet whose local TEC chain void we reproduced.
 - All three of the 1k-set rows confirmed void locally in the 8-row reference
   run (199688472 p1, 199688420 p1, 229799691 p1) are silently absent from
-  their production reports as well; 230086768 p1 (local `ses_mes` could not
-  complete; our engine computes a full sigsec-level stat set) is also silent
-  in production.
+  their production reports as well; **230086768 p1 is now the 7th
+  local reproduction** — the 16-core 2026‑11‑09 retry completed `ses_mes`
+  (15 059 s), flux triage PASSED, and the C++ stat stage then returned
+  "Bad modshift return values" → no row, no page (both variants) — while
+  the in-house engine computes a full stat set on the same DVT flux
+  (Pri 452/445, Sec 422/413, OE 2.19/1.97); the row is silent in
+  production too, so all three sides show no page and the divergence is
+  exactly this class: our engine computes where TEC computes nothing.
 - The 22 production-silent rows among the 34 Tier-1 gate "conflicts"
   therefore dissolve: the production tier-1 label IS the silent-void
   default (bad-news-only ladder, `code/rank_tces.py` L539-553), exactly as

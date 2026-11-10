@@ -316,10 +316,12 @@ disposition**.
 
 ## Issue 5 (candidate) — silent stat-row void on flux-triage-PASS TCEs
 
-**Status (2026‑11‑09):** reproduced locally 6/6 (3 rows in the 2026‑11‑09 8‑row
-reference run — 199688472 p1 [known planet], 199688420 p1, 229799691 p1 — plus
-the 3 identical voids in the SME‑50 run: 24059530 p1, 89281405 p1,
-428735978 p1), on **both** flux flavors, with the built‑in half‑period retry
+**Status (2026‑11‑09):** reproduced locally 7/7 (4 runs × 2 flux flavors —
+3 rows in the 2026‑11‑09 8‑row reference run: 199688472 p1 [known planet],
+199688420 p1, 229799691 p1; the 3 identical voids in the SME‑50 run:
+24059530 p1, 89281405 p1, 428735978 p1; and 230086768 p1, closed by the
+16‑core 2026‑11‑09 retry: flux‑triage PASS then "Bad modshift return
+values" → no row/page), on **both** flux flavors, with the built‑in half‑period retry
 also failing. Root cause at the C++ line level not yet pinned; the signature
 (only rows with flat/negative/empty parity sub‑samples) matches this defect
 class. **Production confirmation (2026‑11‑09):** the TEV/MIT 1k report PDFs

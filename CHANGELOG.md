@@ -13,6 +13,28 @@ disallowed (AGENTS.md).
 
 ## 2026‑11‑09
 
+### 230086768 p1 16‑core retry: closed — the 7th local silent‑void reproduction
+
+* The optional 230086768 p1 TEC‑chain retry (16 cores, `--req-timeout 28800`)
+  completed: `ses_mes` finished (15 059 s), flux‑triage **PASS**, then the
+  C++ stat stage returned "Bad modshift return values" → `badTic`
+  (stdout‑only) → **no stat row, no page** on either flux — the local
+  silent‑void signature, now reproduced **7/7** (4 runs × 2 flavors).
+  Meanwhile the in‑house engine computes a full, guarded stat set on the
+  same DVT flux (Pri 452/445, Sec 422/413, OE 2.19/1.97) — exactly the
+  Issue‑5 divergence (our engine computes where TEC computes nothing).
+  The row is also production‑SILENT (no modshift page in the TEV report),
+  so all three sides show no page; the last "INCONCLUSIVE / 1 retry in
+  flight" item in the 34‑conflict record is now **CLOSED as TEC‑SILENT**.
+* Records updated: `runs/tier1_gate_tecref_20261109/ADJUDICATION_20261109.md`
+  (table row + inconclusive bullet), `runs/inhouse_1k_s14_86_dvt_2026‑11‑08/
+  SUMMARY.md` (TEC‑silent confirmed row 6/6 → 4 rows incl. 230086768),
+  `inhouse/docs/tec_issues/tec_silent_statrow_void.md` +
+  `tec_issues_summary_report.md` (7/7 status).
+* Cleanup: the job's staged DVT FITS removed from the repo (verify: **0**
+  `*_dvt.fits` in‑repo) and both temp TEC caches (`tec_cache_retry`,
+  `tec_cache_retry16`, 88 MB each) deleted — DVT temp‑only policy restored.
+
 ### Milestone: 1k head-to-head relative-error report — in-house vs TEV/MIT production (hold superseded)
 
 * The 2026‑11‑08 decision to **hold** the 1k head-to-head relative-error
