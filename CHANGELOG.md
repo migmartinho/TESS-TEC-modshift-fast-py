@@ -13,6 +13,50 @@ disallowed (AGENTS.md).
 
 ## 2026‑11‑09
 
+### Milestone: 1k head-to-head relative-error report — in-house vs TEV/MIT production (hold superseded)
+
+* The 2026‑11‑08 decision to **hold** the 1k head-to-head relative-error
+  report (see the 2026‑11‑08 entry; it needed production's own 15-statistics
+  as the reference) is **superseded by the user's 2026‑11‑09 request** —
+  and the TEV/MIT production pages delivered exactly that reference.
+* NEW tool `tests/agent/parity/tevmit_1k_relerror_tables.py` builds the two
+  15-stat tables (in-house 1k stats JSON + TEV/MIT production page stats +
+  1k sample rows) in the documented two-table layout for
+  `inhouse/relerror_report.py`; built-in checks all passed (1:1 keys over
+  the full 1000-row universe; populations 612 paged / 81 silent / 307
+  no-report reproduce the adjudication master; every paged row complete;
+  exactly the 5 documented no-stats rows empty; alt_pri median-|rel|
+  cross-check 0.319 % vs 0.320 % in the master CSV).
+* `inhouse/relerror_report.py` (unchanged SME-50 machinery; 1k usage added
+  to its docstring) run on the 1k tables →
+  `runs/relerror_1k_tevmit_20261109/` (two input tables, cells/families/
+  hist CSVs, 15 per-statistic figures, SUMMARY.md):
+  - **30 000 cells** over the full 1000-row universe (1000 × 2 branches ×
+    15 stats).  Flags: 17 724 ok + 589 both_zero + 47 denom_zero + 11 490
+    no_tec + 150 no_tec_no_ih.
+  - **Comparable cells (18 313, the 612 paged rows): 65.0 % within 1 %,
+    82.5 % within 5 %** of the production reference (relative error
+    normalized on production, per project policy).
+  - Gate-relevant families (median |rel|, alt/med): FA1 **0.07/0.07 %**,
+    FA2 0.18/0.17 %, DMM 0.19/0.19 %, Pri 0.32/0.22 %, Sec 0.64/0.38 %,
+    Ter 0.45/0.24 %, Pos 0.36/0.24 %, FRed 0.81/0.53 % — at or under the
+    ~±0.1–0.2 % display-precision floor of the page-printed reference
+    values, i.e. agreement **at least** to display precision.
+  - Weakest families: Sec-Ter/Sec-Pos difference cells (median 2.1/2.0 %,
+    p90 56–62 %), Shape (2.5–3.9 %), Odd-Evn/TAT median ~0.7–1.3 % with
+    near-zero tails — **all in the documented known families** (sec/ter/
+    pos-χ² fit levels; FRed/DMM/TAT/Shape "model-shape"; OE/TAT
+    near-zero amplification; mirror-image branch-specific divergence
+    e.g. 358018612 p1 alt/Sec +367 % vs med/Sec −0.02 %).  **No new
+    divergence class** on this population.
+  - The 388 rows without a production reference (81 silent-void class +
+    307 no-report-file: 250 flux-triage + 57 Tier-3) are carried as
+    `no_tec` cells with the `status` context column; 5 rows are doubly
+    flat (no stats on either engine — the documented no-page rows).
+* Summary-report pointer updates: `runs/tevmit_1k_20261109/SUMMARY.md`
+  §4, `runs/inhouse_1k_s14_86_dvt_2026-11-08/SUMMARY.md` §6 + §7.1
+  ("HELD" → "done", with the run location + headline numbers).
+
 ### Milestone: TEV/MIT production modshift pages for the 1k set — extraction, validation, and full adjudication
 
 * TEV/MIT shared their per-planet report PDFs for the 1k S14-S86 sample

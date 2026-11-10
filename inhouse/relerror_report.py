@@ -74,6 +74,14 @@ Usage
         --inhouse runs/<batch>/comparison/inhouse_stats.csv \
         --tec runs/<batch>/comparison/tec_stats.csv \
         --outdir runs/<batch>/comparison/
+    # or, for the 1k vs TEV/MIT production batch (2026-11-09):
+    ./.venv/bin/python inhouse/relerror_report.py \
+        --inhouse runs/relerror_1k_tevmit_20261109/inhouse_1k_stats.csv \
+        --tec runs/relerror_1k_tevmit_20261109/tecprod_1k_stats.csv \
+        --outdir runs/relerror_1k_tevmit_20261109 --stem onek_tevmit
+    # (the two tables are built by
+    # tests/agent/parity/tevmit_1k_relerror_tables.py; the "--tec" table
+    # holds the TEV/MIT production page values as the reference)
 """
 from __future__ import annotations
 
