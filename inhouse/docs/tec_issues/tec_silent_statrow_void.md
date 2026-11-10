@@ -119,9 +119,18 @@ modshift page (or its absence) from every report —
 
 - **107 of 963 reported planets (81 of the 1000 sampled 1k rows) have no
   modshift page at all** in the TEV report: no stats, no page, no modshift
-  flag.  Of those 81 rows: 47 are **Tier 1 with zero flags in the catalog**
-  (indistinguishable from "clean"), 32 are Tier 2 flagged only by
-  non-modshift stages (centroid/Rp/PDC), 2 Tier 3.
+  flag.  Of those 81 rows: **47 are Tier 1 with zero flags** (the ladder
+  default — indistinguishable from "clean"), **32 are Tier 2** flagged only
+  by **non-modshift** stages (centroid `CenOOT_/CenTIC_` 25-lead, `RpBig_`
+  13, `PDCsummary_` 8, `OthTCEMtch_` 2), and **2 are Tier 3** (232634196 p1,
+  353939279 p1; no modshift mark, no captured adverse-flag token — the
+  ladder's internal `sweetFail` branch).  **0 of the 81 carry a modshift-
+  derived mark** (`UniqAlt/UniqDV/HasSecAlt/HasSecDV/OEAlt/OEDV` all absent
+  across all 81, verified against `prod_flags` + `badge` +
+  `prod_alt_{uniq_bad,sigsec,oe}` in
+  `runs/tevmit_1k_20261109/tevmit_1k_master_20261109.csv`).  So the tier of
+  every silent-void row is set by stages *other than* modshift — which is
+  exactly why the void is invisible downstream.
 - **23 known-planet rows are silent**, including 199688472 p1 — the same
   deep validated planet whose local TEC chain void we reproduced.
 - All three of the 1k-set rows confirmed void locally in the 8-row reference

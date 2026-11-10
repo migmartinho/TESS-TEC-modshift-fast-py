@@ -13,6 +13,22 @@ disallowed (AGENTS.md).
 
 ## 2026‑11‑10
 
+### Docs: flag breakdown of the 81 silent-void rows (why they still get a Tier)
+
+* Explains (and backs with the production master CSV) that the 81 silent rows
+  get their Tier from **stages other than modshift**, because the tier ladder
+  (`code/rank_tces.py` L438-553) is bad-news-only: 47 Tier-1 = no adverse flag
+  (ladder default); 32 Tier-2 = non-modshift flags only (centroid
+  `CenOOT_/CenTIC_` 25-lead, `RpBig_` 13, `PDCsummary_` 8, `OthTCEMtch_` 2);
+  2 Tier-3 (232634196 p1, 353939279 p1) = no modshift mark (the ladder's
+  internal `sweetFail` branch). **0 of the 81 carry a modshift-derived mark**
+  (`UniqAlt/UniqDV/HasSecAlt/HasSecDV/OEAlt/OEDV` all absent, verified
+  against `prod_flags` + `badge` + `prod_alt_{uniq_bad,sigsec,oe}`).
+* Recorded in `runs/relerror_1k_tevmit_20261109/SUMMARY.md` §1 (new flag-
+  breakdown block) and sharpened in
+  `inhouse/docs/tec_issues/tec_silent_statrow_void.md` (production-confirmation
+  bullet) with the exact composition + the 0-of-81-modshift proof.
+
 ### Feature: distinguish "stat did not run" from a measured 0 (parity-safe)
 
 * **Motivation** — a `0.0` on a modshift page / in the stats sidecar could be
