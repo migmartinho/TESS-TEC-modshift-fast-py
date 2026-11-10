@@ -27,8 +27,11 @@ When writing logic or evaluating signals, prioritize the following:
 - Follow PEP 8 standards for Python code. Include docstrings (also module-level docstrings) and type hints for function arguments and return values. 
 
 ## Current Project Status & TODOs
-- **Current Goal:** We are getting close, but still plots and statistics are not matching the TEC pipeline for some TCEs (excluding issues due to bugs in TEC code).
-- **Known Issues:** Sometimes the chi-square fit to secondary, tertiary, and positive data are not matching the TEC pipeline. We are working on this.
+- **Current Goal:** Working through differences in modshift statistics and vet flips between the port and TEC pipelines for a population of 1k SPOC TCEs from multisector run S14-S86. We are getting close, but still plots and statistics are not matching the TEC pipeline for some TCEs (excluding issues due to bugs in TEC code).
+- **Known Issues:** Some modshift statistics, especially the ones related to TAT and the chi-square fit to secondary, tertiary, and positive data are not matching the TEC pipeline. We are working on this.
+
+## Outputs
+- When creating CSV files, always add a header with metadata like timestamp, which script generated the CSV file, parameters used, and column definitiions. All header rows should start with "#".
 
 ## Directory Structure
 - `code/` - Contains TEC's pipeline code. Treat the `code/` and `doc/` directories as strictly READ-ONLY. Do not attempt to refactor or modify the ground-truth TEC pipeline UNLESS I SAY SO.
@@ -36,7 +39,7 @@ When writing logic or evaluating signals, prioritize the following:
 - `inhouse/` - Contains our code and documentation.
 - `inhouse/docs/` - Useful documentation. `inhouse/docs/running_tec_pipeline.md` explains how to run the TEC pipeline; `inhouse/docs/modshift_page.md` explains the modshift page that our code produces; `inhouse/docs/inhouse_page_wrapper.md` explains how to run the TEC pipeline wrapper code that we have written.
 - `scripts/` - Shell scripts needed for environment installation, along with miscellaneous scripts. 
-- `tests/` - Contains test scripts. `tests/agent` contains scripts created by AI agent.
+- `tests/` - Contains test scripts. `tests/agent` contains scripts created by AI agent. Organize the scripts into subfolders based on what they do. Only write scripts to `inhouse` if these are general scripts for the modshift port pipeline.
 - `runs/` - Output from running the code. Results of runs for both inhouse pipeline and TEC should be stored here and not any temporary directory. Only intermediate files and data should go into a temporary directory.
 - `data/` - Contains inputs used to run either the TEC pipeline or our code (e.g., light curve files, CSV TCE tables, DV TCE FITS files). In `data/tec_run_inputs_10-15-2026_1056.csv` there is a set of TCEs to compare outputs/results from running our code vs running the TEC pipeline.
 

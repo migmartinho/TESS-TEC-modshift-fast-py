@@ -10,6 +10,42 @@ disallowed (AGENTS.md).
 
 ---
 
+## 2026‑11‑10 (PM)
+
+### SME deliverables: PPT tables, no-production populations, chase-vs-ship call
+
+* **Root-cause rollup** — every one of the 12 decision-critical HasSec TCEs
+  (3 port promotions incl. 0000000219851336 p1 T1→T3; 9 port drops, 8 on
+  production-Tier-3 rows) sits in the single `sec/ter/pos`(+`FRed`) χ² family:
+  med `sec` lower (111221574 p1 37 vs 87; 352040087 p1 9.1 vs 26), `sec≈ter`
+  (229640059 p2 59/59; 367520169 p3 32/32), FRed (274696349 p1 1.6 vs 0.95),
+  `sec` sign flip (117262738 p1 +4.7 vs −24), `sec−pos` (298664103 p1 2.8
+  vs 4.0), FA2 boundary (121111999 p1 2.9 vs 3.0), class-B (219886144 p1,
+  229978252 p2).  Not gate logic (exact per the §4 validation).
+* **PPT-ready tables (copy-paste; `#` provenance headers)** —
+  `runs/relerror_1k_tevmit_20261109/vetting_by_tier_612.csv` (§4.1: flag ×
+  prod-tier × direction; Uniq 3/7, HasSec 3/9, OE@2.8 5/8, OE@4.0 4/5 at TCE
+  level) and `vetting_hassec_tier3_critical.csv` (the 12 TCEs + differing
+  statistic values).
+* **No-production populations framed as a separate analysis (§4.2)** — 388
+  rows with no TEC modshift verdict: 81 SILENT (port fires 50, 62 % — the
+  honest one-sided "port stricter" bucket) + 250 flux-triage rejections
+  (port fires 212, 85 % — coverage, not verdict) + 57 unfiled Tier-3 (port
+  fires 53, 93 %; 27 HasSec — same camp as TEC's T3 verdict).
+* **OE clarification** — headline 29 = per-(TCE, variant) figure; the
+  presence-level figure is **18** = 4 definite TEC-flags/port-clean (in-house
+  OE = 0.0: 198178340 p2, 357130705 p2, 420113351 p5, 427151794 p2) + 14
+  band-dependent (2.8 < OE ≤ 4.0, SNR-resolvable); 0 robust port-only.
+* **Chase-vs-ship recommendation (SUMMARY.md §6)** — chase the
+  `sec/ter/pos`(+`FRed`) gap first before replacing production vetting (it
+  drives the one-sided false-clean T3 drops, the risky direction); port is
+  safe to run in shadow now (91.8 % verdict agreement, no systematic bias).
+* **CSV-metadata compliance (AGENTS.md)** — `tests/agent/parity/
+  tevmit_1k_vetting_flip.py` now writes a `#` provenance header block to
+  `onek_tevmit_vetting_flips.csv`; regenerated (validation block still
+  reconciles: gate 206 = 185 + 20 + 1, badge 186, Uniq 103 = 78 + 25).
+* **Report** — SUMMARY.md gains §4.1 (by-tier), §4.2 (no-production), the
+  §6 recommendation, and the two new CSVs in §7 artifacts.
 
 ## 2026‑11‑10
 

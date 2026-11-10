@@ -208,7 +208,21 @@ def main() -> int:
         for k in r:
             if k not in fields:
                 fields.append(k)
+    header = [
+        "# onek_tevmit_vetting_flips -- per-TCE modshift verdict-flip table, 612 paged TCEs",
+        "# generated_by: tests/agent/parity/tevmit_1k_vetting_flip.py (2026-11-10)",
+        "# parameters: same deployed gates replayed on both pipelines' own 15-stat blocks; "
+        "OE bracketed at 2.8 / 4.0 (per-TCE SPOC SNR not available)",
+        "# column conventions: <flag>_<Tok> = in-house gate verdict on in-house stats; "
+        "<flag>_p_<Tok> = same gate on production stats; "
+        "<flag>_flip_<Tok> = 1 if the two verdicts disagree; "
+        "tok in Alt=alt branch, DV=med branch; "
+        "prod_hassec / prod_uniq / prod_oe = production badge/token (badge bool parsed "
+        "for Tier-3 hidden tokens); any_decisive / any_oe / any_flip = per-TCE aggregates",
+    ]
     with open(OUT_CSV, "w", newline="") as fh:
+        rw = csv.writer(fh)
+        rw.writerows((h,) for h in header)
         w = csv.DictWriter(fh, fieldnames=fields)
         w.writeheader()
         w.writerows(recs)
