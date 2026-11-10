@@ -13,6 +13,15 @@ disallowed (AGENTS.md).
 
 ## 2026‑11‑10
 
+### Docs: page-generation cross-tab (port vs production) in the relerror report
+
+* `runs/relerror_1k_tevmit_20261109/SUMMARY.md` §1 + §5: the 2×2 over the
+  693 overlapping TCEs — in-house page + production page **612**; in-house
+  page + production no page **81** (silent-void class, 47 T1 + 32 T2 + 2
+  T3); production page + in-house no page **0**; both flat **0**.  So
+  in-house paged 693/693 vs production 612/693 (88.3 %), with zero
+  production-only page; whole-1000 context added (995 vs 612+81+307).
+
 ### Docs: explicit 963-files vs 1000-rows reconciliation in the relerror report
 
 * Clarifying addendum to `runs/relerror_1k_tevmit_20261109/SUMMARY.md` §1
@@ -21,8 +30,11 @@ disallowed (AGENTS.md).
   planets — 693 + 270 = 963 files, 693 + 307 = 1000 rows — so
   `1000 − 963` is not a bound on missing rows; the 307 = 250
   production flux-triage rejections (no page by construction) + 57
-  Tier-3 rows outside the delivered set.  Re-verified with a
-  padding-tolerant join (0 false misses).
+  Tier-3 rows outside the delivered set; the 270 are all sibling
+  candidates of the same 968 targets (19 T1 / 125 T2 / 86 T3 paged +
+  40 silent), exported as
+  `runs/relerror_1k_tevmit_20261109/tevmit_outside_1k_270.csv`.
+  Re-verified with a padding-tolerant join (0 false misses).
 
 ## 2026‑11‑09
 
