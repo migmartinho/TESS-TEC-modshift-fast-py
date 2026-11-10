@@ -11,6 +11,19 @@ disallowed (AGENTS.md).
 ---
 
 
+## 2026‑11‑10
+
+### Docs: explicit 963-files vs 1000-rows reconciliation in the relerror report
+
+* Clarifying addendum to `runs/relerror_1k_tevmit_20261109/SUMMARY.md` §1
+  (user question: why 963 PDFs but 307 rows with "no report"): the
+  file set and the 1k sample overlap in exactly 693 (target, candidate)
+  planets — 693 + 270 = 963 files, 693 + 307 = 1000 rows — so
+  `1000 − 963` is not a bound on missing rows; the 307 = 250
+  production flux-triage rejections (no page by construction) + 57
+  Tier-3 rows outside the delivered set.  Re-verified with a
+  padding-tolerant join (0 false misses).
+
 ## 2026‑11‑09
 
 ### 230086768 p1 16‑core retry: closed — the 7th local silent‑void reproduction
