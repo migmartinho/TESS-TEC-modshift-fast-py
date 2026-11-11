@@ -12,6 +12,24 @@ disallowed (AGENTS.md).
 
 ## 2026‑11‑11
 
+### Provenance header on the in-house report page + CSV stat summary
+
+Add provenance to the in-house pipeline's generated artifacts, per SME
+direction (2026-11-11: "provenance block at the top, reads first").  Every
+report now carries: project + repo URL, author, port credit, generation
+timestamp (UTC), and the port's git commit (version).
+* **Report page** (`inhouse/modshift_page.py`): new `_provenance_lines()`
+  helper resolves the repo commit at render time; `_render` now reserves a
+  top band (the figure grows, so the five plot rows keep their current size)
+  and prints, below the TCE title, the 5-line block: project
+  `TESS-TEC-modshift-fast-py` + `https://github.com/migmartinho/TESS-TEC-modshift-fast-py`;
+  `Author: Miguel Martinho (miguel.martinho@nasa.gov)`;
+  `Port of TESS-ExoClass (TEC)'s modshift pipeline developed by Christopher Burke`;
+  `Generated: <UTC timestamp>`; `Version: <full commit>`.
+* **CSV stat summary** (`inhouse/modshift_stats_csv.py`): `build_header`
+  already carried `run_timestamp_utc` / `git_commit`; added the three
+  attribution `#` lines (`project`, `author`, `port_of`).
+
 ### Cross-validation vs TEV/MIT SME full-precision statistics — zero deviations
 
 * SMEs shipped `spoc_modshift_{,med}_sector-14-86_20250520.txt` (7 096 TCEs,
