@@ -10,6 +10,26 @@ disallowed (AGENTS.md).
 
 ---
 
+## 2026‑11‑11
+
+### Cross-validation vs TEV/MIT SME full-precision statistics — zero deviations
+
+* SMEs shipped `spoc_modshift_{,med}_sector-14-86_20250520.txt` (7 096 TCEs,
+  full precision; order Pri, Sec, Ter, Pos, OE, DMM, Shape, TAT, FA1, FA2,
+  FRed + residual/flag columns).
+* All 13 464 page-extracted values (612 × 2 × 11) match the full-precision
+  values to the page's display digits (3–4 sig figs; re-verified 2026-11-11
+  with a significant-figure / display-quantum test): **0 deviations** → the
+  extracted reference is the production set.
+* Gate re-replay on full precision: Uniq flips 17 (identical), HasSec 16
+  (the +1 = 288347732 p1 med, `sec/FRed` 4.5271 > FA1 4.5179 — 0.2 % margin)
+  whose (TCE, variant) already flips on Uniq → **0 TCEs change flip status**;
+  the 39/32/25/14 ladder stands.
+* **Class-B residual resolved:** 288347732 p1's badge (hasSec=True) matches
+  the full-precision gate — the earlier "gate doesn't fire on production's
+  own published stats" reading was a display-precision artifact, not a
+  production-internal disagreement.
+
 ## 2026‑11‑10 (PM)
 
 ### OE resolution via SPOC SNR — headline improves to 573/612 (93.6 %) agree
