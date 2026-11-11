@@ -170,7 +170,10 @@ def main() -> None:
             "note: rows sum to more than the TCE count because a TCE can flip on two "
             "tests (219886144 p1 and 352040087 p1 are TEC-only on both Uniq and HasSec); "
             "TCE level: 6 port-strict + 14 TEC-strict + 7 same-test-variant-only = 27 "
-            "decisive; 15 OE flips (6/9); any-flip total (resolved) = 39 TCEs (6.4 %). " + oe_note,
+            "decisive; 15 OE flips (6/9); any-flip total (resolved) = 39 TCEs (6.4 %); "
+            "tier-impact: modshift would assign a different tier on 25 (4.1 %), "
+            "and the final production tier changes on 14 (2.3 %) = 6 port-higher "
+            "(incl. 219851336 p1 T1->T3) + 8 TEC Tier-3 drops (+1 class-B, 288347732 p1). " + oe_note,
             oe_txt="OE resolved per TCE (tce_model_snr <= 30 ? 2.8 : 4.0; SPOC 2-min TCE catalog)" if SNR is not None
             else "WARNING: OE left bracketed at 2.8 / 4.0 (SPOC SNR catalog not found)",
         ))
