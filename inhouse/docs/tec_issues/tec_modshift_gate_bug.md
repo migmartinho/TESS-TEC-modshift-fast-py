@@ -112,6 +112,45 @@ carrier is the gate rule itself:
   (`decision_inhouse_vs_tec.md`) the in‑house min/max gate stands; this row
   is carried as "engine‑differences pending (gate class)".
 
+## Evidence D — `102161004` p1 med: a distant transit's baseline point truncates the blob (S14‑86 2‑min, 2026‑11‑13)
+
+New trigger flavor, found in the 1k S14‑86 parity work (SUMMARY §4.5 of
+`runs/relerror_1k_tevmit_20261109/`): a **short-period (P = 0.313253 d),
+long-span (1875.9 d), 627-transit** target (TIC 0000000102161004 p1,
+`To = 1683.599555`, depth 508.33 ppm).  Here the model blob crossing phase 0
+is **asymmetric in the shared input** — deviating model samples at
+(−0.03764, +0.06926) d around To (a property of the resampled/convolved
+input, identical in both engines: the MAD keep-set is bitwise identical
+between engines) — and **baseline points of distant, unrelated transits
+phase-fold onto the same grid**.  In phase order the first deviating point
+(transit k = +66, phase −0.037530 d) is immediately followed by the baseline
+point of transit **k = +3533** at phase −0.037528 d.  The stride-2 scan stops
+there, `tend < 0` fires the mirror fallback, and the window collapses to the
+symmetric sliver (−0.03753, +0.03753) d instead of the blob extent
+(−0.03764, +0.06926) d.  Same input, same constants, keep-set bitwise
+identical — the entire downstream gap is the window:
+
+| quantity (C++ vs in-house model-faithful) | C++ (as reported) | in-house |
+|---|---|---|
+| window (days), duration | (−0.03753, +0.03753), 0.07506 d | (−0.03764, +0.06926), 0.10690 d |
+| nintrans | 6 449 | 9 200 |
+| sig(Pri) / sig(Sec) | 54.581 / −36.147 | 49.470 / −39.215 |
+| FRed | 11.952 | 14.348 |
+| χ²-profile argmin | 24 484 | 25 238 |
+
+The same C++/in-house pair on the **alt** branch of the identical target
+(To 1683.640217 basin) comes out within 0.5–8 % (Pri 64.633 vs 64.922,
+FRed 27.123 vs 25.064, same argmin) — the degeneracy is configuration-
+conditional, consistent with the (P, To)-dependence of evidence A/B.  A
+±2 s epoch nudge does not move either engine (below cadence), so this is
+pure scan-rule behavior, not epoch provenance.
+
+Full same-input oracle diff (in-house vs C++ vs production, Test A/B/C):
+`runs/relerror_1k_tevmit_20261109/SUMMARY.md` §4.5 +
+`runs/cpp_oracle_2tce_20261112/cpp_oracle_0000000102161004_p1_med.csv`;
+driver `tests/agent/parity/cpp_oracle_2tce.py`; instrumented engine
+`tests/agent/modshift_dbg.cpp` (diff-clean vs `code/modshift.cpp`).
+
 ## Suggested fix
 
 1. Remove the extra `i++` (L214) so the scan examines every sample.

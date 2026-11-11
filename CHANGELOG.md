@@ -10,6 +10,50 @@ disallowed (AGENTS.md).
 
 ---
 
+## 2026‑11‑13
+
+### C++ engine oracle — the two fit-family flips pinned to a sub-step (SUMMARY §4.5)
+
+*Findings only — no code changed (diagnose-only; `code/`, `doc/` read-
+only; suspected TEC quirks reported, not modified).*
+
+- The instrumented C++ engine (`tests/agent/modshift_dbg.cpp`, diff-clean
+  vs `code/modshift.cpp` + diagnostic prints only) was run on
+  **identical input** (same time/flux/model arrays, same `%.6f`-rounded
+  P/To) as the in-house engine for
+  **288347732 p1 med** (sec/ter/pos+FRed sign-flip), **102161004 p1 med**
+  (FRed-gate flip) and **p1 alt** (same family, control).  Recorded in
+  `runs/relerror_1k_tevmit_20261109/SUMMARY.md` §4.5 (git-ignored evidence)
+  + `runs/cpp_oracle_2tce_20261112/cpp_oracle_*.csv`; driver
+  `tests/agent/parity/cpp_oracle_2tce.py`.
+- **Verdict A — 288347732 p1 med: port faithful, flip is 100 %
+  input/fit provenance.**  Engines agree to floating point (keep-set
+  99 812 max|Δphase| 5×10⁻¹³, nintrans 31 496, sig(Pri) 45.0075/45.0107,
+  sig(Sec) −0.1197/−0.1242 — **both: not detected**, FRed 7.394/7.396);
+  production reads Sec +53.28 on *its own* conditioning/fit.  A
+  production-side threshold straddle, not a port defect.
+- **Verdict B — 102161004 p1 med: genuine same-input divergence in
+  transit-window determination — a new trigger flavor of the
+  already-reported Issue 1** (`inhouse/docs/tec_issues/
+  tec_modshift_gate_bug.md`, Evidence D).  The stride-2 scan +
+  `if(tend<0) tend=−tstart` mirror (L196–L222) stops at a baseline point of
+  a *distant* transit (k=+3533) that phase-folds just past the first
+  deviating point, collapsing the window to the degenerate sliver
+  (−0.03753, +0.03753) d vs the in-house model-faithful (−0.03764, +0.06926)
+  d → nintrans 6449 vs 9200, sig(Pri) 54.58 vs 49.47, FRed 11.95 vs 14.35,
+  χ²-profile argmin 24 484 vs 25 238 (keep-set bitwise identical).
+  Disposition: **reported (Issue 1), in-house model-faithful gate stands —
+  not "fixed" either way.**
+- 102161004 p1 alt: near-match (sig(Pri) 0.45 %, FRed 7.6 %, same argmin)
+  → the divergence is configuration-conditional (short period, long span,
+  627 drifting transits), not systematic.  χ²-profile elementwise values
+  are not cross-engine comparable (constant normalisation ratio 0.874623 —
+  in-house χ²(primary) = ndat by construction vs C++'s rmsmin² scaling);
+  only the argmin is compared.
+- §4.3 wording correction (this commit): both **Uniq and HasSec fire
+  (flag) if ANY gate term fails (OR)**; the clean verdict requires all
+  terms — attribution = count of flipped gate terms.
+
 ## 2026‑11‑12
 
 ### OE-not-run flips (5 TCEs) — diagnosed: a precision artifact, not a signal
