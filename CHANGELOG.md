@@ -10,6 +10,81 @@ disallowed (AGENTS.md).
 
 ---
 
+## 2026‑11‑12
+
+### OE-not-run flips (5 TCEs) — diagnosed: a precision artifact, not a signal
+
+*Findings only — no code changed (diagnose-only).*  Recorded in
+`runs/relerror_1k_tevmit_20261109/SUMMARY.md` §4.2 (git-ignored evidence).
+
+- The 5 TEC-strict OE flips with in-house OE = 0.0 (198178340 p2, 230015746
+  p1, 357130705 p2, 420113351 p5, 427151794 p2) have **one systemic cause**:
+  the light curve holds transits in only one OE parity class; the other
+  class's transit times fall in data gaps.  In-house reports OE "not run"
+  (`modshift_page.py` `_oe` requires both classes to yield a depth); C++
+  `OE()` has no not-run path and falls the empty class back to the
+  **main-pass (primary) depth** (`modshift.cpp` L394-462).
+- **Corrects earlier phrasing.**  Because the primary is a member of the
+  populated class, C++ `sigoe` compares two estimates of the *same* transit
+  population — a sub-ppm numerical residual divided by a small high-SNR error.
+  It is a **fallback + precision artifact, not a genuine odd/even signal**
+  (no second transit population exists).  Disposition: **flag to SMEs, do not
+  silently match** (matching = deliberately emitting an artifact); in-house
+  "not run" is the more honest treatment.
+- **Tier exposure.**  OE is a Tier-2-only token (`rank_tces.py` L488-497), so
+  it can only ever move **Tier 1 ↔ Tier 2**, and only when it is the sole
+  flag.  The 5 are OE-masked (each carries UniqDV / centroid / PDC, or is
+  hasSec), so none changes tier.  Exposure set = OE-sole rows: **17** in the
+  612 paged; **164832748 p1** (`Tier 2 OEAlt_OEDV_`) is the live OE flip
+  (OE 3.88 / 3.05 over line vs in-house 2.29 / 1.80 under → in-house Tier 1,
+  production Tier 2), a value-disagreement, not a not-run.
+
+### Fit-family (sec/ter/pos + FRed) and OE value tails — root cause
+
+*Findings only — no code changed (diagnose-only).*  Recorded in
+`runs/relerror_1k_tevmit_20261109/SUMMARY.md` §4.3 (git-ignored evidence) +
+`value_tail_diagnosis.csv` (built by
+`tests/agent/parity/tevmit_1k_value_tail_diagnosis.py`).
+
+- **No systematic value bias.**  prod/in-house value ratio has median ≈ 1.0
+  for every stat over the 612 paged TCEs (alt+med).  The tightest is **DMM**
+  (pure per-event `MODSCALE`, 97 % within 5 %) → the model-scale transcription
+  is faithful and a global MODSCALE/offset bug is excluded; **Pri** 88 % within
+  5 %, FRed/Sec/Ter/Pos ≈ 84–85 %.  Direction is balanced (prod>ih ≈ 36–47),
+  so the 6.4 % verdict flips are the *tails*, not a bias.
+- **Track 1 — the 27 decisive Uniq/HasSec flips (fit family).**  The crossing
+  gate-term is dominated by the secondary/tertiary side: sec/FRed (13
+  branch-flips), sec−ter (12), pri−pos (9), sec−pos (8), pri/FRed (7),
+  pri−ter (7).  Three sub-modes, all at the noise floor: (a) **second/third
+  event χ²-scan sign-flip** (117262738 p1 med sec +4.69/−24.31; 288347732 p1
+  med sec −0.12/+53.28; 352040087 p1 med pri−ter 13.74/−0.11; 373202340 p1
+  alt pri−ter +4.00/−4.13); (b) **FRed/depsig denominator** — FRed
+  = √nintrans·stdev/rms of the out-of-band pool and `depsig = rms_oot/√nintrans`
+  sit in the denominator of every significance *and* of OE (102161004 p1 med
+  FRed 14.35/8.79; 274696349 p1 alt FRed 1.61/0.95); (c) **small-margin FA2
+  straddle** (121111999 p1 alt sec−ter 2.86/2.99 at FA2 2.87).
+- **Track 2 — the OE value disagreement (both real, different).**  OE is the
+  widest-tail statistic (σ(log) 0.354, only 75 % within 5 %): ~12 value-flips
+  split into near-zero odd/even signal (26 branches — 320930107 p1
+  |odd−even| 8 / 3 ppm; 44271458 392 ppm; 164832748 3744 ppm), finite
+  odd/even (18), and asymmetric/per-class folds (4 — 352040087 p1 med
+  18 143 / 169 614 ppm).
+- **Shared root.**  Both are small-signal divergence in the per-event /
+  per-class significances (the χ²-scan non-primary significances + the odd/even
+  per-class split) and the FRed/depsig out-of-band residual pool; the central
+  fit is faithful.  This decomposes the AGENTS.md known-issue ("chi-square fit
+  to secondary, tertiary, and positive data are not matching"; OE; TAT).
+- **Recommended isolation (not done — CPU-bound, deferred to after the running
+  train):** run the C++ `DO_SHIFT`/`OE` oracle on 288347732 p1 med and
+  102161004 p1 med and diff intermediates (`chi2outlow/terlow/outhigh/chi2med`,
+  `tdepth/depsig/nintrans`, `MODSCALE`, MAD keep-set) to attribute each
+  divergence to the χ² scan, the FRed pool, `midti`, or rejection.
+- **Disposition (report, don't match):** chasing per-fit sub-ppm tails on the
+  highest-variance tests is not a parity bugfix; in-house stays as-is pending
+  SME sign-off.
+
+---
+
 ## 2026‑11‑11
 
 ### Provenance header on the in-house report page + CSV stat summary
