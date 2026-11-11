@@ -46,6 +46,24 @@ disallowed (AGENTS.md).
   reconciles: gate 206 = 185 + 20 + 1, badge 186, Uniq 103 = 78 + 25).
 * **Report** — SUMMARY.md gains §4.1 (by-tier), §4.2 (no-production), the
   §6 recommendation, and the two new CSVs in §7 artifacts.
+* **Arithmetic reconciliation (user challenge)** — the 27 decisive-flip
+  TCEs decompose exactly as **6 port-strict (4 change tier) + 14 TEC-strict
+  (9 are Tier-3 drops) + 7 same-test/variant-only (no tier change)**; the
+  per-test columns (Uniq 3/7, HasSec 3/9) count per-test, so 219886144 p1 and
+  352040087 p1 (both tests, TEC-strict) appear in two rows.  Earlier
+  "6/16" and "9/16/2" phrasings were flag-level counts, not TCE-level.
+* **Uniq root-cause verified per flip (user challenge)** — decomposed all 17
+  Uniq (TCE, variant) flips into their crossing sub-condition: 7 ×
+  `Pri < FA1×FRed` (in every case the FRed threshold line moves more than
+  Pri: FRed 7 %–12× drift, Pri 1–25 %), 7 × `Pri−Ter < FA2`, 8 ×
+  `Pri−Pos < FA2`.  **No flip is driven by Pri or FA1 alone** — the
+  non-primary fits (Sec/Ter/Pos) and FRed line are the sole drivers, same
+  family as the HasSec flips.
+* **CSV-header bug** — the first `#` provenance lines were CSV-quoted, so
+  `startswith("#")` consumers mis-parsed the row count (614 rows); now written
+  unquoted via raw `fh.write`, matching the `tevmit_1k_relerror_tables.py`
+  convention; `onek_tevmit_vetting_flips.csv` regenerated (validation still
+  reconciles: 206 = 185 + 20 + 1, badge 186, Uniq 103 = 78 + 25).
 
 ## 2026‑11‑10
 
