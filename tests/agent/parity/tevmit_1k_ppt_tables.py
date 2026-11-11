@@ -82,15 +82,14 @@ def _tp_oe(k: tuple[int, int], T: float, tp: dict) -> bool:
     return False
 
 
-def _header(first: str, cols: str, extra: str = "") -> list[list[str]]:
+def _header(first: str, cols: str, extra: str = "", oe_txt: str = "OE resolved per TCE (tce_model_snr <= 30 ? 2.8 : 4.0)") -> list[list[str]]:
     ts = _dt.datetime.now().isoformat(timespec="seconds")
     lines = [
         first,
         f"timestamp: {ts}",
         f"generated_by: {GENERATOR} (2026-11-10, updated 2026-11-10)",
         "parameters: same deployed gates (code/modshift_test.py L576-626) replayed on both "
-        "pipelines' own 15-stat blocks per variant; OE bracketed at 2.8 / 4.0 "
-        "(per-TCE SPOC SNR not available); 'flag fires' = fires on ANY variant (alt/med)",
+        f"pipelines' own 15-stat blocks per variant; {oe_txt}; 'flag fires' = fires on ANY variant (alt/med)",
         f"columns: {cols}",
     ]
     if extra:
@@ -98,32 +97,71 @@ def _header(first: str, cols: str, extra: str = "") -> list[list[str]]:
     return [[l] for l in lines]
 
 
+def _snr_map(catalog: str) -> dict[tuple[int, int], float] | None:
+    """Per-TCE SPOC-model SNR from the SPOC 2-min TCE catalog (uid = <tic>-<p>-S14-86)."""
+    if not os.path.exists(catalog):
+        return None
+    import pandas as pd
+    df = pd.read_csv(catalog, usecols=["uid", "tce_model_snr"])
+    out: dict[tuple[int, int], float] = {}
+    suffix = "-S14-86"
+    for uid, v in zip(df["uid"], df["tce_model_snr"]):
+        if not isinstance(uid, str) or v != v or not uid.endswith(suffix):
+            continue
+        tic_s, pl_s = uid[:-len(suffix)].rsplit("-", 1)
+        out[(int(tic_s), int(float(pl_s)))] = float(v)
+    return out
+
+
+CATALOG = ("/nobackupp19/msaragoc/work_dir/Kepler-TESS_exoplanet/data/Ephemeris_tables/"
+           "TESS/tess_spoc_2min/tess-spoc-2min-tces-dv_s1-s98_new-labels_7-14-2026.csv")
+
+
 def main() -> None:
     ih = _load(os.path.join(BASE, "inhouse_1k_stats.csv"))
     tp = _load(os.path.join(BASE, "tecprod_1k_stats.csv"))
     M = _load(MASTER)
     paged = {k: v for k, v in M.items() if v["prod_page"] == "paged"}
+    SNR = _snr_map(CATALOG)
+
+    def _oe_pair(k: tuple[int, int], T: float) -> tuple[bool, bool]:
+        return (_ih_oe(k, T, ih), _tp_oe(k, T, tp))
 
     # ---- Table A: 612 paged, per test x tier x direction ----------------
-    specs = (
-        ("Uniq", 0, False),
-        ("HasSec", 1, False),
-        ("OE@2.8", None, 2.8),
-        ("OE@4.0", None, 4.0),
-    )
-    rows: list[list[str]] = []
-    for flag, gi, T in specs:
+    out_rows: list[list[str]] = []
+    for flag, gi in (("Uniq", 0), ("HasSec", 1)):
         for tier in ("Tier 1", "Tier 2", "Tier 3"):
             ks = [k for k, v in paged.items() if v["prod_tier"].strip() == tier]
-            if flag.startswith("OE"):
+            po = sum(1 for k in ks if _ih_any(k, gi, ih) and not _tp_any(k, gi, tp))
+            te = sum(1 for k in ks if _tp_any(k, gi, tp) and not _ih_any(k, gi, ih))
+            out_rows.append([flag, tier, str(len(ks)), str(po), str(te)])
+    if SNR is not None:
+        for tier in ("Tier 1", "Tier 2", "Tier 3"):
+            ks = [k for k, v in paged.items() if v["prod_tier"].strip() == tier]
+            po = te = 0
+            for k in ks:
+                T = 4.0 if SNR.get(k, 0.0) > 30 else 2.8
+                p, t = _oe_pair(k, T)
+                if p and not t:
+                    po += 1
+                if t and not p:
+                    te += 1
+            out_rows.append(["OE (SNR-resolved)", tier,
+                             str(sum(1 for k, v in paged.items() if v["prod_tier"].strip() == tier)),
+                             str(po), str(te)])
+    else:
+        for T in (2.8, 4.0):
+            for tier in ("Tier 1", "Tier 2", "Tier 3"):
+                ks = [k for k, v in paged.items() if v["prod_tier"].strip() == tier]
                 po = sum(1 for k in ks if _ih_oe(k, T, ih) and not _tp_oe(k, T, tp))
                 te = sum(1 for k in ks if _tp_oe(k, T, tp) and not _ih_oe(k, T, ih))
-            else:
-                po = sum(1 for k in ks if _ih_any(k, gi, ih) and not _tp_any(k, gi, tp))
-                te = sum(1 for k in ks if _tp_any(k, gi, tp) and not _ih_any(k, gi, ih))
-            rows.append([flag, tier, str(len(ks)), str(po), str(te)])
+                out_rows.append([f"OE @{T}", tier, str(len(ks)), str(po), str(te)])
 
     pA = os.path.join(BASE, "vetting_by_tier_612.csv")
+    oe_note = ("OE SNR-resolved via tce_model_snr from the SPOC 2-min TCE catalog "
+               "(line = 2.8 if SNR <= 30 else 4.0; 5 of the 9 TEC-strict have in-house "
+               "OE = 0.0, i.e. the OE test did not run in-house)") if SNR is not None else \
+               ("WARNING: OE left bracketed at 2.8/4.0 -- SPOC SNR catalog not found")
     with open(pA, "w", newline="") as fh:
         w = csv.writer(fh)
         w.writerows(_header(
@@ -131,10 +169,13 @@ def main() -> None:
             "flag,prod_tier,n_tces,port_flags_TEC_clean,TEC_flags_port_clean",
             "note: rows sum to more than the TCE count because a TCE can flip on two "
             "tests (219886144 p1 and 352040087 p1 are TEC-only on both Uniq and HasSec); "
-            "TCE level: 6 port-strict + 14 TEC-strict + 7 same-test-variant-only = 27.",
+            "TCE level: 6 port-strict + 14 TEC-strict + 7 same-test-variant-only = 27 "
+            "decisive; 15 OE flips (6/9); any-flip total (resolved) = 39 TCEs (6.4 %). " + oe_note,
+            oe_txt="OE resolved per TCE (tce_model_snr <= 30 ? 2.8 : 4.0; SPOC 2-min TCE catalog)" if SNR is not None
+            else "WARNING: OE left bracketed at 2.8 / 4.0 (SPOC SNR catalog not found)",
         ))
         w.writerow(["flag", "prod_tier", "n_tces", "port_flags_TEC_clean", "TEC_flags_port_clean"])
-        w.writerows(rows)
+        w.writerows(out_rows)
     print("wrote", pA)
 
     # ---- Table B: 388 no-production -------------------------------------
@@ -166,6 +207,8 @@ def main() -> None:
             "no flips, only 'does the port fire a flag at all'; SILENT = honest port-stricter "
             "bucket, flux-triage = coverage (TEC vetoed before the stat stage), unfiled T3 = "
             "same camp as TEC's Tier-3 verdict.",
+            oe_txt="OE reported as separate >2.8 and >4.0 buckets (SNR line per TCE applies to "
+            "verdict flips, not these one-way buckets)",
         ))
         w.writerow(["population", "n_tces", "port_uniq", "port_hassec",
                     "port_oe_gt_2.8", "port_oe_gt_4.0", "port_any_flag"])

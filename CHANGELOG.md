@@ -12,6 +12,31 @@ disallowed (AGENTS.md).
 
 ## 2026‑11‑10 (PM)
 
+### OE resolution via SPOC SNR — headline improves to 573/612 (93.6 %) agree
+
+* **SPOC SNR located & cross-validated** — per-TCE `tce_model_snr` from the
+  SPOC 2-min TCE catalog
+  (`…/tess_spoc_2min/tess-spoc-2min-tces-dv_s1-s98_new-labels_7-14-2026.csv`,
+  uid = `<tic>-<p>-S14-86`); matches the in-house run logs' "SPOC fit SNR"
+  everywhere both exist (13/13).
+* **All 18 OE flip candidates resolved** (line = 2.8 if SNR ≤ 30 else 4.0):
+  **15 true flips = 6 port-strict + 9 TEC-strict** (previously "4 definite +
+  14 bracketed"); 3 band TCEs (129050778 p1, 219095076 p4, 320930107 p1)
+  resolve to *both engines flagged* → no flip.  Port-strict: 120422248 p2,
+  155005217 p1 (@4.0), 219785632 p1 (T1→T2), 274696349 p1, 390021939 p2
+  (T1→T2, 2.81 vs 2.80), 411607575 p1.  **5 of the 9 TEC-strict have in-house
+  OE = 0.0 (OE test did not run in-house)**: 198178340 p2, 230015746 p1,
+  357130705 p2, 420113351 p5, 427151794 p2.
+* **New headline: 573/612 (93.6 %) agree on the full modshift verdict;
+  39 (6.4 %) have ≥1 resolved flip** = 27 decisive + 15 OE − 3 overlap
+  (120422248 p2, 274696349 p1, 411607575 p1).  Supersedes the earlier
+  "562/612 (91.8 %) / 50 (8.2 %) bracketed" framing.
+* **Report** — SUMMARY.md §4/§4.1/§6 updated to the resolved OE numbers;
+  `vetting_by_tier_612.csv` (Table A) now carries a single "OE (SNR-resolved)"
+  row (T1 2/0, T2 3/8, T3 1/1 = 6/9) instead of the 2.8/4.0 bracket rows
+  (generator `tevmit_1k_ppt_tables.py` extended; uid-parsing fix for the
+  "S14-86" sector suffix).
+
 ### SME deliverables: PPT tables, no-production populations, chase-vs-ship call
 
 * **Root-cause rollup** — every one of the 12 decision-critical HasSec TCEs
