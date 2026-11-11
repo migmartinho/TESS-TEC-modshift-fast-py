@@ -30,6 +30,23 @@ disallowed (AGENTS.md).
   own published stats" reading was a display-precision artifact, not a
   production-internal disagreement.
 
+### v2 full-precision relative-error figure set (SME deliverable)
+
+* `tecprod_1k_stats_fullprec.csv` — same layout/population as the v1
+  reference table, statistics at full precision for the 612 paged TCEs
+  (difference stats computed from full-precision components); built by
+  `tests/agent/parity/tevmit_1k_tec_fullprec_table.py`.
+* Regenerated the 15 rel-only SME figures against the full-precision
+  reference:
+  `runs/relerror_1k_tevmit_20261109/figures/onek_tevmit_fullprec_relerror_onlyrel_<Stat>.png`
+  (+ `onek_tevmit_fullprec_relerror_{cells,families,hist}.csv`).  5 242 of
+  17 724 rel-defined cells move bins (74 % by exactly one bin); every
+  visible shift is toward better agreement — Shape within-5 % 56 % → 87 %
+  (alt) and 64 % → 90 % (med); the sec/ter/pos/FRed/OE/TAT tails are
+  unchanged within ≤ 3 cells.  The v1 Shape tails were partly a
+  display-rounding artifact (small TEC values printed as 0.0/0.01 as
+  denominators).
+
 ## 2026‑11‑10 (PM)
 
 ### OE resolution via SPOC SNR — headline improves to 573/612 (93.6 %) agree
