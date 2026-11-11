@@ -47,6 +47,31 @@ disallowed (AGENTS.md).
   display-rounding artifact (small TEC values printed as 0.0/0.01 as
   denominators).
 
+### Parity headline reframe — L1 is the parity criterion, L4 is context only
+
+* Refocused the flip-counting ladder on the port's actual contract
+  ("same modshift verdict on the same input"), per user direction: the
+  port replaces the *modshift stage*, so a flip masked by another stage's
+  tier-pinning token (e.g. `CenTIC_`) is still a parity miss and must not
+  be discounted.
+* **Headline (L1): the port and TEC agree on ALL modshift verdicts
+  (Uniq/HasSec/OE on alt+med) for 573/612 (93.6 %) paged TCEs; 39 (6.4 %)
+  differ on ≥1 gate × branch verdict** (27 decisive + 15 OE − 3 overlap),
+  incl. the 7 "same test, other-branch" cases a parity port must also
+  match.  Roll-ups: L2 test-set 32 (5.2 %), L3 modshift-tier 25 (4.1 %).
+* **L4 (final-production-tier changes, 14/612, 2.3 %) demoted to
+  operational-context-only** — it sizes impact in today's TEV deployment,
+  where 11 of the 39 are pinned by non-modshift tokens (verified examples:
+  411607575 p1 Tier 2 by `CenTIC_` alone; 705254744 p1 by
+  `CenOOT_CenTIC_RpBig_`) and does not measure port correctness.
+* Updated: SUMMARY.md §4 ladder table (L1 = parity, L4 = context), §4 OE
+  rows now SNR-resolved per-variant (alt 17 / med 10 flips over the 15 OE
+  TCEs), §6 verdict (L1 headline; also fixed a stale 91.8 % in the
+  recommendation); `vetting_by_tier_612.csv` note reworded (generator
+  `tevmit_1k_ppt_tables.py`, regenerated).  The chase-first / shadow-now
+  recommendation stands on parity terms, now stronger (39/6.4 % parity
+  flips, all in the known sec/ter/pos+FRed / OE-not-run families).
+
 ## 2026‑11‑10 (PM)
 
 ### OE resolution via SPOC SNR — headline improves to 573/612 (93.6 %) agree

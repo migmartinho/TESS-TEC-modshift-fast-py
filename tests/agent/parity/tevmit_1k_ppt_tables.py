@@ -169,11 +169,15 @@ def main() -> None:
             "flag,prod_tier,n_tces,port_flags_TEC_clean,TEC_flags_port_clean",
             "note: rows sum to more than the TCE count because a TCE can flip on two "
             "tests (219886144 p1 and 352040087 p1 are TEC-only on both Uniq and HasSec); "
-            "TCE level: 6 port-strict + 14 TEC-strict + 7 same-test-variant-only = 27 "
-            "decisive; 15 OE flips (6/9); any-flip total (resolved) = 39 TCEs (6.4 %); "
-            "tier-impact: modshift would assign a different tier on 25 (4.1 %), "
-            "and the final production tier changes on 14 (2.3 %) = 6 port-higher "
-            "(incl. 219851336 p1 T1->T3) + 8 TEC Tier-3 drops (+1 class-B, 288347732 p1). " + oe_note,
+            "TCE level: parity (headline) = 573/612 (93.6 %) agree on ALL modshift "
+            "verdicts (Uniq/HasSec/OE x alt/med); 39 (6.4 %) differ on >=1 gate x branch "
+            "verdict = 27 decisive (6 port-strict + 14 TEC-strict + 7 same-test/other-branch) "
+            "+ 15 OE (6/9) - 3 overlap.  Roll-ups: 32 (5.2 %) test-set level, 25 (4.1 %) "
+            "modshift-tier level.  Operational context only (NOT a parity metric - other "
+            "stages' tokens already pin 11 of the 39, e.g. 411607575 p1 by CenTIC_, "
+            "705254744 p1 by CenOOT_CenTIC_RpBig_): 14 (2.3 %) final production-tier "
+            "changes = 6 port-higher (incl. 219851336 p1 T1->T3) + 8 Tier-3 drops "
+            "(+1 class-B, 288347732 p1). " + oe_note,
             oe_txt="OE resolved per TCE (tce_model_snr <= 30 ? 2.8 : 4.0; SPOC 2-min TCE catalog)" if SNR is not None
             else "WARNING: OE left bracketed at 2.8 / 4.0 (SPOC SNR catalog not found)",
         ))
