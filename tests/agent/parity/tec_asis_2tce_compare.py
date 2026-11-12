@@ -48,7 +48,7 @@ import json
 import os
 import re
 import sys
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 
@@ -91,14 +91,17 @@ def _fmt(v: Any) -> str:
     return "%g" % float(v)
 
 
-def find_jobdir(jobs_root: str, tic: int) -> Optional[str]:
-    """One as-is job dir for this TIC among the batch job dirs."""
+def find_jobdir(jobs_root: str, tic: int, planet: Optional[int] = None) -> Optional[str]:
+    """One as-is job dir for this (TIC[, planet]) among the batch job dirs."""
     for d in sorted(os.listdir(jobs_root)):
         p = os.path.join(jobs_root, d)
         if not os.path.isdir(p):
             continue
-        if ("%016d" % tic) in d or str(tic) in d:
-            return p
+        if ("%016d" % tic) not in d and str(tic) not in d:
+            continue
+        if planet is not None and ("_p%d_" % planet) not in d:
+            continue
+        return p
     return None
 
 
@@ -203,37 +206,46 @@ def compare_inputs(asis_path: str, ih_path: str) -> List[List[Any]]:
 def main(argv: Optional[List[str]] = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--jobs-root", required=True)
-    ap.add_argument("--ih-input", required=True,
+    ap.add_argument("--ih-input", default=None,
                     help="in-house (t,f,m) input root "
-                         "(<tid16>_p1_<block>/inp_main.txt)")
+                         "(<tid16>_p1_<block>/inp_main.txt); input-level "
+                         "comparison is skipped for any TCE lacking it")
     ap.add_argument("--ih-stats-root", required=True,
                     help="in-house stats root (<tid>_S14-86_2min/"
                          "dvt_<tid>_p1_<block>.stats.json)")
     ap.add_argument("--prod-csv", required=True)
+    ap.add_argument("--tces", default="288347732:1,102161004:1",
+                    help="comma-separated tic:planet pairs to compare")
     ap.add_argument("--outdir", required=True)
     args = ap.parse_args(argv)
 
-    tces = [(288347732, "p1"), (102161004, "p1")]
+    tces: List[Tuple[int, int]] = []
+    for tok in args.tces.split(","):
+        tok = tok.strip()
+        if not tok:
+            continue
+        t, p = tok.split(":")
+        tces.append((int(t), int(p)))
     blocks = [("med", 1), ("alt", 2)]  # as-is iteration 1 = med, 2 = alt
     prod_csv = args.prod_csv
     out_rows: List[List[Any]] = []
 
     for tic, pn in tces:
-        jobdir = find_jobdir(args.jobs_root, tic)
+        jobdir = find_jobdir(args.jobs_root, tic, pn)
         if jobdir is None:
-            print("!! no as-is job dir for TIC %s" % tic)
+            print("!! no as-is job dir for TIC %s p%d" % (tic, pn))
             continue
         fm = tstab._find_alt_and_med(jobdir)  # type: ignore[attr-defined]
         for block, it in blocks:
             asis_stats_raw = tstab._extract_stat_row(  # type: ignore[attr-defined]
-                fm["med" if block == "med" else "alt"], tic, int(pn[1])
+                fm["med" if block == "med" else "alt"], tic, pn
             )
             asis_stats = (tstab._map_row_floats(asis_stats_raw)  # type: ignore[attr-defined]
                           if asis_stats_raw else {})
             # in-house stats
             ih_json = os.path.join(
                 args.ih_stats_root, "%016d_S14-86_2min" % tic,
-                "dvt_%016d_%s_%s.stats.json" % (tic, pn, block))
+                "dvt_%016d_p%d_%s.stats.json" % (tic, pn, block))
             ih_stats: Dict[str, Any] = {}
             if os.path.isfile(ih_json):
                 ih_stats = json.load(open(ih_json)).get("stats", {})
@@ -241,16 +253,18 @@ def main(argv: Optional[List[str]] = None) -> int:
             try:
                 df = pd_read_first(prod_csv)
                 row = df[(df["tic"].astype(str).str.zfill(16) == "%016d" % tic)
-                         & (df["planet"] == int(pn[1]))]
+                         & (df["planet"] == pn)]
                 prod = row.iloc[0].to_dict() if not row.empty else {}
             except Exception:
                 prod = {}
-            # input arrays
-            asis_in = find_trpzdfit(jobdir, tic, int(pn[1]), it)
-            ih_in = os.path.join(
-                args.ih_input, "%016d_%s_%s" % (tic, pn, block), "inp_main.txt")
+            # input arrays (anchor TCEs only, where the port's (t,f,m) was
+            # staged for the C++ oracle)
+            asis_in = find_trpzdfit(jobdir, tic, pn, it)
+            ih_in = (os.path.join(args.ih_input, "%016d_p%d_%s" % (tic, pn, block),
+                                  "inp_main.txt")
+                     if args.ih_input else None)
             in_rows = []
-            if asis_in and os.path.isfile(ih_in):
+            if asis_in and ih_in and os.path.isfile(ih_in):
                 in_rows = compare_inputs(asis_in, ih_in)
             out_rows.append({"tic": tic, "block": block, "pn": pn,
                              "asis_stats": asis_stats, "ih_stats": ih_stats,
@@ -264,7 +278,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     with open(out_csv, "w", newline="") as fh:
         w = csv.writer(fh)
         w.writerow(["# as-is TEC chain (same DVT/DV-XML) vs in-house port vs TEV/MIT production"])
-        w.writerow(["# TCEs: 288347732 p1, 102161004 p1 (S14-86 2-min), blocks med (iter1) / alt (iter2)"])
+        w.writerow(["# TCEs: %s (S14-86 2-min), blocks med (iter1) / alt (iter2)" %
+                    ", ".join("%d p%d" % (t, p) for t, p in tces)])
         w.writerow(["# generated: %s  by tests/agent/parity/tec_asis_2tce_compare.py" % now])
         w.writerow(["# sections: (1) input (t,f,m) diff + fit basin; (2) gate statistics"])
         w.writerow(["# asis = as-is TEC chain; ih = in-house port; prod = TEV/MIT published"])

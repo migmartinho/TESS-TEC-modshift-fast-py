@@ -89,6 +89,45 @@ tec_asis_2tce_compare.py` (committed).*
 - Recorded in `runs/relerror_1k_tevmit_20261109/SUMMARY.md` §4.5
   "As-is chain confirmation" (git-ignored evidence).
 
+### As-is flip-family confirmation (25/27 TCEs) + S86 single-sector through‑put (2026-11-12)
+
+*Findings only — unmodified `code/` chain re-run as-is (read-only); no
+in-house code changed.  Artifacts `runs/tec_asis_flips_20261112/` and
+`runs/inhouse_s86_throughput_20261112/` (git-ignored); drivers
+`tests/agent/parity/tec_asis_2tce_compare.py` (generalized `--tces`) and
+`tests/agent/parity/asis_family_verdict.py` (committed).*
+
+- As-is TEC chain (reference condition, local DV-XML + MAST `_dvt.fits`,
+  same SPOC releases as the port) run over the **remaining 25 TCEs with a
+  decisive (Uniq/HasSec) verdict flip** (27 total), compared branch-by-
+  branch on each TCE's flipped branch.
+- **Family verdict (27 TCEs): 21 (78 %) = production-input provenance**
+  (as-is ≈ port, production the outlier — e.g. 320930107 med sec/FRed
+  −9.1/3.25 ≈ −9.1/3.27 vs **−78.2/40.0**; 358018612 alt sec
+  19.98/18.08 vs **3.87**); **5 (19 %) = genuine port-vs-TEC engine
+  family** (as-is ≈ production, port the outlier: 21024436, 117262738,
+  219865888, 1200080841 + anchor 102161004 — 117262738 med sec sign-flip:
+  as-is/prod −20.2/−24.3 vs port +4.7; consistent with the reported
+  Issue-1 transit-window behavior → the next C++-oracle diagnostic
+  target); **1 = as-is chain vetted out** (219886144 p1, SES/flux-triage;
+  production still published a flagged page).
+- Operational: 4 TCEs (229640059 p2, 229978252 p2, 367520169 p3,
+  373202340 p6 — all p2+ multi-planet) hit the 2 h SES/MES step cap under
+  12-way contention; retried nproc=4 / 6 h cap → all paged, all
+  PROVENANCE (8 927–18 741 s each — long-SES multi-planet cases, not data
+  failures).
+- Recorded in `runs/relerror_1k_tevmit_20261109/SUMMARY.md` §4.6 (+ §6
+  cross-ref), git-ignored evidence.
+- **S86 single-sector through‑put benchmark (in-house port, full SPOC S86
+  population: 706 targets / 900 TCEs):** 880/900 paged (97.8 %; the 20
+  are the known flat/zero-depth guard — C++ emits zeros/NaN there),
+  **≈ 1.06 CPU-job-hours total** (per-TCE median 3.65 s, mean 4.25 s, max
+  17.0 s), batch wall 309 s at 40 workers (of 72 cores; ≥ 10 % headroom
+  kept).  Scale-up: median sector ≈ 1.8 CPU-job-hours ≈ 9 min wall; all
+  86 sectors ≈ ~180 CPU-job-hours ≈ 5 h wall @ 40 workers.  S86 is at the
+  ~9th percentile of single-sector candidate counts (98 dirs,
+  501–2 097, median 1 201) → treat as a floor.
+
 ## 2026‑11‑12
 
 ### OE-not-run flips (5 TCEs) — diagnosed: a precision artifact, not a signal
