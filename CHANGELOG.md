@@ -54,6 +54,41 @@ only; suspected TEC quirks reported, not modified).*
   (flag) if ANY gate term fails (OR)**; the clean verdict requires all
   terms — attribution = count of flipped gate terms.
 
+### As-is TEC chain oracle — the provenance hypothesis, tested and confirmed
+
+*Findings only — the unmodified `code/` chain ran as-is (read-only); no
+in-house code changed.  Artifacts `runs/tec_asis_2tce_20261113/`
+(git-ignored); comparison driver `tests/agent/parity/
+tec_asis_2tce_compare.py` (committed).*
+
+- The **unmodified** TEC chain (`code/tec_chain_wrapper.py`, reference
+  condition `--no-skyline`, production multi-sector params, `nproc=2`)
+  ran over the **byte-identical** SPOC `_dvt.fits` / DV-XML products the
+  port used, for the two oracle TCEs (288347732 p1, 102161004 p1, S14-86
+  2-min; both jobs `ok`/paged, 2225 s / 2556 s).
+- Input level: as-is (t,flux,model) and the port's agree within the
+  chain's own `%.6f` C++-input file formatting (~0.04 ms / 1 ppm; flux
+  paired 1-to-1 on all 99812 and 26936 points); fit
+  basins identical (To 1684.73/1684.73, 1683.56/1683.58; depth
+  5.56e-05, 5.08e-04 both sides).  Documented minor chain-side
+  systematic: the chain's `%.6f` file quantization vs the port's full
+  precision — ≤ ~1 % on borderline stats, zero on all verdicts.
+- **288347732 p1 med (flip): as-is 44.95/−0.43/4.317/7.47 ≈ port
+  45.01/−0.12/4.317/7.39, both ≠ production 52.61/+53.28/4.518/11.77**
+  → the production page could not have been generated from this
+  file/state.  **Provenance hypothesis CONFIRMED; port exonerated for
+  this family.**
+- **102161004 p1 med (flip): as-is 54.60/−36.09/11.92 reproduces the
+  instrumented C++ oracle (54.58/−36.15/11.95)** → the C++ behavior is
+  genuine (no instrumentation artifact); port carries the wider-window
+  (reported Issue-1) 49.47/−39.22/14.35; production a third state
+  (sec −9.26).  **This flip = superposition: reported Issue 1 (engine
+  side) + production input provenance.**
+- Controls (both TCEs alt): all three-way agree to ~0.2–1.4 % — no new
+  discrepancy.
+- Recorded in `runs/relerror_1k_tevmit_20261109/SUMMARY.md` §4.5
+  "As-is chain confirmation" (git-ignored evidence).
+
 ## 2026‑11‑12
 
 ### OE-not-run flips (5 TCEs) — diagnosed: a precision artifact, not a signal
