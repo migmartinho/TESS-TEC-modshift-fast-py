@@ -40,6 +40,34 @@ suspected TEC quirks reported, not modified).*
   C++ tracks as‑is/production for 4/5 (102161004 is the provenance‑anomaly
   anchor). Record: `runs/cpp_oracle_engine5_20261114/` (+
   `tests/agent/parity/cpp_oracle_2tce.py`).
+- **Window‑root diagnostic: the transit window (tstart/tend) is the common
+  root — 3 of 5 are Issue‑1 window‑driven, 2 of 5 are borderline dip‑fits on
+  an agreed window.** `tests/agent/parity/cpp_window_root_diag5.py` prints the
+  window both engines use on the identical input (C++ via the `POOLSTART`
+  stderr probe; in‑house via `g["tstart"]/g["tend"]`) and records
+  `runs/cpp_oracle_engine5_20261114/window_root_diag5.csv` (windows in days):
+  * `102161004` ([−0.0376,+0.0693] vs C++ [−0.0375,+0.0375], width 0.70×,
+    C++ = 0.57× the fitted transit) and `117262738` ([−0.0402,+0.0632] vs
+    C++ [−0.0402,+0.0402], width 0.78×, C++ = 0.67× T14): the C++ window is
+    exactly **symmetric** — the Issue‑1 mirror (`code/modshift.cpp`
+    L196–L222) fabricating the missing half → the χ² argmin/sign‑flip
+    sub‑mechanism;
+  * `21024436` ([−0.0538,+0.0327] vs C++ [−0.0538,**+0.887**]: C++ width
+    **8.9× the fitted transit**, 10.9× the in‑house one) — the Issue‑1
+    stride‑2 walk over‑extending the trailing edge → the `depfacsec`
+    sub‑mechanism;
+  * `219865888`, `1200080841`: windows **agree** (width ratio 1.00; the
+    C++ mirror is a no‑op there) → the residual 3–7 % `sigsec` offset is a
+    borderline secondary‑dip depth‑fit, **not** window‑driven.
+  Policy framing: the in‑house port **keeps the well‑posed window**
+  (`tstart = deviant.min`, `tend = deviant.max`, mirror removed —
+  `inhouse/modshift_page.py::_center_and_geometry` L384–L394) per the
+  2026‑10‑26 ruling (replicate TEC results, do **not** port the TEC bug;
+  `inhouse/docs/iterations/decision_inhouse_vs_tec.md`), and reports the
+  defect upstream (`inhouse/docs/tec_issues/tec_modshift_gate_bug.md`).
+  So the 5 "engine‑side" outliers are, for 3/5, a deliberate + documented
+  policy consequence (well‑posed window vs Issue‑1 window) and for 2/5 a
+  small genuine borderline fit difference — **not transcription bugs**.
 - **7 OE value‑band straddles confirmed PROVENANCE (in‑house OE engine
   faithful).** New driver `tests/agent/parity/cpp_oracle_oe7.py` runs the same
   oracle on the **odd/even** statistic `sigoe` for `155005217 p1`,
