@@ -10,6 +10,55 @@ disallowed (AGENTS.md).
 
 ---
 
+## 2026‑11‑14
+
+### C++ engine oracle — the 5 ENGINE‑SIDE + the 7 OE value‑band straddles, adjudicated (SUMMARY §4.5, §4.6)
+
+*Findings only — no engine changed (diagnose-only; `code/`, `doc/` read-only;
+suspected TEC quirks reported, not modified).*
+
+- **Oracle cert.** The instrumented C++ reference
+  (`tests/agent/modshift_dbg.cpp`, diff-clean vs `code/modshift.cpp` +
+  diagnostic prints) was rebuilt `g++ -O2 -std=c++14 -include cmath` (C++17 is
+  not usable: `std::data` is ambiguous with the file's global `data[]` under
+  `using namespace std;`; C++14 resolves that but needs `cmath`, hence the
+  `-include cmath` injection) and **certified bitwise** against the committed
+  `102161004` anchor. Binary: `runs/_bin/modshift_dbg`.
+- **5 ENGINE‑SIDE (sec/`sigsec` family) confirmed engine-side.** Oracle
+  (identical in-house input to both engines; Test A in‑house vs C++; Test B
+  attribution) on `21024436 p1`, `117262738 p1`, `219865888 p1`,
+  `1200080841 p1` (+ anchor `102161004 p1`): **all are secondary (`sigsec`)
+  cases where the in‑house engine is the outlier on its own input**. Two
+  sub‑mechanisms, one root (the secondary-dip path):
+  * secondary **best‑shift window** selection (χ² argmin differs):
+    `117262738` (am 98 vs 332; **sign‑flip** sec +4.7 in‑house vs −22.7 C++/−24.3
+    production) and the `102161004` anchor (am 25238 vs 24484) — the Issue‑1
+    flavor;
+  * secondary **depth‑factor** (`depfacsec`) over‑stretch at *identical*
+    keep‑set + argmin: `21024436` (depfacsec 0.813 vs 0.405 → sec 13.6 vs 6.9,
+    the sharpest), `219865888` (~3–5 %), `1200080841` (~7 %).
+  C++ tracks as‑is/production for 4/5 (102161004 is the provenance‑anomaly
+  anchor). Record: `runs/cpp_oracle_engine5_20261114/` (+
+  `tests/agent/parity/cpp_oracle_2tce.py`).
+- **7 OE value‑band straddles confirmed PROVENANCE (in‑house OE engine
+  faithful).** New driver `tests/agent/parity/cpp_oracle_oe7.py` runs the same
+  oracle on the **odd/even** statistic `sigoe` for `155005217 p1`,
+  `219785632 p1`, `390021939 p2`, `154927164 p1`, `164832748 p1`, `233006700
+  p1`, `352284047 p1` (their `_dvt.fits` MAST‑fetched;
+  `runs/cpp_oracle_oe7_20261114/dvt_fetch_manifest.csv`). On **identical in‑house
+  input**, in‑house `sigoe` matches the C++ ground truth to **≤0.3 % in all 7**
+  (and the live in‑house value exactly reproduces the 11‑08 port value);
+  **production is the outlier in every case** (8–64 %). 6 `PROVENANCE` + 1
+  `BORDERLINE` (390021939, sub‑0.3 % threshold straddle at the 2.8 line,
+  still faithful); **0 ENGINE‑SIDE**. So the OE path is **not** a port gap —
+  these are the same production‑input provenance mechanism as the 21/27
+  decisive family. Record: `runs/cpp_oracle_oe7_20261114/`.
+- **Roll-up (the S14‑86 decisive + OE flip family):** 21 `PROVENANCE` /
+  5 `ENGINE‑SIDE` (all secondary/`sigsec`, Issue‑1 family) / 1 `NO‑ASIS`
+  (219886144, SES veto) for the 27 decisive flips, **+ 7 OE straddles**
+  (6 PROV + 1 BORDERLINE) + 5 OE‑not‑run (port OE=0.0) → 39 total.
+  Per‑TCE verdict CSV: `runs/tec_asis_flips_20261112/README.md`.
+
 ## 2026‑11‑13
 
 ### C++ engine oracle — the two fit-family flips pinned to a sub-step (SUMMARY §4.5)
