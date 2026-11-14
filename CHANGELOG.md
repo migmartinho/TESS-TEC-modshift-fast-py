@@ -58,7 +58,13 @@ suspected TEC quirks reported, not modified).*
     sub‑mechanism;
   * `219865888`, `1200080841`: windows **agree** (width ratio 1.00; the
     C++ mirror is a no‑op there) → the residual 3–7 % `sigsec` offset is a
-    borderline secondary‑dip depth‑fit, **not** window‑driven.
+    **secondary‑localization difference on a flat χ² valley** (measured:
+    `seclowtime` in‑house 0.4645 / 0.1779 vs C++ 0.6168 / 0.5761; keep‑set
+    multiset, primary `chi2inlow = ndat`, `tdepth`, `depsig` all agree),
+    propagating via `chi2med` (219865888, pool band centred on the
+    secondary) or `chi2outlow` (1200080841, the value at the secondary) —
+    **not** window‑driven, not provenance; flagged for the SMEs (co‑occurs
+    with the C++ band‑clause precedence quirk).
   Policy framing: the in‑house port **keeps the well‑posed window**
   (`tstart = deviant.min`, `tend = deviant.max`, mirror removed —
   `inhouse/modshift_page.py::_center_and_geometry` L384–L394) per the
