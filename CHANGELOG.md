@@ -75,9 +75,33 @@ of 14 — the per‑row replay catches 3 T2→T1 drops the aggregate omitted,
   READMEs. Run it after any new as‑is jobs land.
 - **OE not‑run SME write‑up (item 4),** `five_no_oddeven_report.md`.
 - **Relative‑error tail framing (item 5),** `tail_framing.md` (median
-  absolute error 0.66 ppm in the >100 % band; |value|>5 cells: 71 % within
-  1 %, 0 % >100 %; prod/ih ratio ≈ 1.0; verdict ladder 573/612 → 39 → 18
-  → 2).
+  absolute error 0.66 ppm in the >100 % band; for |value| ≥ 1 in both
+  engines — 73 % of all cells — 72 % agree within 1 %, 88 % within 5 %,
+  0.4 % >100 %; above the zero floor the profile is flat; prod/ih ratio
+  ≈ 1.0; verdict ladder 573/612 → 39 → 18 → 2).
+
+### tier_change_39 reconciliation — transition matrix + L3/L4/final bridge
+
+`tests/agent/parity/tevmit_39_tier_change.py` regenerates
+`tier_change_39.{md,csv}` (in `runs/sme_family39_20261114/`, git‑ignored)
+with two SME‑facing additions:
+
+ - **Tx→Ty transition matrix** (issue bucket × TEC‑tier→port‑tier; zero
+   columns kept so pipes‑to‑commas paste is a clean CSV) replaces the
+   higher/lower cross‑tab: 18 off‑diagonal (T1→T2 3, T1→T3 1, T2→T1 3,
+   T2→T3 2, T3→T1 2, T3→T2 7) + 21 diagonal = 39, plus a per‑bucket
+   per‑transition TCE listing.
+ - **"Why 18 and not 25 (L3)"** section, computed per row (0 unexplained):
+   L3 (modshift‑only tiering) = 24/39 (Nov‑10 aggregate says 25 = 8
+   port‑higher + 17 TEC‑higher; per‑row replay = 9 + 15; boundary case
+   274696349 p1, OE gate straddle 2.84 vs 2.33 at the 2.8 gate); final‑
+   tier change = **18/39** (this table); the 24−18 gap = exactly 6
+   context‑masked rows (230015746 p1, 274696349 p1, 357130705 p2,
+   411607575 p1, 427151794 p2, 705254744 p1 — production's
+   CenOOT/CenTIC/PDCsummary/RpBig/Planet? tokens pin the final tier
+   equal on both sides); invariant **final⊆L3** verified per row; and the
+   Nov‑10 L4→final bridge: 14 + 3 T2→T1 (105999792 p2, 198162530 p2,
+   164832748 p1) + class‑B 288347732 p1 = 18.
 
 ## 2026‑11‑14
 

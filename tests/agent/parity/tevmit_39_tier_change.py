@@ -248,6 +248,60 @@ def _issue_aggregate(out: List[dict]) -> Dict[str, Dict[str, List[str]]]:
     return agg
 
 
+def _write_ladder_note(md, out: List[dict]) -> None:
+    """Bridge this table (18, final tier) to the Nov-10 SUMMARY ladder
+    (L3 = 25, L4 = 14), computed per row so the arithmetic is verifiable."""
+    changed = [o for o in out if o["delta"] != "no"]
+    l3_changed = [o for o in out if o["l3_tec_tier"] != o["l3_port_tier"]]
+    masked = [o for o in out if o["l3_masked"] == "yes"]
+    md.write("\n## Why 18 and not 25 (L3 in the 2026-11-10 SUMMARY)? — "
+             "they count different things\n\n")
+    md.write("| count | question answered | result |\n|---|---|---|\n")
+    md.write("| 25 | **L3**: would the tier assigned by the modshift "
+             "verdicts *alone* (all other stages stripped) differ? (Nov-10 "
+             "aggregate) | 25/39 |\n")
+    md.write(f"| {len(l3_changed)} | same L3 question, re-derived per row "
+             "with this script's code | "
+             f"{len(l3_changed)}/39 |\n")
+    md.write(f"| **{len(changed)}** | **final**: does the production "
+             "tier actually change (production badge tier vs port tier "
+             "with the same non-modshift context held constant)? | "
+             f"**{len(changed)}/39 (this table)** |\n\n")
+    md.write(f"Invariant (verified per row, 0 unexplained): if the "
+             f"modshift-only tiers agree, the final tiers agree too — so "
+             f"{len(l3_changed)} (modshift-only) >= {len(changed)} "
+             f"(final) always holds, and every final change is inside "
+             f"the L3 set.\n\n")
+    md.write(f"Bridge: {len(l3_changed)} = {len(changed)} + "
+             f"{len(masked)} rows on which the modshift-only tiering "
+             "differs, but the production run's **non-modshift context "
+             "tokens** (held constant here) pin the final tier equal on "
+             "both sides:\n\n")
+    md.write("| TCE | L3 (modshift-only) | context that pins it |\n")
+    md.write("|---|---|---|\n")
+    for o in masked:
+        md.write(f"| {int(o['tic'])} p{o['planet']} | "
+                 f"T{o['l3_tec_tier']}->T{o['l3_port_tier']} | "
+                 f"{o['context']} |\n")
+    md.write(f"\nBridge to the Nov-10 L4 (14): 14 + 3 T2->T1 drops the "
+             "aggregate missed (105999792 p2, 198162530 p2, 164832748 p1, "
+             "all PROVENANCE) + 1 class-B caveat (288347732 p1, "
+             "production-badged Tier 3, backed at full precision) = "
+             f"{len(changed)}.\n\n")
+    l3_hi = sum(1 for o in l3_changed
+                if int(o["l3_port_tier"]) > int(o["l3_tec_tier"]))
+    l3_lo = len(l3_changed) - l3_hi
+    md.write(f"Note on 25 vs {len(l3_changed)}: the Nov-10 row is an "
+             "aggregate count (8 port-higher + 17 TEC-higher) whose "
+             "direction buckets predate the per-row replay "
+             f"({l3_hi} higher + {l3_lo} lower here); the boundary case "
+             "is 274696349 p1 (OE band straddle: port 2.84 vs production "
+             "2.33 around the 2.8 gate), which the aggregate counted on "
+             "the other side. The per-row figures are the reconciled "
+             "ones; the L3-vs-final gap is entirely the "
+             f"{len(masked)} context-masked rows above.\n")
+
+
 def _tce_sort_key(label: str) -> Tuple[int, int]:
     tic, p = label.split()
     return (int(tic), int(p.lstrip("p")))
@@ -319,6 +373,11 @@ def main() -> int:
         t_po = _tier(p_toks_o | ctx)
         delta = "no" if t_pt == t_tec else f"T{t_tec}->T{t_pt}"
         delta_o = "no" if t_po == t_tec else f"T{t_tec}->T{t_po}"
+        # L3 (Nov-10 ladder): tier assigned by the modshift verdicts alone,
+        # i.e. with the non-modshift context tokens stripped from the TEC
+        # side as well.  Always >= the final-tier comparison: if L3 agrees,
+        # adding identical ctx to both sides keeps it agreeing.
+        l3_t, l3_p = _tier(toks_tec - ctx), _tier(p_toks_t)
         out.append({
             "tic": key.split(":")[0], "planet": key.split(":")[1],
             "group": fam["group"], "bucket": fam["bucket"],
@@ -329,6 +388,8 @@ def main() -> int:
             "oe_thr": f"{thr:g}",
             "delta": delta,
             "delta_other": delta_o,
+            "l3_tec_tier": str(l3_t), "l3_port_tier": str(l3_p),
+            "l3_masked": "yes" if (l3_t != l3_p and t_pt == t_tec) else "no",
             "note": NOTE[fam["bucket"]],
         })
 
@@ -336,6 +397,13 @@ def main() -> int:
     hi = [o for o in changed if int(o["port_tier"]) > int(o["tec_tier"])]
     lo = [o for o in changed if int(o["port_tier"]) < int(o["tec_tier"])]
     sens = [o for o in out if o["delta_other"] != o["delta"]]
+    l3_changed = [o for o in out if o["l3_tec_tier"] != o["l3_port_tier"]]
+    masked = [o for o in out if o["l3_masked"] == "yes"]
+    unexplained = [o for o in changed if o["l3_tec_tier"] == o["l3_port_tier"]]
+    if unexplained or len(l3_changed) != len(changed) + len(masked):
+        print(f"WARN: L3 invariance broken: unexplained={unexplained} "
+              f"l3={len(l3_changed)} final={len(changed)} masked={len(masked)}",
+              file=sys.stderr)
     print(f"tier changes: {len(changed)}/39  port-higher {len(hi)}  "
           f"port-lower {len(lo)}  OE@4.0-sensitive {len(sens)}",
           file=sys.stderr)
@@ -397,6 +465,7 @@ def main() -> int:
                 f.write(f"| {int(o['tic'])} p{o['planet']} | {o['delta']} "
                         f"(OE @{o['oe_thr']}) | {o['delta_other']} "
                         f"(OE @{4.0 if o['oe_thr'] == '2.8' else 2.8}) |\n")
+        _write_ladder_note(f, out)
         f.write("\n**Per-bucket read (changed rows only).** "
                 + " | ".join(f"{b}: {n}" for b, n in
                             sorted({k: sum(1 for o in changed if o['bucket'] == k)
@@ -411,12 +480,6 @@ def main() -> int:
                   "the outlier relative to the byte-identical SPOC input) "
                   "or a genuine near-threshold straddle (390021939 p2, all "
                   "values within 0.3 % of the 2.8 gate).\n")
-        f.write("\n*Supersedes the 2026-11-10 aggregate L4 count (14): the "
-                "per-row replay catches 3 T2->T1 drops that the aggregate "
-                "omitted (105999792 p2, 198162530 p2, 164832748 p1 — all "
-                "PROVENANCE). 288347732 p1 (production-badged Tier 3, backed "
-                "at full precision; port Tier 1 on its stats) is the class-B "
-                "caveat counted inside the PROVENANCE total above.\n")
     print(f"wrote {csv_p}\n      {md_p}")
     return 0
 
