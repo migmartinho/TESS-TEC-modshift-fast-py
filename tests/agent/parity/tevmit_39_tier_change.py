@@ -210,6 +210,74 @@ def _tok_str(toks: Set[str]) -> str:
     return " + ".join(show.get(t, t) for t in out) if out else "– (none)"
 
 
+def _agg_dir(tec_tier: str, port_tier: str) -> str:
+    """Tier-change direction for one TCE (port relative to TEC-prod)."""
+    if int(port_tier) > int(tec_tier):
+        return "port higher"
+    if int(port_tier) < int(tec_tier):
+        return "port lower"
+    return "no change"
+
+
+# Fine adjudication bucket -> the 5 issue types used in the package layout.
+ISSUE_GROUP = {
+    "ENGINE-SIDE": "01 engine-side (port gap)",
+    "ENGINE-SIDE (anchor)": "01 engine-side (port gap)",
+    "PROVENANCE": "02 provenance (production input)",
+    "PROVENANCE (anchor)": "02 provenance (production input)",
+    "PROVENANCE (OE)": "02 provenance (production input)",
+    "BORDERLINE (OE)": "03 borderline (OE straddle)",
+    "OE-NOT-RUN (port sentinel)": "04 OE-not-run (port sentinel)",
+    "NO-ASIS (vetted out)": "05 no-asis (vetted out)",
+}
+_ISSUE_ORDER = [
+    "01 engine-side (port gap)",
+    "02 provenance (production input)",
+    "03 borderline (OE straddle)",
+    "04 OE-not-run (port sentinel)",
+    "05 no-asis (vetted out)",
+]
+
+
+def _issue_aggregate(out: List[dict]) -> Dict[str, Dict[str, List[str]]]:
+    """Group TCEs by issue bucket then by tier-change direction."""
+    agg: Dict[str, Dict[str, List[str]]] = {}
+    for o in out:
+        g = ISSUE_GROUP.get(o["bucket"], "other")
+        d = _agg_dir(o["tec_tier"], o["port_tier"])
+        agg.setdefault(g, {}).setdefault(d, []).append(
+            f"{int(o['tic'])} p{o['planet']}")
+    return agg
+
+
+def _write_issuexdir(md, out: List[dict]) -> None:
+    """Append the copy-paste-ready aggregate tables to the Markdown buffer."""
+    agg = _issue_aggregate(out)
+    dirs = ["port higher", "port lower", "no change"]
+    md.write("\n## Aggregate: TCEs by issue bucket and tier-change direction\n\n")
+    md.write("Copy-paste-ready cross-tab (counts). \"port higher\" / "
+             "\"port lower\" = the port's tier relative to the TEC production "
+             "tier for that TCE; \"no change\" = same tier in both.\n\n")
+    md.write("| issue bucket | port higher | port lower | no change | total |\n")
+    md.write("|---|---|---|---|---|\n")
+    for g in _ISSUE_ORDER:
+        if g not in agg:
+            continue
+        row = [len(agg[g].get(d, [])) for d in dirs]
+        md.write(f"| {g} | " + " | ".join(str(n) for n in row)
+                 + f" | {sum(row)} |\n")
+    tot = [sum(len(agg.get(g, {}).get(d, [])) for g in agg) for d in dirs]
+    md.write("| **total** | " + " | ".join(f"**{n}**" for n in tot)
+             + f" | **{sum(tot)}** |\n")
+    md.write("\n### Which TCEs, per issue bucket\n\n")
+    for g in _ISSUE_ORDER:
+        if g not in agg:
+            continue
+        parts = [f"{d}: " + ", ".join(sorted(agg[g].get(d, [])))
+                 for d in dirs if agg[g].get(d)]
+        md.write(f"**{g}** — " + " · ".join(parts) + ".\n\n")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--out-dir", default=os.path.join(REPO, "runs",
@@ -313,6 +381,7 @@ def main() -> int:
             f.write(f"| {int(o['tic'])} p{o['planet']} | {o['bucket']} | "
                     f"Tier {o['tec_tier']} | {o['tec_tokens']} | "
                     f"Tier {o['port_tier']} | {o['port_tokens']} | {d} |\n")
+        _write_issuexdir(f, out)
         if sens:
             f.write(f"\n**OE-threshold sensitivity** (the tier delta flips if "
                     f"the opposite OE gate threshold were in force — i.e. it "
