@@ -210,71 +210,75 @@ def _tok_str(toks: Set[str]) -> str:
     return " + ".join(show.get(t, t) for t in out) if out else "– (none)"
 
 
-def _agg_dir(tec_tier: str, port_tier: str) -> str:
-    """Tier-change direction for one TCE (port relative to TEC-prod)."""
-    if int(port_tier) > int(tec_tier):
-        return "port higher"
-    if int(port_tier) < int(tec_tier):
-        return "port lower"
-    return "no change"
+def _transition(tec_tier: str, port_tier: str) -> str:
+    """Tier transition label, e.g. "T1->T2"."""
+    return f"T{tec_tier}->T{port_tier}"
 
 
 # Fine adjudication bucket -> the 5 issue types used in the package layout.
 ISSUE_GROUP = {
-    "ENGINE-SIDE": "01 engine-side (port gap)",
-    "ENGINE-SIDE (anchor)": "01 engine-side (port gap)",
-    "PROVENANCE": "02 provenance (production input)",
-    "PROVENANCE (anchor)": "02 provenance (production input)",
-    "PROVENANCE (OE)": "02 provenance (production input)",
-    "BORDERLINE (OE)": "03 borderline (OE straddle)",
-    "OE-NOT-RUN (port sentinel)": "04 OE-not-run (port sentinel)",
-    "NO-ASIS (vetted out)": "05 no-asis (vetted out)",
+    "ENGINE-SIDE": "01_engine_side_port_gap",
+    "ENGINE-SIDE (anchor)": "01_engine_side_port_gap",
+    "PROVENANCE": "02_provenance_production_input",
+    "PROVENANCE (anchor)": "02_provenance_production_input",
+    "PROVENANCE (OE)": "02_provenance_production_input",
+    "BORDERLINE (OE)": "03_borderline_threshold_straddle",
+    "OE-NOT-RUN (port sentinel)": "04_oe_not_run_single_parity",
+    "NO-ASIS (vetted out)": "05_no_asis_vetted_out",
 }
 _ISSUE_ORDER = [
-    "01 engine-side (port gap)",
-    "02 provenance (production input)",
-    "03 borderline (OE straddle)",
-    "04 OE-not-run (port sentinel)",
-    "05 no-asis (vetted out)",
+    "01_engine_side_port_gap",
+    "02_provenance_production_input",
+    "03_borderline_threshold_straddle",
+    "04_oe_not_run_single_parity",
+    "05_no_asis_vetted_out",
 ]
+_TRANS_ORDER = ["T1->T1", "T1->T2", "T1->T3", "T2->T1", "T2->T2",
+                "T2->T3", "T3->T1", "T3->T2", "T3->T3"]
 
 
 def _issue_aggregate(out: List[dict]) -> Dict[str, Dict[str, List[str]]]:
-    """Group TCEs by issue bucket then by tier-change direction."""
+    """Group TCEs by issue bucket then by tier transition (TEC tier -> PORT tier)."""
     agg: Dict[str, Dict[str, List[str]]] = {}
     for o in out:
         g = ISSUE_GROUP.get(o["bucket"], "other")
-        d = _agg_dir(o["tec_tier"], o["port_tier"])
-        agg.setdefault(g, {}).setdefault(d, []).append(
+        t = _transition(o["tec_tier"], o["port_tier"])
+        agg.setdefault(g, {}).setdefault(t, []).append(
             f"{int(o['tic'])} p{o['planet']}")
     return agg
+
+
+def _tce_sort_key(label: str) -> Tuple[int, int]:
+    tic, p = label.split()
+    return (int(tic), int(p.lstrip("p")))
 
 
 def _write_issuexdir(md, out: List[dict]) -> None:
     """Append the copy-paste-ready aggregate tables to the Markdown buffer."""
     agg = _issue_aggregate(out)
-    dirs = ["port higher", "port lower", "no change"]
-    md.write("\n## Aggregate: TCEs by issue bucket and tier-change direction\n\n")
-    md.write("Copy-paste-ready cross-tab (counts). \"port higher\" / "
-             "\"port lower\" = the port's tier relative to the TEC production "
-             "tier for that TCE; \"no change\" = same tier in both.\n\n")
-    md.write("| issue bucket | port higher | port lower | no change | total |\n")
-    md.write("|---|---|---|---|---|\n")
+    md.write("\n## Aggregate: TCEs by issue bucket and tier transition "
+             "(TEC tier -> PORT tier)\n\n")
+    md.write("The table below is plain text on purpose: select the block, "
+             "paste into a text editor, and save as `.csv` (rows = issue "
+             "buckets, columns = TEC-production tier -> port-tier "
+             "transition, values = number of TCEs). Zero columns are kept "
+             "so the schema is fixed.\n\n")
+    md.write("| issue_bucket | " + " | ".join(_TRANS_ORDER) + " | total |\n")
+    md.write("|" + "---|" * (len(_TRANS_ORDER) + 2) + "\n")
     for g in _ISSUE_ORDER:
-        if g not in agg:
-            continue
-        row = [len(agg[g].get(d, [])) for d in dirs]
+        row = [len(agg.get(g, {}).get(t, [])) for t in _TRANS_ORDER]
         md.write(f"| {g} | " + " | ".join(str(n) for n in row)
                  + f" | {sum(row)} |\n")
-    tot = [sum(len(agg.get(g, {}).get(d, [])) for g in agg) for d in dirs]
-    md.write("| **total** | " + " | ".join(f"**{n}**" for n in tot)
-             + f" | **{sum(tot)}** |\n")
-    md.write("\n### Which TCEs, per issue bucket\n\n")
+    tot = [sum(len(agg.get(g, {}).get(t, [])) for g in agg)
+           for t in _TRANS_ORDER]
+    md.write("| total | " + " | ".join(str(n) for n in tot)
+             + f" | {sum(tot)} |\n")
+    md.write("\n### Which TCEs, per issue bucket and transition\n\n")
     for g in _ISSUE_ORDER:
         if g not in agg:
             continue
-        parts = [f"{d}: " + ", ".join(sorted(agg[g].get(d, [])))
-                 for d in dirs if agg[g].get(d)]
+        parts = [f"{t}: " + ", ".join(sorted(agg[g][t], key=_tce_sort_key))
+                 for t in _TRANS_ORDER if agg[g].get(t)]
         md.write(f"**{g}** — " + " · ".join(parts) + ".\n\n")
 
 
