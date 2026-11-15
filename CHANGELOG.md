@@ -102,6 +102,14 @@ with two SME‑facing additions:
    equal on both sides); invariant **final⊆L3** verified per row; and the
    Nov‑10 L4→final bridge: 14 + 3 T2→T1 (105999792 p2, 198162530 p2,
    164832748 p1) + class‑B 288347732 p1 = 18.
+ - **Modshift‑only (L3) tier‑flip matrix** — the engine‑parity view of
+   the stage being ported: issue bucket × (TEC modshift‑only tier →
+   PORT modshift‑only tier), 24 off‑diagonal / 15 diagonal = 39 (T1→T2
+   6, T1→T3 1, T2→T1 6, T2→T3 2, T3→T1 2, T3→T2 7), plus per‑bucket
+   per‑transition TCE listings and a ready‑made CSV copy
+   (`tier_change_39_modshift_only.csv` with the `#` metadata header).
+   Differs from the full‑pipeline matrix by exactly the 6
+   context‑masked rows above (3 in T1→T2, 3 in T2→T1).
 
 ## 2026‑11‑14
 

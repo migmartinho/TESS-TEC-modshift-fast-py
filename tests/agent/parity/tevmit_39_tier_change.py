@@ -237,15 +237,30 @@ _TRANS_ORDER = ["T1->T1", "T1->T2", "T1->T3", "T2->T1", "T2->T2",
                 "T2->T3", "T3->T1", "T3->T2", "T3->T3"]
 
 
-def _issue_aggregate(out: List[dict]) -> Dict[str, Dict[str, List[str]]]:
-    """Group TCEs by issue bucket then by tier transition (TEC tier -> PORT tier)."""
+def _issue_aggregate(out: List[dict], src: str = "tec_tier",
+                     dst: str = "port_tier") -> Dict[str, Dict[str, List[str]]]:
+    """Group TCEs by issue bucket then by tier transition (src tier -> dst tier)."""
     agg: Dict[str, Dict[str, List[str]]] = {}
     for o in out:
         g = ISSUE_GROUP.get(o["bucket"], "other")
-        t = _transition(o["tec_tier"], o["port_tier"])
+        t = _transition(o[src], o[dst])
         agg.setdefault(g, {}).setdefault(t, []).append(
             f"{int(o['tic'])} p{o['planet']}")
     return agg
+
+
+def _agg_table_rows(agg: Dict[str, Dict[str, List[str]]]) -> List[str]:
+    """Plain cross-tab rows (identical schema for the md block and the csv)."""
+    lines = ["issue_bucket," + ",".join(_TRANS_ORDER) + ",total"]
+    for g in _ISSUE_ORDER:
+        if g not in agg:
+            continue
+        row = [len(agg.get(g, {}).get(t, [])) for t in _TRANS_ORDER]
+        lines.append(f"{g}," + ",".join(str(n) for n in row) + f",{sum(row)}")
+    tot = [sum(len(agg.get(g, {}).get(t, [])) for g in agg)
+           for t in _TRANS_ORDER]
+    lines.append("total," + ",".join(str(n) for n in tot) + f",{sum(tot)}")
+    return lines
 
 
 def _write_ladder_note(md, out: List[dict]) -> None:
@@ -307,27 +322,18 @@ def _tce_sort_key(label: str) -> Tuple[int, int]:
     return (int(tic), int(p.lstrip("p")))
 
 
-def _write_issuexdir(md, out: List[dict]) -> None:
-    """Append the copy-paste-ready aggregate tables to the Markdown buffer."""
-    agg = _issue_aggregate(out)
-    md.write("\n## Aggregate: TCEs by issue bucket and tier transition "
-             "(TEC tier -> PORT tier)\n\n")
-    md.write("The table below is plain text on purpose: select the block, "
-             "paste into a text editor, and save as `.csv` (rows = issue "
-             "buckets, columns = TEC-production tier -> port-tier "
-             "transition, values = number of TCEs). Zero columns are kept "
-             "so the schema is fixed.\n\n")
-    md.write("| issue_bucket | " + " | ".join(_TRANS_ORDER) + " | total |\n")
-    md.write("|" + "---|" * (len(_TRANS_ORDER) + 2) + "\n")
-    for g in _ISSUE_ORDER:
-        row = [len(agg.get(g, {}).get(t, [])) for t in _TRANS_ORDER]
-        md.write(f"| {g} | " + " | ".join(str(n) for n in row)
-                 + f" | {sum(row)} |\n")
-    tot = [sum(len(agg.get(g, {}).get(t, [])) for g in agg)
-           for t in _TRANS_ORDER]
-    md.write("| total | " + " | ".join(str(n) for n in tot)
-             + f" | {sum(tot)} |\n")
-    md.write("\n### Which TCEs, per issue bucket and transition\n\n")
+def _write_agg_section(md, agg: Dict[str, Dict[str, List[str]]], title: str,
+                       intro: str, which: str) -> None:
+    """Append one copy-paste-ready aggregate: issue bucket x tier transition."""
+    md.write(f"\n## {title}\n\n")
+    md.write(intro)
+    for i, line in enumerate(_agg_table_rows(agg)):
+        if i == 0:
+            md.write("\n| " + line.replace(",", " | ") + " |\n")
+            md.write("|" + "---|" * (len(_TRANS_ORDER) + 2) + "\n")
+        else:
+            md.write("| " + line.replace(",", " | ") + " |\n")
+    md.write(f"\n### Which TCEs, per issue bucket and transition ({which})\n\n")
     for g in _ISSUE_ORDER:
         if g not in agg:
             continue
@@ -427,6 +433,30 @@ def main() -> int:
         w.writeheader()
         w.writerows(out)
 
+    # Ready CSV copy of the modshift-only (L3) transition matrix, with the
+    # standard '#' metadata header.
+    agg_l3 = _issue_aggregate(out, "l3_tec_tier", "l3_port_tier")
+    csv_l3 = os.path.join(args.out_dir, "tier_change_39_modshift_only.csv")
+    with open(csv_l3, "w", encoding="utf-8") as f:
+        f.write("# tier_change_39_modshift_only -- issue bucket x "
+                "(TEC modshift-only tier -> PORT modshift-only tier)\n")
+        f.write(f"# timestamp: {stamp}\n")
+        f.write("# generated_by: tests/agent/parity/tevmit_39_tier_change.py\n")
+        f.write("# parameters: modshift-only (L3) view of the 39-TCE "
+                "difference family\n")
+        f.write("#   TEC  side = production badge modshift tokens minus "
+                "non-modshift context\n")
+        f.write("#   PORT side = the port's own modshift verdicts, "
+                "rank_tces.py L438-553 tier rule\n")
+        f.write("#   off-diagonal = the modshift stage alone would change "
+                f"the tier ({len(l3_changed)} of 39);\n")
+        f.write("#   diagonal = tier-neutral. Full-pipeline (final-tier) "
+                "view:\n")
+        f.write("#   tier_change_39.csv / tier_change_39.md "
+                f"({len(changed)} of 39 off-diagonal).\n")
+        for line in _agg_table_rows(agg_l3):
+            f.write(line + "\n")
+
     md_p = os.path.join(args.out_dir, "tier_change_39.md")
     with open(md_p, "w", encoding="utf-8") as f:
         f.write("# Tier change for the 39-TCE difference family (S14-86, 2-min, paged)\n\n")
@@ -444,7 +474,10 @@ def main() -> int:
                 f"{len(lo)} port-lower. The remaining 39-{len(changed)} are "
                 "tier-neutral (the flipped token is subsumed by co-firing "
                 "tokens, by a context token, or fires on the same tier in both "
-                "pipelines).\n\n")
+                f"pipelines). Isolating the modshift stage itself — "
+                f"modshift-only tiering on both pipelines — "
+                f"**{len(l3_changed)}/39 TCEs change tier**; both views are "
+                "given as copy-paste-ready transition matrices below.\n\n")
         f.write("| TCE | bucket | TEC tier (prod) | TEC tokens (prod) | "
                 "PORT tier | PORT tokens | tier delta |\n")
         f.write("|---|---|---|---|---|---|---|\n")
@@ -453,7 +486,36 @@ def main() -> int:
             f.write(f"| {int(o['tic'])} p{o['planet']} | {o['bucket']} | "
                     f"Tier {o['tec_tier']} | {o['tec_tokens']} | "
                     f"Tier {o['port_tier']} | {o['port_tokens']} | {d} |\n")
-        _write_issuexdir(f, out)
+        _write_agg_section(
+            f, _issue_aggregate(out, "l3_tec_tier", "l3_port_tier"),
+            "Tier flips using MODSHIFT-ONLY tiering (both pipelines) — "
+            "the stage being ported",
+            "TEC side = the production badge's modshift tokens only (the "
+            "non-modshift context tokens, e.g. CenOOT/CenTIC/PDCsummary/"
+            "RpBig/*Planet?, are stripped); PORT side = the port's own "
+            "modshift verdicts. Neither side sees any context, so this "
+            f"isolates exactly the modshift stage: {len(l3_changed)}/39 "
+            "flip (off-diagonal) vs "
+            f"{39 - len(l3_changed)} tier-neutral. It is deliberately "
+            "wider than the full-pipeline view below — "
+            f"{len(masked)} rows flip here but production's context "
+            "tokens pin the final tier equal (named in the "
+            "reconciliation section). Plain text on purpose: select the "
+            "block and save as `.csv` (zero columns kept, fixed schema); "
+            "a ready CSV copy is `tier_change_39_modshift_only.csv`.\n",
+            "modshift-only")
+        _write_agg_section(
+            f, _issue_aggregate(out),
+            "Tier flips under the FULL production tiering (production "
+            "badge tier vs port tier, same context held constant)",
+            "Columns = TEC-production final tier (page badge) -> "
+            f"port final tier (port modshift verdicts + the same "
+            "non-modshift context held constant). This is the "
+            f"operational tier-change count: off-diagonal = "
+            f"{len(changed)}/39, diagonal = {39 - len(changed)}. Plain "
+            "text on purpose: save as `.csv` (zero columns kept, fixed "
+            "schema). Per-TCE detail: tier_change_39.csv.\n",
+            "final tier")
         if sens:
             f.write(f"\n**OE-threshold sensitivity** (the tier delta flips if "
                     f"the opposite OE gate threshold were in force — i.e. it "
@@ -480,7 +542,7 @@ def main() -> int:
                   "the outlier relative to the byte-identical SPOC input) "
                   "or a genuine near-threshold straddle (390021939 p2, all "
                   "values within 0.3 % of the 2.8 gate).\n")
-    print(f"wrote {csv_p}\n      {md_p}")
+    print(f"wrote {csv_p}\n      {csv_l3}\n      {md_p}")
     return 0
 
 
