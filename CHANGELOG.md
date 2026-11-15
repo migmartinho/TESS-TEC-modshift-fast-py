@@ -10,6 +10,75 @@ disallowed (AGENTS.md).
 
 ---
 
+## 2026‑11‑15
+
+### SME close‑out package — 39‑TCE difference family, grouped by issue type (S14‑86, 2‑min)
+
+*Findings / packaging only — no engine changed (diagnose‑only; `code/`,
+`doc/` read‑only; suspected TEC quirks reported, not modified).*
+
+The SME close‑out for the 1k parity adjudication is delivered under
+`runs/sme_family39_20261114/` (git‑ignored disk artifact; the committed
+artifacts are the two scripts below). The 39 are organized **by issue
+type** for per‑issue SME showcases, each group with its own README
+(description, "how to showcase" with named example TCEs, index table) and
+each TCE with a self‑contained directory (copied PDFs — the tree travels
+standalone):
+
+- `01_engine_side_port_gap/` — **5** (102161004* · 117262738 · 21024436 ·
+  219865888 · 1200080841; * anchor) — genuine port‑vs‑TEC
+  secondary/sigsec engine differences (root‑cause: 3 transit‑window [
+  Issue‑1], 2 secondary‑localization on the flat chi2 valley).
+  **117262738 p1 and 1200080841 p1 (both T2→T3) are the only
+  port‑attributable tier changes in the family.**
+- `02_provenance_production_input/` — **27** — as‑is TEC (unmodified code,
+  byte‑identical SPOC input) tracks the port; the production page ran on a
+  different input state (21 Uniq/HasSec flips incl. anchor 288347732, whose
+  Tier‑3 badge is backed at full precision, + 6 OE value straddles with
+  port OE == C++ OE to ≤0.3 %).
+- `03_borderline_threshold_straddle/` — **1** (390021939 p2) — all three
+  engines within 0.3 % of the 2.8 OE gate (T1→T2 at 2.8 only).
+- `04_oe_not_run_single_parity/` — **5** — single‑parity light curves; the
+  port's honest "not run" sentinel vs the production stale‑tdepth artifact
+  (see `five_no_oddeven_report.md`). Note: for 420113351 p5 the as‑is
+  chain itself stopped at `ses_mes` on this input (no as‑is report by
+  design).
+- `05_no_asis_vetted_out/` — **1** (219886144 p1) — the as‑is chain was
+  vetted out on the identical input (T3→T1 delta is context, not a port
+  defect).
+
+Key numbers (re‑measured this session; supersedes the 2026‑11‑10 L4 count
+of 14 — the per‑row replay catches 3 T2→T1 drops the aggregate omitted,
+105999792 p2 · 198162530 p2 · 164832748 p1):
+
+- **Tier impact (item 2),** `tests/agent/parity/tevmit_39_tier_change.py`
+  (tier rule `code/rank_tces.py` L438‑553 replayed with the port's own
+  verdicts; context tokens held constant from the production badge; OE
+  gate 2.8, or 4.0 where the production OE token fired above 4.0):
+  **18/39 (2.9 % of the 612 paged) TCEs end in a different Tier — 6
+  port‑higher (198416052, 219851336, 219785632, 390021939, 117262738,
+  1200080841), 12 port‑lower.** Only 2 of the 18 are port‑attributable
+  (the ENGINE‑SIDE pair above); the rest are production‑input effects or
+  documented edge cases. 2 deltas depend on the OE gate (219785632 p1,
+  390021939 p2 — the latter's SPOC SNR = 7.5 resolves to 2.8).
+  Output: `tier_change_39.{md,csv}` (CSV with `#` metadata header).
+- **As‑is fam12 batch (local TEC reports for the 12 OE rows).**
+  `code/tec_chain_wrapper.py --nproc 12 --no-skyline`,
+  `runs/tec_asis_fam12_20261114/` (wall 3.8 h): **11/12 OK, 0 vetted‑out,
+  1 error** — 420113351 p5 failed at `ses_mes` (rc=None) after 14 457 s.
+  All 11 as‑is reports are now in the package (37/39 TCEs have port +
+  as‑is + production).
+- **Packager (item 3),** `tests/agent/batches/sme_family39_assemble.py` —
+  idempotent; maps each TCE to its issue‑type group from the adjudication
+  bucket, copies the report sets (port alt/med PDFs + stats.json, as‑is
+  alt/med PDFs, TEV/MIT production PDF), and writes the group + per‑TCE
+  READMEs. Run it after any new as‑is jobs land.
+- **OE not‑run SME write‑up (item 4),** `five_no_oddeven_report.md`.
+- **Relative‑error tail framing (item 5),** `tail_framing.md` (median
+  absolute error 0.66 ppm in the >100 % band; |value|>5 cells: 71 % within
+  1 %, 0 % >100 %; prod/ih ratio ≈ 1.0; verdict ladder 573/612 → 39 → 18
+  → 2).
+
 ## 2026‑11‑14
 
 ### C++ engine oracle — the 5 ENGINE‑SIDE + the 7 OE value‑band straddles, adjudicated (SUMMARY §4.5, §4.6)
