@@ -111,6 +111,34 @@ with two SME‑facing additions:
    Differs from the full‑pipeline matrix by exactly the 6
    context‑masked rows above (3 in T1→T2, 3 in T2→T1).
 
+### Per‑statistic relative‑error figures, broken up by magnitude range (SME companion set)
+
+*User‑requested extension of the existing rel‑error figure set: the same
+15 per‑statistic figures, but the per‑branch panel now shows the relative‑
+error profile across the 5 `tail_framing` error bands separately for each
+statistic‑magnitude range (the table's rows: 0 / <1 / 1–5 / ≥5).*
+
+ - **Generator:** `tests/agent/parity/onek_tevmit_relerror_magband_figs.py`.
+   Outputs (git‑ignored ``runs/`` artifacts in
+   `runs/relerror_1k_tevmit_20261109/`): 15 figures
+   `figures/onek_tevmit_fullprec_relerror_magband_<Stat>.png` +
+   `onek_tevmit_fullprec_relerror_magband_counts.csv`
+   (`#` metadata header + actual header row).
+ - **Design:** same layout/conventions as the existing set (alt over med
+   per statistic, per‑branch stats block, count‑labeled points, y =
+   SPOC TCE count). X‑axis = the 5 error bands (tail_framing columns);
+   one curve per magnitude range, distinguished by **line style + marker
+   + neutral shade** — in this figure set color semantics are reserved
+   for the error bands, so magnitudes are carried by style (also
+   print‑safe in grayscale). The `mag=0` curve's 'both engines 0'
+   (trivial‑agreement) part is shown in each stats block, with the
+   denominator‑zero caveat footnoted.
+ - **Data integrity:** band column totals asserted equal to
+   `tail_framing.md` (12 633 / 2 861 / 778 / 1 864 / 217); each magnitude
+   row cross‑checked cell‑for‑cell against that table (rows 674 /
+   4 222 / 6 834 / 6 623; grand total 18 353 paged cells) — ALL‑OK.
+ - `tail_framing.md` (SME slide bullet 3) now points at the figure set.
+
 ## 2026‑11‑14
 
 ### C++ engine oracle — the 5 ENGINE‑SIDE + the 7 OE value‑band straddles, adjudicated (SUMMARY §4.5, §4.6)
