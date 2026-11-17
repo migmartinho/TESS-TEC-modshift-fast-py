@@ -10,6 +10,40 @@ disallowed (AGENTS.md).
 
 ---
 
+## 2026‑11‑16
+
+### Per‑statistic full relative‑error histograms, banded by statistic magnitude (SME companion set v2)
+
+*User‑requested revision of the 2026‑11‑15 magband set: keep the **full‑histogram**
+style of the preferred ``…_relerror_onlyrel_*.png`` set (fine log‑ish bins
+−inf…inf, green |value| ≤1 % / amber ≤10 % / red >10 %, count‑labeled, x‑axis
+zoomed to the data), but **broken up by statistic magnitude** — min of the two
+engines' |values|, banded 0 / <1 / 1–5 / ≥5 (same rows as the
+tail_framing table) — so the zero‑floor story reads directly off each figure:
+the top row (near‑zero magnitude) holds the large‑relative‑error tails, the
+large‑magnitude rows stay tight.  Layout: 4 magnitude rows (small → large, top
+→ bottom) × 2 page columns (alt | med) per statistic; per‑panel stats line
+(n, ≤1 % / ≤10 % / >10 % shares, both‑zero / denom‑zero counts for the "0"
+row).*
+
+ - **Generator:** `tests/agent/parity/onek_tevmit_relerror_magband_fullhist.py`
+   (reuses the exact `REL_EDGES` / severity hex codes of
+   ``inhouse/relerror_report.py`` and the magnitude predicates of the
+   11‑15 magband script).  Outputs (git‑ignored ``runs/`` artifacts in
+   `runs/relerror_1k_tevmit_20261109/`): 15 figures
+   `figures/onek_tevmit_fullprec_relerror_magband_fullhist_<Stat>.png` +
+   `onek_tevmit_fullprec_relerror_magband_fullhist_counts.csv`
+   (`#` metadata header: stat × branch × band × bin counts, with
+   both‑zero / denom‑zero flag rows per band; bucket format `[lo..hi)` keeps
+   every CSV field comma‑free).
+
+ - **Data integrity:** severity‑class totals (≤1 % / (1, 10] % / >10 % =
+   12 633 / 3 639 / 2 081) asserted against the `tail_framing.md` grand band
+   sums at every regeneration (18 353 paged cells).  In‑session cross‑check:
+   all 120 (stat × branch × magnitude band) keys × 3 cumulative thresholds
+   agree cell‑for‑cell with the 11‑15 magband counts CSV and with the
+   per‑cell table — 0 mismatches.
+
 ## 2026‑11‑15
 
 ### SME close‑out package — 39‑TCE difference family, grouped by issue type (S14‑86, 2‑min)
