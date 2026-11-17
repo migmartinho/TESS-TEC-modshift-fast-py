@@ -10,6 +10,33 @@ disallowed (AGENTS.md).
 
 ---
 
+## 2026‑11‑17
+
+### Local‑TEC vs port tier on the 28 provenance TCEs: verified, no tier difference
+
+*User question: "going with the local TEC modshift results and comparing to
+the port, would there be any tier assignment differences?"  Answer: **no** —
+verified, not argued.  New audit
+`tests/agent/parity/onek_28prov_asis_vs_port_tier.py` re‑derives the fired
+tier tokens for all 28 provenance TCEs (27‑decisive PROVENANCE incl. anchor +
+6 PROVENANCE (OE) + 1 NO‑ASIS) from the as‑is jobs' own `spoc_modshift_*.txt`
+pass‑test flag columns (UniqAlt/UniqDV ← primaryGd; hasSec‑alt/‑med ←
+secondaryGd+override; OE‑alt/‑med ← sigoe vs 2.8/4.0 per the row's `oe_thr`;
+4 of the 27 read from `jobs_retry4/` after the original SES timeouts),
+compared with the port tokens of `runs/sme_family39_20261114/
+tier_change_39.csv` under the `rank_tces.py` L436-554 waterfall (context
+tokens held constant on both sides, same convention as that table).
+Result: 23/27 identical token sets AND tier; 4/27 one boundary token
+straddle, all tier‑neutral (120422248 p2: port OE‑alt 2.851 > 2.8 > as‑is
+2.42; 274696349 p1: port 2.838 > 2.8 > as‑is 2.79 — production 2.53/2.33
+on the as‑is side; 324596129 p1 + 358018612 p1: port's extra hasSec‑alt on
+the non‑flipped alt branch); 219886144 p1: no local‑TEC page
+(flux‑triage `ses2MesFail`) → no local tier vs port T1 (gate‑level).
+Summary note recorded in `runs/relerror_1k_tevmit_20261109/SUMMARY.md` next
+to the 27‑family bucket table.*
+
+---
+
 ## 2026‑11‑16
 
 ### DVT‑run per‑target layout, magstep‑figs v3 rework, and 5‑TCE doc correction
