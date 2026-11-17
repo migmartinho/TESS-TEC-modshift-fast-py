@@ -12,6 +12,62 @@ disallowed (AGENTS.md).
 
 ## 2026‑11‑16
 
+### Per‑statistic+page relative‑error figures: all magnitude bands as step curves in one panel
+
+*User‑requested third rendering of the 1k relative‑error cells (supersedes the
+layouts of the two earlier sets, same data and same bin/severity
+conventions): **one figure per statistic + page (alt/med)** — 30 figures —
+holding **all** statistic‑magnitude bands (0 / <1 / 1–5 / ≥5, min of the two
+engines' |values|) in the **same panel** as separate **step curves**
+(color + line style + marker, grayscale‑safe — no filled bars), with the
+severity structure drawn as light shaded regions + vertical guides at
+±1 % / ±10 % / ±100 % (|rel| ≤ 1 % unshaded, 1–10 % light amber `#d9a441`,
+> 10 % light red `#c25b4e`), so the near‑zero‑magnitude band's wide relative‑
+error tails are seen on the same axis as the large‑magnitude band's tight
+core.  Per‑band monospace stats lines (n, ≤1 % / ≤10 % / >10 % shares; the
+band‑0 line also lists both‑zero — plotted at 0 % — and denominator‑zero
+cells, whose relative error is undefined by construction) replace the
+per‑panel lines of the v2 set.*
+
+ - **Generator:** `tests/agent/parity/onek_tevmit_relerror_magstep_figs.py`.
+   Outputs (git‑ignored ``runs/`` artifacts in
+   `runs/relerror_1k_tevmit_20261109/`): 30 figures
+   `figures/onek_tevmit_fullprec_relerror_magstep_<Stat>_<alt|med>.png`
+   (no new CSV — the bin×band counts are the content of the existing
+   `onek_tevmit_fullprec_relerror_magband_fullhist_counts.csv`).
+
+ - **Conventions:** bins = `REL_EDGES` of `inhouse/relerror_report.py`
+   (−inf…+inf, 17 bins); x‑axis zoomed to the occupied bins plus one empty
+   neighbor; severity regions/guides are mapped onto the bin‑index axis of
+   the zoomed window (each `REL_EDGES` edge resolves to its boundary index;
+   the 100 % guides sit inside the [50, inf) tail bins); xticks every edge
+   when the window is ≤ 9 bins, every other edge otherwise.
+
+ - **Data integrity (checked on every regeneration):** per (statistic,
+   branch) defined + both‑zero + denom‑zero = 612 paged cells;
+   severity‑class totals ≤1 % / (1, 10] % / >10 % = **12 633 / 3 639 /
+   2 081** (the `tail_framing.md` grand band sums 12 633 / 2 861 / 778 /
+   1 864 / 217 remapped).
+
+### Run README for `runs/relerror_1k_tevmit_20261109/`
+
+*New `README.md` indexing the run (population accounting: 612 both‑paged /
+81 silent / 250 flux‑triage no‑pass / 57 unfiled Tier‑3; cell model; the
+12 633 / 3 639 / 2 081 severity totals), all four figure sets (generators,
+conventions, regeneration commands, integrity checks), the data tables —
+and two deep‑dive sections: **(a) the 5 TCEs with no in‑house modshift page**
+(193627658 p5, 374963778 p1, 359677968 p1, 455896112 p1, 102223217 p3) with
+the mechanism‑level why — Gate A "flat/zero‑depth model" (trapezoid fit has
+no statistically resolvable in‑transit structure: sub‑noise 411 ppm / 297 ppm
+dips, the unphysical 66.7 %‑of‑flux "transit" artifact, and the 1260 ppm
+dip that is flat on *both* input batches i.e. a shape/coherence problem, not
+a depth problem) and Gate B "no in‑transit points for the fitted
+trapezoid" (102223217 p3: 6214 ppm but only 4 transits in S14‑86) — plus the
+C++‑reference and production corroboration (all five are agreed
+no‑signal cases, not regressions); **(b) the 57 unfiled Tier‑3 TCEs**
+(a filing‑side choice, not a data veto: all PASS flux triage, identical to
+the 193 filed Tier‑3 rows in every 1k‑table column).*
+
 ### Per‑statistic full relative‑error histograms, banded by statistic magnitude (SME companion set v2)
 
 *User‑requested revision of the 2026‑11‑15 magband set: keep the **full‑histogram**
