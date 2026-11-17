@@ -29,10 +29,16 @@ the dominance shift between bins is exactly the story, and nothing needs
 to be explained.  Conventions:
 
 * magnitude band  = min of the two engines' |values| (0 / <1 / 1--5 / >=5,
-  the ``tail_framing.md`` rows; an engine value of 0 or missing -> band 0;
-  band-0 cells with a defined relative error are always exactly -100 %,
-  i.e. in-house = 0 while TEC > 0, so band 0 shows as a single spike in
-  the (inf, -50] bin);
+  the ``tail_framing.md`` rows; an engine value of 0 or missing -> band 0).
+  Band 0 carries two defined sub-populations (measured 2026-11-17 on the
+  cells CSV; 589 + 85 of its 674 defined cells): the both-zero cells (TEC
+  and in-house both print 0; ``relerror_report.py`` defines their relative
+  error as exactly 0.0 -> the central bin) and the in-house = 0 / TEC > 0
+  cells (relative error = (0 - TEC)/TEC -> exactly -100 % -> the
+  (-inf, -50] bin) -- so band 0 shows TWO spikes: a dominant one at 0 %
+  (trivial agreement, ~87 %) and a smaller one at -100 % (~13 %).  The 7
+  cells where TEC itself prints 0 are the denom-zero class (relative error
+  undefined) and never enter band 0's histogram;
 * curves are *histogram step outlines* (no filled bars) on the shared
   ``REL_EDGES`` (inf ... +inf) of ``inhouse/relerror_report.py``; x-axis
   zoomed to the occupied bins plus one empty neighbor of headroom;

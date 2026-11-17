@@ -248,9 +248,10 @@ def make_figure(s: str, grid_sb: Dict[str, Dict[int, List[int]]],
         ax.set_xlim(-0.45, len(BANDS) - 0.55)
     fig.text(
         0.5, 0.030,
-        "'0 (either engine = 0)' cells have a denominator-zero relative "
-        "error (unbounded by construction); the 'both engines 0' part of "
-        "that curve is the trivial-agreement count in the stats blocks.",
+        "'0 (either engine = 0)' row: the both-engines-0 part (relative "
+        "error defined as 0 %) sits in the <= 1 % column; the in-house = 0 "
+        "part (relative error exactly -100 %) in the 10-100 % column.  "
+        "TEC = 0 cells (relative error undefined) are not counted.",
         ha="center", va="bottom", fontsize=8, style="italic", color="#555555")
     path = os.path.join(outdir,
                         f"onek_tevmit_fullprec_relerror_magband_{name}.png")

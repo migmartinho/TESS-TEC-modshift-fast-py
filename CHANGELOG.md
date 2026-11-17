@@ -12,6 +12,27 @@ disallowed (AGENTS.md).
 
 ## 2026‑11‑17
 
+### Band-0 wording corrected (supersedes the "single −100 % spike" claim)
+
+*While answering "where did the tail_framing magnitude × error-band table
+come from?" the cells-CSV measurement (2026-11-17, from
+`runs/relerror_1k_tevmit_20261109/onek_tevmit_fullprec_relerror_cells.csv`)
+showed the earlier band-0 wording was wrong: band 0 holds **589 both-zero**
+cells (TEC and in-house both print 0; `inhouse/relerror_report.py` defines
+their relative error as exactly 0.0 → central bin; 87 % of the band's 674
+defined cells) **plus 85 in-house = 0 / TEC > 0 cells** at exactly −100 %
+(80 in the 10–100 % band, 5 tip just over by float rounding); the genuine
+`denom_zero` class (TEC = 0, relative error undefined) is the 7 cells
+**excluded** from the table (18 353 = 18 360 − 7), not the 85.  Corrected:
+the v3 magstep docstring, `runs/relerror_1k_tevmit_20261109/README.md` §3.4
+(incl. the Ter ≥5-band note, which now credits its 12.3 % to 40 real
+large-value disagreements, both engines at |value| ≥ 5, e.g. 171510762-p1
+med tec 10.38 vs ih 23.42), the v1 magband in-figure footnote (15 figures
+regenerated), and the `runs/sme_family39_20261114/tail_framing.md` note.
+The figures themselves were always plotting the data correctly — only the
+prose was wrong (the claim first entered the docs with the v3 polish,
+commit b578235).*
+
 ### Local‑TEC vs port tier on the 28 provenance TCEs: verified, no tier difference
 
 *User question: "going with the local TEC modshift results and comparing to
