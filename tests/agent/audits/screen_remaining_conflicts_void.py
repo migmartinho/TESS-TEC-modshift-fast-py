@@ -60,7 +60,7 @@ def main() -> int:
     for tic, pn in todo:
         t16 = tic.rjust(16, "0")
         for fx in ("alt", "med"):
-            p = os.path.join(RD, f"{t16}_S14-86_2min",
+            p = os.path.join(RD, "per-target-results", f"{t16}_S14-86_2min",
                              f"dvt_{t16}_p{pn}_{fx}.stats.json")
             if not os.path.exists(p):
                 continue

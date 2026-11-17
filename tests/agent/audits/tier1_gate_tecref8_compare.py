@@ -77,7 +77,7 @@ def tec_values(tic: str, pn: int, fx: str) -> dict | None:
 
 def inhouse_values(tic: str, pn: str, fx: str) -> dict | None:
     t16 = tic.rjust(16, "0")
-    p = os.path.join(INH, f"{t16}_S14-86_2min",
+    p = os.path.join(INH, "per-target-results", f"{t16}_S14-86_2min",
                      f"dvt_{t16}_p{pn}_{fx}.stats.json")
     if not os.path.exists(p):
         return None

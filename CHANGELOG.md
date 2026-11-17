@@ -12,6 +12,52 @@ disallowed (AGENTS.md).
 
 ## 2026‑11‑16
 
+### DVT‑run per‑target layout, magstep‑figs v3 rework, and 5‑TCE doc correction
+
+*Three user‑requested changes.  (1) Layout: the 968 per‑target folders of
+`runs/inhouse_1k_s14_86_dvt_2026‑11‑08/` moved under a new
+`per‑target‑results/` subfolder (9 non‑target top‑level files untouched);
+every in‑repo reader of that run was patched to the same layout
+(`tests/agent/parity/{tevmit_1k_adjudicate,tevmit_1k_relerror_tables,
+tevmit_1k_extract_15stats,tevmit_1k_value_tail_diagnosis,
+cpp_oracle_2tce}.py`, `tests/agent/audits/{tier1_gate_tecref8_compare,
+screen_remaining_conflicts_void,tier1_gate_decompose}.py`,
+`tests/agent/batches/onek_dvt_parity_run.py` incl. its writer outdir +
+docstrings; `runs/inhouse_1k_s14_86_dvt_2026‑11‑08/SUMMARY.md` §5 artifact
+list updated).  (2) Figures: `onek_tevmit_relerror_magstep_figs.py` reworked
+to **v3** per feedback — the explanatory text above/below the plot (two
+subtitle lines, the per‑band stats table, two footnotes) is removed; the
+legend sits just above the axis; and each magnitude band's histogram is now
+**share‑normalized** (share of that band's own defined cells, 0–100 %) so
+"large relative error concentrates in the small‑magnitude range" reads
+directly off the curves — small bands spread into the |rel| > 10 % tails
+while the ≥5 band concentrates in the central bins.  All 30 figures
+regenerated; both integrity checks green (612/cell accounting;
+12 633 / 3 639 / 2 081 severity totals); Ter_alt, DMM_alt, FA1_med
+visually verified.  (3) Documentation corrected from measured evidence
+(collected 2026‑11‑16): the previous "shallow / sub‑noise" framing of the 5
+no‑summary TCEs was disproven for 3 of 5.  The legacy 2026‑11‑05
+LC‑fallback batch **paged** 193627658 p5, 374963778 p1, and 359677968 p1
+with **degenerate fits pinned at exactly the 10×‑seed depth bound**
+(`depth_bound_max_seed_fac: 10.0` — fitted depths 4113 / 6.67e6 / 2967 ppm,
+sigpri 165 / 121 / 79.8, sigma ≥ tdepth on all three), i.e. the fit latched
+each star's multi‑percent non‑transit (EB‑like) structure instead of the
+SPOC dip; 455896112 p1 is flat in both batches; 102223217 p3 is Gate B
+("no in‑transit points") with only 4 transits in S14‑S86.  Folded‑npy
+measurements give median |deviation| 2.2–96.7 % on these light curves vs
+0.33–1.67 % in shallow‑fit control TCEs that page fine at equal or smaller
+SPOC depths (158 paged rows < 411 ppm, sigpri ≈ 13–140) — the discriminator
+is dip‑vs‑baseline contrast, not absolute depth.  374963778 p1 =
+deep eclipsing‑binary‑like candidate (TEC flux‑triage also vetoes).
+Corrected: `runs/relerror_1k_tevmit_20261109/README.md` (§4 rewritten,
+§1 zero‑class wording, §3.4 v3 description, §5 wording; §4 now cites the
+legacy‑batch log + npy evidence), `runs/inhouse_1k_s14_86_dvt_2026‑11‑08/
+SUMMARY.md` §3 (correction note + per‑TCE batch‑by‑batch table + mechanism),
+and `NO_STATS_NOTES` in `tests/agent/parity/tevmit_1k_relerror_tables.py`.
+The "not a port regression" conclusion stands and is now better supported:
+port (DVT), C++ reference, legacy batch, and TEC production all agree on no
+page / no resolvable in‑transit dip for all five.*
+
 ### Per‑statistic+page relative‑error figures: all magnitude bands as step curves in one panel
 
 *User‑requested third rendering of the 1k relative‑error cells (supersedes the

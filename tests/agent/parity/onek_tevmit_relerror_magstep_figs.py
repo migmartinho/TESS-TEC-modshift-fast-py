@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Relative-error histograms as magnitude-colored step curves — one figure
-per statistic + page (alt/med).
+"""Relative-error share curves by statistic magnitude band — one figure
+per statistic + page (alt/med).  v3, 2026-11-16.
 
-User-requested third rendering of the 1k relative-error cells (supersedes
-the layout of the two earlier sets, which keep the data identical):
+User-requested third rendering of the 1k relative-error cells; supersedes
+the layout of the two earlier sets (data identical):
 
 * ``relerror_onlyrel_*.png`` (``inhouse/relerror_report.py``) — full
   histogram per branch;
@@ -11,37 +11,53 @@ the layout of the two earlier sets, which keep the data identical):
   the 5 error bands per magnitude range.
 
 Here: **one figure per (statistic, branch)** — 15 stats x 2 pages = 30
-figures — holding **all** statistic-magnitude bands in the SAME panel as
-separate **step curves** (one per band), so the near-zero-magnitude band's
-wide tails are visible *in the same axis* as the large-magnitude band's
-tight core.  Conventions:
+figures — holding **all** statistic-magnitude bands in the SAME panel.
 
-* magnitude band  = min of the two engines' |values| (0 / <1 / 1–5 / ≥5,
-  the ``tail_framing.md`` rows; an engine value of 0 or missing -> band 0);
-* curves are *histogram step outlines* (no filled bars): binning on the
-  shared ``REL_EDGES`` (−inf … inf) of ``inhouse/relerror_report.py``,
-  x-axis zoomed to the occupied bins plus one empty neighbor of headroom;
-* the severity classes of the onlyrel set are NOT bar colors here — instead
-  light-shaded regions + vertical guides mark the |rel| = 1 % and 10 %
-  boundaries (and a 100 % guide line): |rel| ≤ 1 % unshaded,
-  1 % < |rel| ≤ 10 % light amber, |rel| > 10 % light red;
-* bands are carried by color AND line style + marker (print-safe in
-  grayscale): 0 dotted, <1 dashed, 1–5 dash-dotted, ≥5 solid;
-* per-band stats line (n, ≤1 % / ≤10 % / >10 % shares; the band-0 line also
-  lists both-zero — plotted at 0 % — and denominator-zero cells, whose
-  relative error is undefined by construction and excluded from all curves).
+Design (v3, per 2026-11-16 feedback): the figure must read as
+"large relative errors concentrate in the small-magnitude range" without
+explanatory chrome.  It does so by **share-normalizing** each band: every
+band's histogram is expressed as the **share of that band's own defined
+cells** (0-100 %) in each relative-error bin, so
+
+* the near-zero-magnitude bands (``mag < 1``, ``mag 1-5``) visibly split
+  their cells across the wide |rel| tails, while
+* the large-magnitude bands (``|value| >= 5``) concentrate nearly all of
+  their cells in the central <=1 % / <=10 % bins,
+
+i.e. the same relative-error axis, but each band on its own 100 % scale --
+the dominance shift between bins is exactly the story, and nothing needs
+to be explained.  Conventions:
+
+* magnitude band  = min of the two engines' |values| (0 / <1 / 1--5 / >=5,
+  the ``tail_framing.md`` rows; an engine value of 0 or missing -> band 0;
+  band-0 cells with a defined relative error are always exactly -100 %,
+  i.e. in-house = 0 while TEC > 0, so band 0 shows as a single spike in
+  the (inf, -50] bin);
+* curves are *histogram step outlines* (no filled bars) on the shared
+  ``REL_EDGES`` (inf ... +inf) of ``inhouse/relerror_report.py``; x-axis
+  zoomed to the occupied bins plus one empty neighbor of headroom;
+* severity structure: light-shaded regions + vertical guides mark the
+  |rel| = 1 % and 10 % boundaries (and a 100 % guide line): |rel| <= 1 %
+  unshaded, 1 % < |rel| <= 10 % light amber, |rel| > 10 % light red;
+* bands are carried by color AND line style (print-safe in grayscale):
+  0 dotted, <1 dashed, 1--5 dash-dotted, >=5 solid; markers on every
+  non-empty bin;
+* chrome kept to a one-line title and a 4-item legend above the axis;
+  no per-band stats text and no footnote explanations.
 
 Data: ``onek_tevmit_fullprec_relerror_cells.csv`` (paged rows), exactly as
-the two earlier sets.  Exact bin × band counts live in
+the two earlier sets.  The **absolute** bin x band counts live in
 ``onek_tevmit_fullprec_relerror_magband_fullhist_counts.csv`` (shared
-companion CSV; this figure set adds no new table).
+companion CSV; this figure set adds no new table and discards no cell --
+the shares only rescale each band's row of that CSV).
 
-Integrity checks (always run):
+Integrity checks (always run, on the shares' denominators = raw cell
+counts):
 * per (statistic, branch): defined + both-zero + denom-zero = 612 paged
   cells;
 * severity-class totals over the 30 figures = 12 633 / 3 639 / 2 081
   (the ``tail_framing.md`` grand band sums 12 633 / 2 861 / 778 / 1 864
-  / 217 remapped onto ≤1 % / (1, 10] % / >10 %).
+  / 217 remapped onto <=1 % / (1, 10] % / >10 %).
 
 Outputs (git-ignored ``runs/`` disk artifacts in
 ``runs/relerror_1k_tevmit_20261109/``):
@@ -85,31 +101,31 @@ BRANCHES = ("alt", "med")
 
 _INF = float("inf")
 
-# Relative-% histogram edges — IDENTICAL to inhouse/relerror_report.py, so
+# Relative-% histogram edges -- IDENTICAL to inhouse/relerror_report.py, so
 # the step curves sit on the same bins as the onlyrel set's bars.
 REL_EDGES: Tuple[float, ...] = (
     -_INF, -50.0, -20.0, -10.0, -5.0, -2.0, -1.0, -0.5, -0.1, 0.1,
     0.5, 1.0, 2.0, 5.0, 10.0, 20.0, 50.0, _INF,
 )
 
-# Severity guide boundaries (the onlyrel set's ≤1 % / ≤10 % / >10 % split).
+# Severity guide boundaries (the onlyrel set's <=1 % / <=10 % / >10 % split).
 _SEV_MID = "#d9a441"   # 1 % < |rel| <= 10 % (same hex as the onlyrel set)
 _SEV_TAIL = "#c25b4e"  # |rel| > 10 %
 
 # Statistic magnitude bands = rows of tail_framing.md (same predicates as
 # the magband companion set), ordered small -> large.  Each band carries a
-# color AND a line style / marker so the set survives grayscale printing.
-# (label, predicate, color, linestyle, marker)
-MAG_BANDS: List[Tuple[str, Callable[[float], bool], str, str, str]] = [
-    ("0 (either engine = 0)", lambda m: m == 0.0, "#000000", "dotted", "o"),
-    ("0 < |value| < 1", lambda m: 0.0 < m < 1.0, "#1f77b4", "dashed", "s"),
-    ("1 <= |value| < 5", lambda m: 1.0 <= m < 5.0, "#2ca02c", "dashdot", "^"),
-    ("|value| >= 5", lambda m: m >= 5.0, "#d62728", "solid", "D"),
+# color AND a line style so the set survives grayscale printing.
+# (label, predicate, color, linestyle)
+MAG_BANDS: List[Tuple[str, Callable[[float], bool], str, str]] = [
+    ("0 (either engine = 0)", lambda m: m == 0.0, "#000000", "dotted"),
+    ("0 < |value| < 1", lambda m: 0.0 < m < 1.0, "#1f77b4", "dashed"),
+    ("1 <= |value| < 5", lambda m: 1.0 <= m < 5.0, "#2ca02c", "dashdot"),
+    ("|value| >= 5", lambda m: m >= 5.0, "#d62728", "solid"),
 ]
-MAG_SHORT = ("mag 0 (either = 0)", "mag < 1", "mag 1-5", "mag >= 5")
+MAG_SHORT = ("mag 0", "mag < 1", "mag 1-5", "mag >= 5")
 
 # tail_framing.md grand band totals (18 353 paged cells) remapped onto the
-# 3 severity classes — drift check at regeneration time.
+# 3 severity classes -- drift check at regeneration time.
 _EXPECTED_SEV_TOTALS = (12633, 2861 + 778, 1864 + 217)
 _PAGED_PER_CELL = 612  # paged TCEs of the 1k set (same for every stat/branch)
 
@@ -151,7 +167,7 @@ def collect(rows: List[Dict[str, str]]
     data = {s: {b: {"v": [[] for _ in MAG_BANDS],
                     "bz": [0] * len(MAG_BANDS),
                     "dz": [0] * len(MAG_BANDS)}
-             for b in BRANCHES} for s in STAT_ORDER}
+              for b in BRANCHES} for s in STAT_ORDER}
     for r in rows:
         s = r["stat"]
         if s not in data:
@@ -190,64 +206,27 @@ def collect(rows: List[Dict[str, str]]
     return data
 
 
-def _band_line(vals: List[float], bz: int, dz: int) -> str:
-    """One monospace stats line for a magnitude band."""
-    n = len(vals)
-    lab = f"n={n:4d}"
-    if n == 0:
-        s = f"{lab}   (no defined relative-error cells)"
-        if bz or dz:
-            s += f"   both-zero {bz} | denom-zero {dz}"
-        return s
-    a = np.abs(np.asarray(vals, dtype=float))
-    le1 = int((a <= 1.0).sum())
-    le10 = int((a <= 10.0).sum())
-    gt10 = n - le10
-    s = (f"{lab}   <=1% {le1} ({100.0 * le1 / n:.0f}%)   "
-         f"<=10% {le10} ({100.0 * le10 / n:.0f}%)   "
-         f">10% {gt10} ({100.0 * gt10 / n:.0f}%)")
-    if bz or dz:
-        s += f"   both-zero {bz} | denom-zero {dz}"
-    return s
-
-
 def make_figure(s: str, b: str, data_sb: Dict[str, object],
                 outdir: str) -> str:
-    """One figure: all magnitude bands as step curves on one axis."""
+    """One figure: all magnitude bands as **share-normalized** step curves.
+
+    Each band's histogram is divided by its own number of defined cells, so
+    every band reads on a 0-100 % axis: the near-zero-magnitude bands'
+    spread into the tails vs. the large-magnitude bands' concentration in
+    the core is directly visible, which is the point of the figure.
+    """
     name = STAT_NAME[s]
-    fig = plt.figure(figsize=(8.2, 9.6))
-    fig.suptitle(f"{name} ({b} page) — relative-error histogram by "
-                 "statistic-magnitude band", fontsize=13, y=0.987)
-    fig.text(
-        0.5, 0.966,
-        "in-house vs TEC (normalized on TEC), full bin range.  One step "
-        "curve per magnitude band = min of the two engines' |values|.",
-        ha="center", va="top", fontsize=9, style="italic", color="#444444")
-    fig.text(
-        0.5, 0.951,
-        "Bands: color + line style + marker (grayscale-safe).  Guides: "
-        "|rel| <= 1 % unshaded, 1-10 % light amber, > 10 % light red.",
-        ha="center", va="top", fontsize=9, style="italic", color="#444444")
+    fig = plt.figure(figsize=(8.4, 6.0))
+    fig.suptitle(f"{name} ({b} page) — relative error by "
+                 "statistic-magnitude band", fontsize=12.5, y=0.985)
     handles = [
-        Line2D([], [], color=c, ls=ls, marker=mk, ms=4, lw=1.8,
-               label=MAG_SHORT[i])
-        for i, (_lab, _f, c, ls, mk) in enumerate(MAG_BANDS)
+        Line2D([], [], color=c, ls=ls, lw=1.9, label=MAG_SHORT[i])
+        for i, (_lab, _f, c, ls) in enumerate(MAG_BANDS)
     ]
-    fig.legend(handles=handles, loc="upper center",
-               bbox_to_anchor=(0.5, 0.925), ncol=4, frameon=False,
-               fontsize=9, handletextpad=0.4, columnspacing=1.2)
-    lines = [f"{MAG_SHORT[bi]}:  " + _band_line(data_sb["v"][bi],
-                                                int(data_sb["bz"][bi]),
-                                                int(data_sb["dz"][bi]))
-             for bi in range(len(MAG_BANDS))]
-    ax_tbl = fig.add_axes([0.045, 0.790, 0.92, 0.105])
-    ax_tbl.axis("off")
-    for i, ln in enumerate(lines):
-        ax_tbl.text(0.005, 0.97 - 0.26 * i, ln, transform=ax_tbl.transAxes,
-                    family="monospace", fontsize=8.2, va="top")
-    ax = fig.add_axes([0.075, 0.085, 0.90, 0.685])
-    ax.set_title(f"{b} branch (page treatment) — all magnitude bands, "
-                 "one shared relative-error axis", fontsize=10)
+    ax = fig.add_axes([0.075, 0.13, 0.895, 0.72])
+    ax.legend(handles=handles, loc="lower center",
+              bbox_to_anchor=(0.5, 1.015), ncol=4, frameon=False,
+              fontsize=9, handletextpad=0.4, columnspacing=1.4)
 
     vals_all = [v for bi in range(len(MAG_BANDS)) for v in
                 data_sb["v"][bi]]
@@ -255,7 +234,7 @@ def make_figure(s: str, b: str, data_sb: Dict[str, object],
         ax.text(0.5, 0.5, "no defined relative-error cells",
                 ha="center", va="center")
         path = os.path.join(outdir, f"onek_tevmit_fullprec_relerror_magstep_"
-                             f"{name}_{b}.png")
+                                  f"{name}_{b}.png")
         fig.savefig(path, dpi=150)
         plt.close(fig)
         return path
@@ -315,27 +294,19 @@ def make_figure(s: str, b: str, data_sb: Dict[str, object],
         ax.text(pos, 0.985, lab, transform=ax.get_xaxis_transform(),
                 ha="center", va="top", fontsize=7.5, color="#555555")
 
-    ymax = 0
-    for bi in range(len(MAG_BANDS)):
-        vals = data_sb["v"][bi]
-        if not vals:
-            continue
-        cnt = np.histogram(np.asarray(vals, dtype=float),
-                           bins=list(REL_EDGES))[0][lo_b:hi_b + 1]
-        ymax = max(ymax, int(cnt.max()))
     # draw small magnitudes under large ones so the >=5 curve stays readable
     for bi in (0, 1, 2, 3):
         vals = data_sb["v"][bi]
         if not vals:
             continue
-        lab, _f, color, ls, mk = MAG_BANDS[bi]
+        _lab, _f, color, ls = MAG_BANDS[bi]
         cnt = np.histogram(np.asarray(vals, dtype=float),
                            bins=list(REL_EDGES))[0][lo_b:hi_b + 1]
-        ax.step(xc, cnt, where="mid", color=color, ls=ls, lw=1.8, zorder=3,
-                label=lab)
+        share = 100.0 * cnt / len(vals)
+        ax.step(xc, share, where="mid", color=color, ls=ls, lw=1.9, zorder=3)
         nzb = np.nonzero(cnt)[0]
         if len(nzb):
-            ax.plot(xc[nzb], cnt[nzb], ls="none", marker=mk, ms=3.0,
+            ax.plot(xc[nzb], share[nzb], ls="none", marker="o", ms=3.2,
                     color=color, zorder=4)
     ax.set_xlim(0.0, float(m))
     tick_skip = 2 if m > 9 else 1
@@ -346,24 +317,16 @@ def make_figure(s: str, b: str, data_sb: Dict[str, object],
     ax.set_xticklabels([_fmt_edge(sel_edges[i]) for i in tick_idx],
                        rotation=45, ha="right", fontsize=7.5)
     ax.yaxis.set_major_locator(MaxNLocator(integer=True))
-    ax.set_ylabel("SPOC TCE Count", fontsize=9)
+    ax.set_ylim(0.0, 112.0)
+    ax.set_ylabel("share of band's defined cells (%)", fontsize=9)
     ax.set_xlabel("relative error on TEC, (ih − tec) / tec, in %",
                   fontsize=9)
     ax.tick_params(axis="y", labelsize=8)
     ax.grid(axis="y", alpha=0.25, zorder=0)
-    ax.set_ylim(0.0, max(ymax * 1.28, 1.0))
     ax.axhline(0.0, color="#cccccc", lw=0.8, zorder=1)
-    fig.text(
-        0.5, 0.042,
-        "Band 0 (either engine = 0): both-zero cells plot at 0 %.",
-        ha="center", va="bottom", fontsize=8, style="italic", color="#555555")
-    fig.text(
-        0.5, 0.022,
-        "Denominator-zero cells (TEC = 0, in-house != 0) have no defined "
-        "relative error and are excluded from the curves.",
-        ha="center", va="bottom", fontsize=8, style="italic", color="#555555")
+
     path = os.path.join(outdir, f"onek_tevmit_fullprec_relerror_magstep_"
-                         f"{name}_{b}.png")
+                                f"{name}_{b}.png")
     fig.savefig(path, dpi=150)
     plt.close(fig)
     return path

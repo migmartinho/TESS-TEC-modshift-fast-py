@@ -342,7 +342,8 @@ def load_prod_row(prod_csv: str, tic: int, planet: int) -> dict | None:
 
 
 def ih1108_stats(base16: str, planet: int, variant: str) -> dict | None:
-    path = os.path.join(IH1108, "%s_S14-86_2min" % base16,
+    path = os.path.join(IH1108, "per-target-results",
+                        "%s_S14-86_2min" % base16,
                         "dvt_%s_p%d_%s.stats.json" % (base16, planet, variant))
     if not os.path.isfile(path):
         return None

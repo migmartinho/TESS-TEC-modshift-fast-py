@@ -98,7 +98,7 @@ def main() -> int:
         pn = r["planet"]
         tp_spo = spoc_period.get((r["tic"], pn))
         for fx in ("alt", "med"):
-            p = os.path.join(RD, f"{t16}_S14-86_2min",
+            p = os.path.join(RD, "per-target-results", f"{t16}_S14-86_2min",
                              f"dvt_{t16}_p{pn}_{fx}.stats.json")
             if not os.path.exists(p):
                 continue
@@ -115,7 +115,8 @@ def main() -> int:
                 "period_days"))
             # per-parity point counts from timing JSON
             no = ne = None
-            tj = os.path.join(RD, f"{t16}_S14-86_2min",
+            tj = os.path.join(RD, "per-target-results",
+                              f"{t16}_S14-86_2min",
                               f"dvt_{t16}_p{pn}.timing.json")
             if os.path.exists(tj):
                 tj_ = json.load(open(tj)).get("substeps", {}).get(

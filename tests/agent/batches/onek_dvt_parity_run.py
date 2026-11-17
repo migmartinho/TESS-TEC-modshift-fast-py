@@ -15,8 +15,9 @@ Run inputs (per TCE, shared across its planets):
                (the run XML both pipelines consume)
   * run DVT : same basename with _dvt.fits, fetched from MAST (2 retries);
                on miss the next-lower-numbered run XML's DVT is tried
-Outputs: runs/inhouse_1k_s14_86_dvt_2026-11-08/<tic16>_S14-86_2min/
-         dvt_<tic16>_p<pn>_{alt,med}.{pdf,stats.json} + dvt_..._timing.json
+Outputs: runs/inhouse_1k_s14_86_dvt_2026-11-08/per-target-results/
+         <tic16>_S14-86_2min/dvt_<tic16>_p<pn>_{alt,med}.{pdf,stats.json}
+         + dvt_..._timing.json
 
 Workers: 10 concurrent jobs x 6 BLAS threads = 60 of 72 cores (>=10 %
 headroom, per AGENTS.md).  Job wall timeout 7200 s, one retry after a hard
@@ -181,7 +182,8 @@ def finish_tic(res: dict) -> dict:
 def work(r: dict) -> dict:
     tic16 = r["target_id"].rjust(16, "0")
     pn = int(r["tce_plnt_num"])
-    outdir = os.path.join(WORKDIR, "%s_S14-86_2min" % tic16)
+    outdir = os.path.join(WORKDIR, "per-target-results",
+                          "%s_S14-86_2min" % tic16)
     os.makedirs(outdir, exist_ok=True)
     stem = os.path.join(outdir, "dvt_%s_p%d" % (tic16, pn))
     res = {"tic": tic16, "planet": pn, "sampled_set": r["sampled_set"],

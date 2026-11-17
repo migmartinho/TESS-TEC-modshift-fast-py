@@ -62,7 +62,8 @@ def load_sme(fn: str) -> dict:
 
 def ih_stats(tic: str, planet: int, br: str) -> dict | None:
     zz = tic.zfill(16)
-    g = glob.glob("%s/%s_S14-86_2min/dvt_%s_p%d_%s.stats.json"
+    g = glob.glob("%s/per-target-results/%s_S14-86_2min/"
+                  "dvt_%s_p%d_%s.stats.json"
                   % (DVT, zz, zz, planet, br))
     if not g:
         return None

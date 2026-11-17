@@ -128,7 +128,8 @@ def replay(prod: dict | None) -> dict:
 
 
 def inhouse(tic: str, pn: str, flavor: str) -> dict | None:
-    p = os.path.join(INHOUSE_1K, f"{tic.rjust(16, '0')}_S14-86_2min",
+    p = os.path.join(INHOUSE_1K, "per-target-results",
+                     f"{tic.rjust(16, '0')}_S14-86_2min",
                      f"dvt_{tic.rjust(16, '0')}_p{pn}_{flavor}.stats.json")
     try:
         return json.load(open(p))["stats"]

@@ -10,7 +10,8 @@ as ``alt_<s>`` / ``med_<s>`` columns; this tool builds exactly those tables
 for the 1k population from the already-extracted artifacts:
 
   * in-house 1k stats  — the per-row ``dvt_*_{alt,med}.stats.json`` under
-    ``runs/inhouse_1k_s14_86_dvt_2026-11-08/<tic16>_S14-86_2min/``
+    ``runs/inhouse_1k_s14_86_dvt_2026-11-08/per-target-results/
+    <tic16>_S14-86_2min/``
     (995/1000 rows carry a full alt+med stat set; the 5 flat/No-page rows
     are carried as empty rows with a ``failures`` note, mirroring the SME-50
     convention);
@@ -73,12 +74,28 @@ INH_KEYS: Dict[str, str] = {
 }
 # the 5 documented no-stats rows (runs/inhouse_1k_s14_86_dvt_2026-11-08/
 # SUMMARY.md, section 3) — notes carried in the `failures` column
+# Notes reworded 2026-11-16 from measured evidence (LC-batch driver logs +
+# folded-npy baseline structure + the shallow-fit controls): the
+# discriminator is dip-vs-baseline contrast (non-transit EB-like structure),
+# not absolute depth.  See runs/relerror_1k_tevmit_20261109/README.md §4.
 NO_STATS_NOTES: Dict[Tuple[str, str], str] = {
-    ("359677968", "1"): "no stats page: shallow ultra-short-period (297 ppm, 2946 tr)",
-    ("455896112", "1"): "no stats page: flat verdict both batches (1260 ppm)",
-    ("193627658", "5"): "FT-no-pass set; shallow (411 ppm, 58 tr)",
-    ("374963778", "1"): "FT-no-pass set; 66.7%-of-flux transit artifact",
-    ("102223217", "3"): "FT-no-pass set; no in-transit points for the fitted trapezoid",
+    ("359677968", "1"): "no stats page: 297 ppm dip on a ~3 %-variable "
+                        "baseline; flat on DVT inputs (LC-batch fit clamped "
+                        "at 10x seed depth, sigma~tdepth, sigpri 79.8)",
+    ("455896112", "1"): "no stats page: 1260 ppm dip on a ~12 %-variable "
+                        "baseline; flat verdict in both input batches "
+                        "(Gate A)",
+    ("193627658", "5"): "FT-no-pass; 411 ppm p5 of a multi-candidate TCE on "
+                        "a ~5 %-variable (EB-like) baseline; flat on DVT "
+                        "inputs (LC-batch fit clamped at 10x SPOC seed "
+                        "depth, sigma~tdepth)",
+    ("374963778", "1"): "FT-no-pass; 66.7 %-of-flux dip is "
+                        "eclipsing-binary-like structure outside the "
+                        "modshift transits-on-baseline model domain (TEC "
+                        "flux-triage vetoes it too)",
+    ("102223217", "3"): "FT-no-pass; only 4 transits in S14-86 (13.33 d "
+                        "period): no in-transit points left for the fitted "
+                        "trapezoid (Gate B)",
 }
 
 
@@ -145,7 +162,7 @@ def load_pages(path: str) -> Dict[Tuple[str, str], Dict[str, Dict[str, float]]]:
 def inhouse_stats(base: str, tic16: str, pn: str,
                   flavor: str) -> Optional[Dict[str, Optional[float]]]:
     """The in-house 15 stats for one row/variant, or None (no JSON)."""
-    p = os.path.join(base, f"{tic16}_S14-86_2min",
+    p = os.path.join(base, "per-target-results", f"{tic16}_S14-86_2min",
                      f"dvt_{tic16}_p{pn}_{flavor}.stats.json")
     try:
         st = json.load(open(p))["stats"]
