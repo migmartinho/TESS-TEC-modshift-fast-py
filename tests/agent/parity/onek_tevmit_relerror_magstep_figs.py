@@ -43,7 +43,10 @@ to be explained.  Conventions:
   0 dotted, <1 dashed, 1--5 dash-dotted, >=5 solid; markers on every
   non-empty bin;
 * chrome kept to a one-line title and a 4-item legend above the axis;
-  no per-band stats text and no footnote explanations.
+  no per-band stats text and no footnote explanations;
+* y-axis is auto-fitted to the tallest band share (100 % = "all of that
+  band's cells in one bin"), with a 5 % floor, so every figure fills its
+  panel regardless of amplitude.
 
 Data: ``onek_tevmit_fullprec_relerror_cells.csv`` (paged rows), exactly as
 the two earlier sets.  The **absolute** bin x band counts live in
@@ -122,7 +125,7 @@ MAG_BANDS: List[Tuple[str, Callable[[float], bool], str, str]] = [
     ("1 <= |value| < 5", lambda m: 1.0 <= m < 5.0, "#2ca02c", "dashdot"),
     ("|value| >= 5", lambda m: m >= 5.0, "#d62728", "solid"),
 ]
-MAG_SHORT = ("mag 0", "mag < 1", "mag 1-5", "mag >= 5")
+MAG_SHORT = ("either = 0", "mag < 1", "mag 1-5", "mag >= 5")
 
 # tail_framing.md grand band totals (18 353 paged cells) remapped onto the
 # 3 severity classes -- drift check at regeneration time.
@@ -295,6 +298,7 @@ def make_figure(s: str, b: str, data_sb: Dict[str, object],
                 ha="center", va="top", fontsize=7.5, color="#555555")
 
     # draw small magnitudes under large ones so the >=5 curve stays readable
+    peak = 0.0
     for bi in (0, 1, 2, 3):
         vals = data_sb["v"][bi]
         if not vals:
@@ -303,6 +307,7 @@ def make_figure(s: str, b: str, data_sb: Dict[str, object],
         cnt = np.histogram(np.asarray(vals, dtype=float),
                            bins=list(REL_EDGES))[0][lo_b:hi_b + 1]
         share = 100.0 * cnt / len(vals)
+        peak = max(peak, float(share.max()))
         ax.step(xc, share, where="mid", color=color, ls=ls, lw=1.9, zorder=3)
         nzb = np.nonzero(cnt)[0]
         if len(nzb):
@@ -317,8 +322,10 @@ def make_figure(s: str, b: str, data_sb: Dict[str, object],
     ax.set_xticklabels([_fmt_edge(sel_edges[i]) for i in tick_idx],
                        rotation=45, ha="right", fontsize=7.5)
     ax.yaxis.set_major_locator(MaxNLocator(integer=True))
-    ax.set_ylim(0.0, 112.0)
-    ax.set_ylabel("share of band's defined cells (%)", fontsize=9)
+    # auto-fit to the tallest band share (5 % floor) so low-amplitude stats
+    # don't sit tiny at the bottom of a fixed 0-100 % axis
+    ax.set_ylim(0.0, max(1.18 * peak, 5.0))
+    ax.set_ylabel("TCE fraction in magnitude band (%)", fontsize=9)
     ax.set_xlabel("relative error on TEC, (ih − tec) / tec, in %",
                   fontsize=9)
     ax.tick_params(axis="y", labelsize=8)

@@ -49,7 +49,14 @@ measurements give median |deviation| 2.2–96.7 % on these light curves vs
 SPOC depths (158 paged rows < 411 ppm, sigpri ≈ 13–140) — the discriminator
 is dip‑vs‑baseline contrast, not absolute depth.  374963778 p1 =
 deep eclipsing‑binary‑like candidate (TEC flux‑triage also vetoes).
-Corrected: `runs/relerror_1k_tevmit_20261109/README.md` (§4 rewritten,
+Same-day follow-up (v3 polishes): y-axis relabeled **"TCE fraction in
+magnitude band (%)"**, auto-fit to the tallest band share (1.18× peak,
+5 % floor — no more fixed 0–100 % axis) so low-amplitude statistics fill
+their panel; band-0 legend entry renamed **"either = 0"**; README §3.4
+now records the measured band-population evidence (10/15 statistics span
+≥3 bands with the |rel| > 10 % mass in the small bands — odd_evn
+90.6 % → 9.6 % across bands — vs 5 narrow-range statistics where the
+banding is near‑trivial).  Corrected: `runs/relerror_1k_tevmit_20261109/README.md` (§4 rewritten,
 §1 zero‑class wording, §3.4 v3 description, §5 wording; §4 now cites the
 legacy‑batch log + npy evidence), `runs/inhouse_1k_s14_86_dvt_2026‑11‑08/
 SUMMARY.md` §3 (correction note + per‑TCE batch‑by‑batch table + mechanism),
