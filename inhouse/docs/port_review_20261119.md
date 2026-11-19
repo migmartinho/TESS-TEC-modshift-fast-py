@@ -54,9 +54,9 @@ must be distinct from these to be new):
 | P1.1 | Fit engine: `trpz_fit.py`, `tlc_model.py` | **done+findings:F1(corrected),F19** | §P1.1; full verbatim diff vs `code/` table; band speedup soundness proof; tlc_model ≤ 7e-11 vs analytic |
 | P1.2 | 15-statistic engine: `modshift_page.py`, `tec_stats_table.py`, `smoothn.py` | **done+findings:F20,F21,F22** | §P1.2; function-by-function diff vs `code/modshift.cpp` (15 stat paths ALL VERIFIED); MODE/INVERFC/MAD verbatim; C++ `bindat[2]` defect found (dead code); C++ sub-1e-2 sig zeroing absent in port (latent, 0/1k cells) |
 | P1.3 | Flux + conditioning: `dvt_fluxes.py`, `tec_detrend.py`, `tec_products.py` | **done+findings:F23,F24** | §P1.3; tec_detrend verbatim vs fluxts_conditioning; dvt_fluxes vs dvts_bulk_resamp/ses_mes_stats/dvts claims each verified; F23 chain pre-stat gates (ses_mes_stats L523 + flux_triage) not reproduced (247/250, 55/57 cohorts); F24 dvts time trim 0/37 latent; 99-cell zero-divergence cohort (85 A: 77 OE / 7 B / 7 C) quantified + 123408849-p1 mechanism instance |
-| P1.4 | Page + tier-flag emission: `modshift_page.py` (output half) | not started | |
-| P1.5 | Product resolution / cache semantics (stale-cache shadowing, mixed-release) | not started | |
-| P1.6 | Orchestration: `inhouse_page_wrapper.py`, `modshift_tess.py`, `config.py` | not started | |
+| P1.4 | Page + tier-flag emission: `modshift_page.py` (output half) | **done+findings:F25** | §P1.4; 12/12 flag rules verbatim vs PLOT L984-1024; stats box/dagger semantics (design-intent); full + conv + zoom panels vs PLOT L1026-1215; provenance ✓; F25 = `_fmt` vs C++ FORMAT (10–100 extra digit: 10 091 cells; 1000–10000 ".0": 640 cells; ≥1e6 structurally broken, latent) |
+| P1.5 | Product resolution / cache semantics (stale-cache shadowing, mixed-release) | **done+findings:F26** | §P1.5; atomic-rename intent verified (per-file atomic; shared temp name = F26); F26 `.part` race — no lock anywhere, one-row-per-job pool, 31 multi-candidate targets / 63 shared rows in the 1k population; F2/F14/F15/F16 consolidated with status |
+| P1.6 | Orchestration: `inhouse_page_wrapper.py`, `modshift_tess.py`, `config.py` | **done+findings:F27** | §P1.6; config subsystem verified end-to-end (strict validation, 0-override bundled yaml, run+per-page snapshots); F1/F3/F4/F8/F10 re-verified in current code; F8 confirmed still open (retries not threaded to the two wrapper download calls); F27 = shared `timing.json` across candidate jobs of one target (31 targets / 63 rows; diagnostics-only clobber); `.npy` LC-fallback write noted under F26 scope |
 | P2 | Integration seams (params, double-computation, flags→tier, output contract, input matrix) | not started | |
 | P3 | Edge-case battery (`tests/agent/port_review_battery/`) | not started | |
 | P4 | Sub-optimized routines audit (performance, parity-gated proposals only) | not started | |
@@ -101,6 +101,7 @@ sub-optimality), **i** = info/context.
 | F24 | m (latent) | flux conditioning (input set) | inhouse/dvt_fluxes.py `_resamp_dvts` L71-114 vs code/dvts_bulk_resamp.py L98-104 | Chain pre-trim absent in the port: dvts_resamp NULLs out times `< min(valid time) − 30 d` before resampling ("Fix the issue of having times close to zero"); the port's `_resamp_dvts` keeps such rows → they enter the group grid, secnum and gap detection. Measured on the S14-86 population: **0 / 37 cached dvt files** carry a row > 30 d before the earliest valid time (`tests/agent/probes/p13_timeanomaly_scan.py`; uniform minGd−fin_min ≤ 1 d on all 37) → latent, not observed | P1.3 (probe) | none while absent; if ever hit, the point set silently diverges from the chain |
 | F25 | m (display) | page (statistics box) | inhouse/modshift_page.py `_fmt` L1541-1552 vs code/modshift.cpp `FORMAT` | `_fmt` departs from the TEC `FORMAT` digit rules in two bands: (a) **10 ≤ \|v\| < 100**: port `%.2f` ("64.92") vs C++ `%.1f` ("64.9") — one extra digit; **10 091 of 30 000** population cells sit in the band (nearly every 10–99 σ value on a page); (b) **1000 ≤ \|v\| < 10000**: "9999.0" vs "9999" (640 cells); the remaining bands match, incl. 10 000–1e6 ("21185" = the population max, 412638697-p1 alt Pri). **\|v\| ≥ 1e6 the port is structurally wrong**: `"%.1fE"` yields fixed-point + literal "E" (e.g. "1234567.0E") vs C++ "1.2E6" — latent (no population stat reaches 1e6; verified max = 21 184.8). Display-only — no statistic, flag, parity cell or vet is affected | P1.4 (FORMAT read; 1k cells magnitude scan) | none (display); align `_fmt` to `FORMAT` for exactness |
 | F26 | M (latent race) | product resolution (cache integrity) | inhouse/tec_products.py L841-847 (`.part` write + `os.replace`); no `fcntl`/`filelock` anywhere in `inhouse/`; wrapper `ProcessPoolExecutor` one-row-per-job (L1885) | Concurrent-download race on the shared cache: two workers resolving the SAME (tic, sector, kind) product stream to the SAME deterministic `dst + ".part"` path — one truncates the other's in-flight stream (or interleaves chunks) and each worker's `os.replace(part, dst)` can then install the rival's PARTIAL file; a truncated-but-parseable FITS/XML then feeds the engine as valid input (silent wrong flux) or the job dies loud. Not observed to date (the 1k runs' caches were pre-seeded / single-run), but structurally live: in the 1k population **31 targets carry ≥2 candidates (63 rows)** — all of them share one dvt.fits + one dvr.xml per sector, so any two of them landing in different pool workers on a cold cache trigger it (and two jobs on the shared GH filesystem can too). F15 (empty-result caching) is related but distinct. Cheap fix: unique temp filename (uuid/pid) + the existing atomic replace, or an `flock` on a per-product lockfile; no numeric change (input resolution) | P1.5 (grep for locking: none; 1k population multi-candidate scan; .part path code) | none numeric (input path); re-run the 1k suite if the fix touches resolution order (it shouldn't) |
+| F27 | m (diagnostics) | orchestration (wrapper) | inhouse/inhouse_page_wrapper.py L1249 (`out_dir` = `workdir/<tic>_<runlabel>_<mode>`, NO planet) + L1461+ (reads `out_dir/timing.json`); driver `--timing-out` per L975-981 | Per-(tic,run,mode) `out_dir` is shared by all candidate jobs of the same target; every per-planet artifact is planet-named EXCEPT `timing.json`, so two concurrent candidate jobs (the 31 multi-candidate targets / 63 rows in the 1k population) overwrite each other's per-stage timing — a job's `summary.json "timing"` block can be the sibling job's stage breakdown (wall_s, exit codes, page presence are per-job and correct). Diagnostics only: no statistics, pages, flags or inputs are affected. Same root cause as F26 (planet-less shared path) — a per-planet out_dir or a planet-named timing file fixes both (the `.part`/`.npy` writes are fixed by F26's unique-temp fix) | P1.6 (L1249, L1461, build_driver_cmd `--timing-out`, 31-target scan) | none numeric |
 *Severity vocabulary: M-deploy-class findings above are "must decide before
 deployment"; none are known-active on the current TCE population (the 1k run's
 pages are unaffected where noted). P5 re-grades all rows.*
@@ -584,5 +585,103 @@ Verification done in this pass (no new issue beyond F26):
 ---
 
 *P1.5 complete — findings: **F26** (shared-cache download race, latent,
-cheap atomic fix); P0 findings F2/F14/F15/F16 consolidated. P1.6
-(orchestration: driver + wrapper + config — largely P0 territory) next.*
+cheap atomic fix); P0 findings F2/F14/F15/F16 consolidated.*
+
+---
+
+## P1.6 Orchestration — `inhouse_page_wrapper.py` (2032 LOC), `modshift_tess.py` (986 LOC), `config.py` (350 LOC) (read 2026-11-19)
+
+### Configuration subsystem — end-to-end verified (no new finding)
+
+Single source of truth confirmed by re-walking every consumer:
+
+- **Validation is strict**: `load_config` hard-errors on unknown keys and
+  wrong types (no silently-ignored typos can corrupt a parity run); a
+  partial YAML fills in `DEFAULTS`; `_meta`-prefixed provenance keys are
+  accepted unvalidated (snapshot round-trip).
+- **The bundled `inhouse/config.yaml` is 0-override** vs `DEFAULTS`
+  (verified by direct diff — `config.overrides_count` = 0), so "bundle
+  default" and "built-in default" cannot drift at this moment.
+- **Both entry points resolve through the same module**: the driver
+  (`--config` → bundle default) and the wrapper (run-level snapshot to
+  `workdir/run.config.yaml` + per-forward to each driver as `--config`)
+  both call `config.load_config` → one `DEFAULTS` table. F17's residual
+  (engine code-fallback literals duplicating `DEFAULTS`) remains the
+  documented drift vector → P3 automated cross-check battery.
+- **Provenance travels with the product**: per-page `<stem>.config.yaml`
+  snapshot (driver L897-900) + `run.config.yaml` (wrapper) + the run-manifest
+  `#`-header block in `modshift_stats.csv` + the stats.json block —
+  satisfies the AGENTS "documented header" rule for the batch products.
+
+### Wrapper orchestration — re-verified in current code
+
+- **Task shape**: one job per `(tic, run_start, run_end, mode)` **per planet**
+  (CSV row = uid/planet); `out_dir = workdir/<tic>_<runlabel>_<mode>` is
+  shared across planets of a target (F27's root cause).
+- **Pool**: `ProcessPoolExecutor(max_workers=nproc)`, default
+  `min(4, cpu_count)`; the driver runs a per-job **subprocess** with
+  `stdout=log_file`, `cwd=CODE_DIR`, `MPLBACKEND=Agg`, wall-timeout
+  `--timeout-s` (default 1800 s). Subprocess kill-on-timeout is handled by
+  `subprocess.run` (kills the child before re-raising) → no orphaned engine.
+- **Result classification**: job ok ⇔ exit 0 AND both pages exist; anything
+  else → `status=error` (+ the log path). Per-job `wall_s`, `timing`
+  (shared-file caveat: F27), and `config` provenance are folded in.
+- **Batch outputs** (all planet-safe EXCEPT timing.json): `summary.json`,
+  `modshift_stats.csv` (run-header block + per-row failure-name column),
+  `run.config.yaml`, per-job `*.pdf`/`*.stats.json`/`<stem>.config.yaml`.
+- **Exit code**: 0 iff all jobs ok, 1 if any failed, 2 on CSV/arg errors —
+  usable as a deploy gate.
+
+### Driver entry paths — re-verified
+
+- **Three flux entry paths** are all in current code and mutually
+  exclusive by flag: `--chain-lc-dir` (exact TEC sesMes product — the
+  parity oracle input), `--dvt` (standalone re-derivation — the
+  production path), `--lc` (LC fallback / user-supplied). The
+  `--chain-lc-dir` docstring carries the measured 18269802-p2 evidence
+  (10 877 vs 8 122 valid points, ~0.4–0.5 % in-transit offset,
+  basin-confused fit) — the documented reason the two standalone
+  paths are "close but not exact."
+- **Config → engine plumbing** (L638-680): `cfg` →
+  `cond_cfg/med_cfg/fit_cfg/…` → the engine functions' `fc=`/`st=`
+  kwargs. The P1.2-verified `_stats_cfg` is the same resolved
+  `cfg["stats"]` section reaching `make_modshift_page`.
+- **Fit-failure semantics**: `trpz_fit → None` → the SPOC
+  limb-darkened model (or analytic trapezoid if the XML lacks b or rp)
+  feeds the page, driver prints a warning and exits 0 (F1's
+  mechanism, unchanged; `"fit": null` in the stats.json is the
+  observable).
+- **Flat/declined semantics**: the stats engine's 1e-10 flat-model
+  gate (modshift_page L1413-1420) raises `ValueError` — the driver
+  has no `try/except` around the stats call → uncaught → non-zero
+  exit → wrapper `status=error`. F4's mechanism, unchanged.
+
+### P0 findings — status in current code
+
+| P0 row | Status | Note |
+|---|---|---|
+| F1 (fit fallback) | unchanged | verified in L852-860 + `_fit_ts` sink + `"fit": null` |
+| F3 (LC fallback) | unchanged | wrapper L1427-1448 + `lc_fallback_product` L1116-1210 |
+| F4 (decline vs error) | unchanged | modshift_page L1413-1420 (flat gate) + no driver catch |
+| F8 (`--retries` unused) | **confirmed still open** | wrapper task dict + manifest carry it; the two live download call sites (`download_mast_candidates` L1361, `download_mast` L1370) do not forward it — internal `RETRIES_DEFAULT` is used, the manifest value is misleading |
+| F10 (worker exception → batch abort) | unchanged | `setup/download failed` catch only inside the L1405-1456 block; `os.makedirs(L1249)` and earlier XML/product resolution are outside it |
+| F13 (sectorsObserved LUT) | unchanged | pending P2 cross-check against `gather_tce_fromdvxml.py` |
+
+### New this pass — F27
+
+See the findings table. Additionally: the `lc_fallback_<tic>_<sectors>.npy`
+write (wrapper L1207) is a **narrower sibling of F26** — the same
+deterministic-path + concurrent-write + no-lock pattern, but the content
+is fully deterministic (two jobs writing the identical bytes from the
+same MAST LC), and it only fires when the dvt FITS is missing (the
+rare LC-fallback path). No separate finding; the F26 fix (unique
+temp name) covers it if extended to `lc_fallback_product`.
+
+---
+
+*P1.6 complete — findings: **F27** (shared `timing.json` across candidate
+jobs — diagnostics-only clobber). F1/F3/F4/F8/F10 re-verified in current
+code; F8 confirmed still open; the config subsystem verified end-to-end.
+P1 engine review (P1.1–P1.6) complete; **P2 (seams) next — param flow across
+module boundaries, flags→tier mapping, the output contract, the input matrix
+and the P2 re-checks F13 (sectorsObserved LUT) + F18 (limb-u default) owe.
