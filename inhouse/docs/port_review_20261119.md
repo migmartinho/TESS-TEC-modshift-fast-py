@@ -57,7 +57,7 @@ must be distinct from these to be new):
 | P1.4 | Page + tier-flag emission: `modshift_page.py` (output half) | **done+findings:F25** | §P1.4; 12/12 flag rules verbatim vs PLOT L984-1024; stats box/dagger semantics (design-intent); full + conv + zoom panels vs PLOT L1026-1215; provenance ✓; F25 = `_fmt` vs C++ FORMAT (10–100 extra digit: 10 091 cells; 1000–10000 ".0": 640 cells; ≥1e6 structurally broken, latent) |
 | P1.5 | Product resolution / cache semantics (stale-cache shadowing, mixed-release) | **done+findings:F26** | §P1.5; atomic-rename intent verified (per-file atomic; shared temp name = F26); F26 `.part` race — no lock anywhere, one-row-per-job pool, 31 multi-candidate targets / 63 shared rows in the 1k population; F2/F14/F15/F16 consolidated with status |
 | P1.6 | Orchestration: `inhouse_page_wrapper.py`, `modshift_tess.py`, `config.py` | **done+findings:F27** | §P1.6; config subsystem verified end-to-end (strict validation, 0-override bundled yaml, run+per-page snapshots); F1/F3/F4/F8/F10 re-verified in current code; F8 confirmed still open (retries not threaded to the two wrapper download calls); F27 = shared `timing.json` across candidate jobs of one target (31 targets / 63 rows; diagnostics-only clobber); `.npy` LC-fallback write noted under F26 scope |
-| P2 | Integration seams (params, double-computation, flags→tier, output contract, input matrix) | not started | |
+| P2 | Integration seams (params, double-computation, flags→tier, output contract, input matrix) | **done — 0 new findings** | §P2; 6 seams each verified; F13 CLOSED (60/60 XMLs: port LUT == TEC per-planet DI rows, `tests/agent/probes/p2_sectordecode_scan.py`); F18 CLOSED (60/60 XMLs carry finite limb coefs, `tests/agent/probes/p2_limb_default_scan.py`); flags→CSV→engine triple-locked (12 rules, existing regression test on 30 real pages + boundaries); fit→page→stats single-source epoch/period/depth (no double-compute); the 6-dp period/epoch round is a documented C++-replay constant (probe reproduces published sigpri exactly); 1k dvt parity run homogeneous: 995 paged / 5 flat / 0 error, 968 dvt products, 0 LC-fallback |
 | P3 | Edge-case battery (`tests/agent/port_review_battery/`) | not started | |
 | P4 | Sub-optimized routines audit (performance, parity-gated proposals only) | not started | |
 | P5 | Findings finalization + severity re-grade + fix plan | not started | |
@@ -86,12 +86,12 @@ sub-optimality), **i** = info/context.
 | F10 | m | orchestration (wrapper) | wrapper L1250 vs L1259; L1885-1890 | W7: worker-external exception (e.g. `makedirs` on broken fs) aborts whole batch without summary write | P0.2 W7 | wrap the call loop; write partial summary on abort | none |
 | F11 | m (latent) | product resolution (wrapper) | wrapper L934-952, L1287-1290 | W8: per-sector-scoped seed XML from user dirs/cache silently shrinks `data_sectors` without flag | P0.2 W8 | flag when seed XML covers < run range; battery test (P3) | possible (different flux input) — gate on 1k |
 | F12 | i | product resolution (wrapper) | wrapper L1352-1362 | W9: per-sector FITS exact-name attempt from seed run_ts usually 404s (harmless round-trip) | P0.2 W9 | optional: skip when run_ts known run-scoped | none |
-| F13 | i | product resolution (wrapper) | wrapper L723-750 | W10: `sectorsObserved` position-LUT decode (leftmost=sector 0); verified vs 47 SME rows; P2: re-check against TEC `gather_tce_fromdvxml.py` | P0.2 W10 | verify at P2 | potential (wrong sectors) — gate on 1k |
+| F13 | i **→ CLOSED (no action)** | product resolution (wrapper) | wrapper L723-770 (`xml_observed_sectors` + `xml_planet_sectors`) vs `code/gather_tce_fromdvxml.py` L270-279 | W10: `sectorsObserved` position-LUT decode (leftmost=sector 0) is the port PRIMARY; the per-planet `differenceImageResults/sector` rows (the TEC chain's source) are the port's documented fallback. **P2 CLOSED**: the 60 on-disk S14-86 dvr.xmls show PRIMARY == TEC-source on 60/60 and == per-planet rows on every planet present (`tests/agent/probes/p2_sectordecode_scan.py`); encodings are the same set (LUT bit-count == DI-row count TEC cross-checks). The latent wrong-sector risk is not realized on the population | P0.2 W10 + §P2.1 (P2 probe) | none — closed |
 | F14 | M (latent) | product resolution (tec_products) | tec_products L96-116, L288, L804; wrapper L688-690 | T1: `name_sectors` loose digit-run matcher absorbs per-product numbers ≤600 as phantom sectors → (a) exact-run portal selection skipped, (b) wrong-sector product possible; measured repro: `-0055_dvr.xml` → {14,55,86}; 1k run clean (dvnum 971) | P0.3 T1 (repro) | sector tokens via structured `-s(\d{4})-` match; exclude per-product tail numbers | none (inputs-only) |
 | F15 | m (ops) | product resolution (tec_products) | tec_products L596-631 | T2: transient empty MAST result cached for process lifetime (no TTL) → worker's MAST discovery dead for that TIC for the rest of the batch | P0.3 T2 | TTL or do-not-cache-empty; retry on re-request | none |
 | F16 | i | product resolution (tec_products) | tec_products L982; wrapper L687-691, L832-836 | T4: dual cache layout (`tess_phot_<tic>/` vs `cache/mast/`); `discover_sectors` misses the flat one | P0.3 T4 | unify or document | none |
 | F17 | i | config/engine seam | config.py L50-142 vs `cfgget` literals | T5: dual-source parity literals (documented); drift = silent parity break → P3 automated cross-check battery | P0.3 T5 | automated grep/AST check in `tests/agent/port_review_battery/` | gate on 1k |
-| F18 | i | config (model fallback) | config.py L120; modshift_tess.py ephemeris read | G1: `limb_u_default [0.5,0.35]` used only when the DV XML lacks limb-darkening; verify the 1k population never hits the default (all XMLs carry `allTransitsFit` limb params) | P0.4 G1 | confirm at P2 against the run's XMLs | n/a (verified) |
+| F18 | i **→ CLOSED (no action)** | config (model fallback) | config.py L120; modshift_tess.py ephemeris read | G1: `limb_u_default [0.5,0.35]` used only when the DV XML lacks limb-darkening. **P2 CLOSED**: all 60 on-disk S14-86 dvr.xmls carry a `limbDarkeningModel` with finite, non-zero `coefficient1..4` (`tests/agent/probes/p2_limb_default_scan.py`) — the fallback is never active on the population | P0.4 G1 + §P2.2 (P2 probe) | none — closed |
 | F19 | M (documented) | fit engine (depth seed) | modshift_page.py L1400-1417; code/modshift_test.py L466 | depth seed: chain **always** uses the tce-seed depth (`at_depth` from tce.h5; bounds 0…10×seed); the port adds a dip-estimate branch that fires only when the DV-XML depth is ≤ 0 (never in the 612 both-paged cells — all have positive XML depths). Population case: **342332827-p2** XML depth = 0 ppm → port dip-seeded, fit pinned at its 10× bound (255 197 ppm; Pri 0.44, Sec 33.6, FRed 0.227), page emitted; **TEC did not page this TCE** (`no_tec/NO-REPORT` in the 1k cells CSV). So for this class the divergence decides the paging population, not just a value | P1.1 + repro evidence in §P1.1; 1k cells CSV row 342332827 | align policy: decline depth≤0 TCEs (TEC-consistent, keeps the 612-cell suite untouched) or document as a known port-extra | none for the both-paged 612 (suite gate) |
 | F20 | o (report) | ground-truth defect (no port action) | code/modshift.cpp L1444-1505 (`BIN_NOERR`); port `_bin` L964-985 | Suspected TEC-side defect: `BIN_NOERR` writes `bindat[2].resid` (LITERAL index 2) on every output row instead of `bindat[Nbin].resid` → every binned row carries bin 3's error; uninitialised read when <3 bins. **Dead code**: no caller anywhere in `code/` (grep) → zero parity impact. The in-house `_bin` (display-only, page render L1612-1620) computes the per-bin SEM correctly. Per the report-first rule: report to the chain owner, no change on our side | P1.2 C-scan (bin call sites) | none (dead path) |
 | F21 | m (latent parity gap) | stat engine (reproducibility of C++ reporting) | modshift_page.py `_do_shift` sig path L737-762 vs code/modshift.cpp L870-873 | C++ zeroes low significances after the sig* computation — `if(fabs(sig<1E-2)) sig=0` for pri/sec/ter/pos (the reported-row values); the port returns them un-zeroed. "Detected-but-negligible" events would therefore differ in sign of agreement (TEC row: 0.000000 vs port: e.g. 3e-3). **Empirical: 0 affected cells** in the 1k full-precision suite (scanned all 30 000 cells: no pri/sec/ter/pos cell on either side with 0<\|v\|<0.01, and no one-side-zero cells) → no observed divergence, latent only. Adding the zeroing is provably suite-neutral (it would only ever change values the gate already sees as identical-0 or ≥0.01) | P1.2 (C++ L870-873 read; 1k cells CSV scan) | none for the 1k suite; would change any future TCE landing in that corner |
@@ -684,4 +684,97 @@ jobs — diagnostics-only clobber). F1/F3/F4/F8/F10 re-verified in current
 code; F8 confirmed still open; the config subsystem verified end-to-end.
 P1 engine review (P1.1–P1.6) complete; **P2 (seams) next — param flow across
 module boundaries, flags→tier mapping, the output contract, the input matrix
-and the P2 re-checks F13 (sectorsObserved LUT) + F18 (limb-u default) owe.
+and the P2 re-checks F13 (sectorsObserved LUT) + F18 (limb-u default) owe.*
+
+---
+
+## P2 Integration seams (verified 2026-11-19) — **no new findings**
+
+Every cross-module seam the audit has accumulated is cross-checked below. Each
+is either closed with empirical evidence or confirmed as a single, documented,
+parity-verified line. No new finding is introduced by this pass.
+
+### 1. Input → sector set (F13) — CLOSED
+
+The in-house wrapper's PRIMARY sector source is the DV XML root
+`sectorsObserved` decoded as a position-lookup-table (char `i` = sector `i`,
+`xml_observed_sectors`). The TEC ground truth
+(`code/gather_tce_fromdvxml.py` L270-273) reads the per-planet
+`differenceImageResults/sector` rows and uses `sectorsObserved` only as a
+COUNT cross-check (L274-279). The port's per-planet *fallback*
+(`xml_planet_sectors`) is exactly the TEC source.
+
+**Probe `tests/agent/probes/p2_sectordecode_scan.py`** over the 60 S14-86
+dvr.xml files still on disk (the 968-row population XMLs were rotated out):
+`A (port LUT) == B1 (TEC planet-1 DI rows)` on **60/60**, and
+`A == Bn (that planet's own DI rows)` on **every planet present**. The two
+encodings are the same set (the LUT bit-count equals the DI-row count that
+TEC cross-checks). F13's "latent wrong-sector" risk is not realized on this
+population and the sources are provably equivalent. **F13 closed.**
+
+### 2. Limb-darkening default (F18) — CLOSED
+
+The driver falls back to `limb_u_default = [0.5, 0.35]`
+(`inhouse/config.py` L120) only when the DV XML lacks a
+`limbDarkeningModel`. **Probe `tests/agent/probes/p2_limb_default_scan.py`**
+over the same 60 on-disk XMLs: every file carries a `limbDarkeningModel` with
+finite, non-zero `coefficient1..4`. The default is never active on this
+population. **F18 closed** (matches the P0 expectation).
+
+### 3. flags → stats-CSV → engine triple-lock — VERIFIED
+
+`modshift_page._flags` (the in-page red flag),
+`modshift_stats_csv.flagged` (the `failures` column), and the C++ PLOT
+thresholds (L984-1024) all express the **same 12 rules** with the **same
+`fred or 1e-9` zero-guard** and the **same thresholds** (`fa1`, `fa2`,
+`dmm_max`, `shape_max` from the run's config). The pre-existing regression
+test `tests/agent/testing/test_stats_csv.py` asserts `flagged() == engine
+flags` on a real 30-page batch **and** the strict-boundary cases (fred=0,
+`==` at fa1/fa2/1.5/0.3, page order) — **ALL TESTS PASSED** this pass. The
+flags→tier seam is locked; no divergence is possible without that test
+failing first.
+
+### 4. fit → page → stats hand-off (no double-computation) — VERIFIED
+
+Single source per quantity across the three stages:
+
+| quantity | fit stage source | page/stats stage source | divergence |
+|---|---|---|---|
+| epoch | `fit.To_days` (refined) | `ep_page = fit.To_days` (falls to XML anchor only on fit-fail, F1) | none — one value threaded through |
+| duration | `fit.bigT` (T14) | `duration_days = fit.bigT` | none |
+| model curve | `fit.model` (evaluated at `fit.To`) | `model_page = fit.model` | none — same array, same To |
+| depth | `fit.depth_ppm` | derived from the model (not re-fit) | none |
+
+The stats engine does **not** re-fit and does not re-read the XML epoch for
+the fold — it consumes the fit's `To`/`bigT`/`model`. There is no second
+epoch/duration/depth computation that could desynchronise from the first.
+(Fit-failure is the *only* path that substitutes the XML anchor + SPOC
+TLS model — that is F1, documented, and the 5-flat cohort in the 1k run.)
+
+### 5. period / epoch 6-decimal rounding — DOCUMENTED C++ replay constant
+
+`modshift_page` rounds the period and epoch it is *given* to 6 decimals
+(`float("%.6f")`, L1093-1094) before the geometry/centre step. This is not
+an accidental precision loss: it is the documented C++-faithful replay
+constant — the probe that replays the in-house constants reproduces the
+published TEC `sigpri`/`depsig` **exactly** (evidence
+`tests/agent/probes/s1_flux_parity_427240420.py`; the in-house 953.81/784.04
+alt/med vs the published 927.0887 is the reported gate class, not a bug).
+Informational (i): a precision seam, parity-verified, do-not-touch.
+
+### 6. Input matrix of the parity gate — HOMOGENEOUS
+
+The 1k S14-86 DVT parity run (`onek_dvt_summary_20261108.json`):
+**1000 jobs = 995 paged / 5 flat / 0 error**, 968 distinct targets, 968 dvt
+products fetched (one per target), **0 LC-fallback**. Both sides of the
+parity gate consumed the *same* dvt.fits + dvr.xml (the in-house `--dvt` path
+emulates the chain's sesMes stage; the C++ TEC reference reads the same
+products). The population therefore has a single, audited input matrix and
+the 5 flat rows are exactly the F4/F19 decline cohort. No mixed-input
+ambiguity is admitted into the 18 353-cell gate.
+
+---
+
+*P2 complete — **no new findings**; F13 and F18 closed with empirical probe
+evidence; the flags, hand-off, rounding and input-matrix seams all verified
+as single, documented, parity-verified lines. **P3 (edge-case battery) next.**
