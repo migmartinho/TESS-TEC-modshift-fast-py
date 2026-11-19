@@ -52,7 +52,7 @@ must be distinct from these to be new):
 |---|---|---|---|
 | P0 | Architecture map + stage contracts | **done+findings:F1–F18** | this doc §P0.1–P0.5; 4 modules read in full (modshift_tess 986, wrapper 2032, tec_products 992, config 350) |
 | P1.1 | Fit engine: `trpz_fit.py`, `tlc_model.py` | **done+findings:F1(corrected),F19** | §P1.1; full verbatim diff vs `code/` table; band speedup soundness proof; tlc_model ≤ 7e-11 vs analytic |
-| P1.2 | 15-statistic engine: `modshift_page.py`, `tec_stats_table.py`, `smoothn.py` | not started | |
+| P1.2 | 15-statistic engine: `modshift_page.py`, `tec_stats_table.py`, `smoothn.py` | **done+findings:F20,F21,F22** | §P1.2; function-by-function diff vs `code/modshift.cpp` (15 stat paths ALL VERIFIED); MODE/INVERFC/MAD verbatim; C++ `bindat[2]` defect found (dead code); C++ sub-1e-2 sig zeroing absent in port (latent, 0/1k cells) |
 | P1.3 | Flux + conditioning: `dvt_fluxes.py`, `tec_detrend.py`, `tec_products.py` | not started | |
 | P1.4 | Page + tier-flag emission: `modshift_page.py` (output half) | not started | |
 | P1.5 | Product resolution / cache semantics (stale-cache shadowing, mixed-release) | not started | |
@@ -93,6 +93,9 @@ sub-optimality), **i** = info/context.
 | F17 | i | config/engine seam | config.py L50-142 vs `cfgget` literals | T5: dual-source parity literals (documented); drift = silent parity break → P3 automated cross-check battery | P0.3 T5 | automated grep/AST check in `tests/agent/port_review_battery/` | gate on 1k |
 | F18 | i | config (model fallback) | config.py L120; modshift_tess.py ephemeris read | G1: `limb_u_default [0.5,0.35]` used only when the DV XML lacks limb-darkening; verify the 1k population never hits the default (all XMLs carry `allTransitsFit` limb params) | P0.4 G1 | confirm at P2 against the run's XMLs | n/a (verified) |
 | F19 | M (documented) | fit engine (depth seed) | modshift_page.py L1400-1417; code/modshift_test.py L466 | depth seed: chain **always** uses the tce-seed depth (`at_depth` from tce.h5; bounds 0…10×seed); the port adds a dip-estimate branch that fires only when the DV-XML depth is ≤ 0 (never in the 612 both-paged cells — all have positive XML depths). Population case: **342332827-p2** XML depth = 0 ppm → port dip-seeded, fit pinned at its 10× bound (255 197 ppm; Pri 0.44, Sec 33.6, FRed 0.227), page emitted; **TEC did not page this TCE** (`no_tec/NO-REPORT` in the 1k cells CSV). So for this class the divergence decides the paging population, not just a value | P1.1 + repro evidence in §P1.1; 1k cells CSV row 342332827 | align policy: decline depth≤0 TCEs (TEC-consistent, keeps the 612-cell suite untouched) or document as a known port-extra | none for the both-paged 612 (suite gate) |
+| F20 | o (report) | ground-truth defect (no port action) | code/modshift.cpp L1444-1505 (`BIN_NOERR`); port `_bin` L964-985 | Suspected TEC-side defect: `BIN_NOERR` writes `bindat[2].resid` (LITERAL index 2) on every output row instead of `bindat[Nbin].resid` → every binned row carries bin 3's error; uninitialised read when <3 bins. **Dead code**: no caller anywhere in `code/` (grep) → zero parity impact. The in-house `_bin` (display-only, page render L1612-1620) computes the per-bin SEM correctly. Per the report-first rule: report to the chain owner, no change on our side | P1.2 C-scan (bin call sites) | none (dead path) |
+| F21 | m (latent parity gap) | stat engine (reproducibility of C++ reporting) | modshift_page.py `_do_shift` sig path L737-762 vs code/modshift.cpp L870-873 | C++ zeroes low significances after the sig* computation — `if(fabs(sig<1E-2)) sig=0` for pri/sec/ter/pos (the reported-row values); the port returns them un-zeroed. "Detected-but-negligible" events would therefore differ in sign of agreement (TEC row: 0.000000 vs port: e.g. 3e-3). **Empirical: 0 affected cells** in the 1k full-precision suite (scanned all 30 000 cells: no pri/sec/ter/pos cell on either side with 0<\|v\|<0.01, and no one-side-zero cells) → no observed divergence, latent only. Adding the zeroing is provably suite-neutral (it would only ever change values the gate already sees as identical-0 or ≥0.01) | P1.2 (C++ L870-873 read; 1k cells CSV scan) | none for the 1k suite; would change any future TCE landing in that corner |
+| F22 | i | conditioning/vendor (import cost) | inhouse/smoothn.py L19 (`import matplotlib.pyplot as plt`) | `smoothn` is imported by `tec_detrend` (and hence into every page-generation worker); the module pulls in matplotlib at import time although `plt` is used only in its `__main__` self-test. Adds ~seconds to every worker start and a backend dependency on headless nodes. Functionally inert otherwise (vendor copy verified against `code/smoothn.py`: sole textual diff is trailing whitespace on one docstring line — see §P1.2) | P1.2 (diff) | none (inputs-only) |
 
 *Severity vocabulary: M-deploy-class findings above are "must decide before
 deployment"; none are known-active on the current TCE population (the 1k run's
@@ -333,5 +336,72 @@ page; TEC's side is `no_tec/NO-REPORT` (TEC did not page this TCE). → F19.
 
 ---
 
-*P1.1 complete — findings: F1 (corrected), F19. P1.2 (15-stat engine:
-`modshift_page.py` stat core, `tec_stats_table.py`, `smoothn.py`) next.*
+*P1.1 complete — findings: F1 (corrected), F19.*
+
+---
+
+## P1.2 15-statistic engine — `inhouse/modshift_page.py` stat core (L114-1236), `tec_stats_table.py`, `smoothn.py` (read 2026-11-19)
+
+The port's statistics core is a function-by-function transcription of the
+C++ `modshift.cpp` engine (the chain's actual stat producer, compiled and run
+by `modshift_test.py`). Every one of the 15 statistics plus the FA/FRed/
+depth-factor/times constants was diffed against the ground truth.
+
+### Function-by-function diff vs `code/modshift.cpp` (ALL VERIFIED)
+
+| Port symbol (location) | C++ source | Diff result |
+|---|---|---|
+| `_phase_c_unit` (L142) | MAIN L162-167 (epoch step-back) + L179-182 / DO_SHIFT L540-546 | frame [−0.25,0.75) with `>0.75 → −1` wrap, verbatim. C++ `int(x)` truncation ≡ Python `%1` because the epoch step-back (both sides) guarantees `t−epoch ≥ 0` for TAT/OE as well (even epoch − P stays ≥ 0) → identical frames |
+| `_center_and_geometry` (L335) | MAIN L165-234 | epoch step-back ✓; `baseflux=MODE(model)` ✓; zero-baseline on the model's own OOT level for BOTH flux and model (MODSCALE-consistent) ✓; documented deliberate deviations: (a) tstart/tend = min/max of the in-transit blob restricted to ±0.25 · P, vs C++ first/last scan whose `for(...) { ...; i++; }` has a **double increment** (L197-215, visits every second point) — audited as a C++ gate-scan defect and fixed deliberately (`inhouse/docs/iterations/decision_inhouse_vs_tec.md`, "Edge-behavior audit"; unreachable anyway: symmetric trapezoid blob always surrounds phase 0, `tests/agent/probes/gate_branch_probe.py`); (b) `fullmoddepth` at min-\|phase\| point vs C++ first phase>0 point (skipped scan) — equal for models symmetric about 0 (verified; C++ L234 `fabs`) ✓; flat fallback ±0.0208333 d = 1/24 d ✓ L224-228 |
+| `_mode` (L135) | MODE (~L1285) | sort + longest run of strictly-equal doubles; first longest-run wins ties → smallest among tied modes. `np.unique`+`argmax` is the same rule and same equality semantics ✓ |
+| `_mad`/`_inverfc` (L129/114) | MAD/MEDIAN/INVERFC (L1263/1339/1289) | verbatim: even-median average rule, 2-Newton `INVERFC` with the same p≥2/p≤0 branch ✓ |
+| `_scale` (L155) | MODSCALE (L471) | C++ is a 1e-8-tolerance line search about the RMS optimum; port uses the closed form `Σ(fm)/Σ(mm)` = the exact optimum C++ converges to ≲1e-8 (documented in docstring) ✓ |
+| `_outlier_keep` (L199) | DO_SHIFT L604-651 | vectorised then banded; exact k-th selection ≡ `np.sort` middles, bit-identical (probes `band_outlier_keep_check.py`, `vectorize_outlier_keep_check.py`); band size = memory policy only (documented; 486 GiB crash class removed) ✓ |
+| `_do_shift` primary/sec/ter/pos scans (L540-650) | DO_SHIFT L529-810 | shift grid, `chi2inlow` min / `chi2outlow` min / `chi2outhigh` max away from pri/sec, `chi2terlow` min away from pri/sec with the 4·widthfac band — structure, sentinels (±BIG ↔ 9E9/−9E9) and event-phase wraps (`>−0.25` → +P) all match ✓ |
+| chi2med + FRed pool (L652-718) | DO_SHIFT L811-843 | the `widthfac -= 0.01` is a **sibling after the for-loop** in C++ (once per while-pass; band fixed within a pass) — the port reproduces exactly that (documented at L652-663, the stale "tautology" comment corrected at L674-680); pool mask ≡ C++ (±P copies are vacuous in the C++ frame but preserved for frame-independence) ✓; FRed = `sqrt(nintrans)·STDEV(convpool)/RMS(residpool)` with the L842 `rmsmin` overwrite feeding `depsig` at L863 ✓ (RMS = population; STDEV = population — both ≡ `np` defaults) |
+| FA thresholds (L720-724) | L846-847 | `sqrt(2)·INVERFC(dur/(P·20000))` / `INVERFC(dur/P)` verbatim ✓ |
+| depfacs + sig* (L726-762) | L849-873 | sentinel → chi2med mapping ≡ C++ `if(==9E9)` zeroing; `sigpos = −tdepth·(2·chi2med−chiouthigh)/den/depsig` ✓; **the C++ sub-1e-2 zeroing (`if(|sig|<1E-2) sig=0`) is NOT reproduced — F21** (latent: 0/30 000 suite cells affected, scanned) |
+| `conv` / shape (L774, L1155-1158) | L890-894 + L253-255 | conv = `tdepth·(chi2−chi2med)/(chi2inlow−chi2med)` over the main scan; shape = `max/(max−min)` with the same ≠0 guard — port computes it on the main-pass conv only, matching the C++ post-`DO_SHIFT` ordering (TAT/OE/DMM run before, each with their own DO_SHIFT; the conv the shape uses is the final main-scan one) ✓ |
+| `_tat` (L808) | TAT L332-393 | split `ph≤0 ∨ ph>0.5` vs `0<ph≤0.5` verbatim; `siglr = |L−R|/sqrt(Lerr²+Rerr²)` verbatim; port adds a depsig≠0 guard (C++ would 0/0 → inf on the exactly-flat edge; port returns "not run" — strictly safer, measure-zero difference, documented in code) ✓ |
+| `_oe` (L853) | OE L394-463 | 2·P fold, `>0.75 → −1` wrap, keep `ph<0.25`; odd at epoch / even at epoch−P; `sigoe` formula verbatim; the wrap is load-bearing (keeps BOTH halves of each parity transit; a raw `%1` would drop the negative half) — reproduced ✓ |
+| `_dmm` (L911) | DMM L269-327 | events at epoch+k·P ≤ tlast; strict window `±1.5·duration`; `j>1` in-transit (`model≠baseflux ∧ |model|>1e-10`); per-event depth = MODSCALE × fullmoddepth with the **signed** scale (C++ L316) ≡ port dot/dot × \|fullmoddepth\| (C++ L234 `fabs`) ✓; `mean/median` with median≠0 else 0 ✓ |
+| `_bin` (L964) | BIN_NOERR L1444 (dead in chain) | display-only binned profile (page render L1612-1620); per-bin mean + SEM (`stdev/sqrt(n)`) — the CORRECT reading of the C++ comment header; the C++ implementation itself has the `bindat[2]` defect — **F20** ✓ (port correct) |
+| 17-float row order | L258 `cout` | `tec_stats_table.py` TEC_INDEX/DERIVED verified field-by-field against the C++ emission order (pri,sec,ter,pos,oe,dmm,shape,TAT,fa1,fa2,fred, 4×φ, −secfac·tdepth, depsig); the four difference stats are correctly flagged DERIVED; uid parse `split("-")[1]` checked against the batch CSV layout (`277507814-1-S14-86`) ✓ (read-only comparison tool; no engine risk) |
+
+### `smoothn.py` vendor copy
+
+`diff` against `code/smoothn.py`: the **only** textual difference is a
+trailing-whitespace character on one docstring line (L6 of the copy). The
+functional body is byte-identical, so the detrended/masked flux path is
+numerically indistinguishable from the chain's. Only concern is F22
+(matplotlib at import).
+
+### Flat/degenerate model — documented behaviour (ties to F4)
+
+C++ main is UNCONDITIONAL about the stats row (L258): even the j≤1 flat-model
+path (tstart/tend defaulted to ±1/24 d, L224-228) runs TAT/OE/DMM/DO_SHIFT and
+emits the row (zeros + a NaN convolved profile; probed:
+`tests/agent/probes/degenerate_sweep.py`). The port instead raises
+`flat_model_gate` (modshift_page.py L1113-1118) → no page → status `error`.
+Population instance: **455896112-p1** (flat, declined; in the known
+"5 declined TCEs" set). This is the paging-population consequence of F4's
+clean-decline-vs-infra-failure status gap — carried under F4, not a new
+finding (report-first: no change this pass).
+
+### Sub-threshold notes (no findings)
+
+- C++ `MODE` initial-run subtlety (first value only adopted via the
+  count-change branch) reduces to the same tie rule as the port's
+  `np.unique`/`argmax` — verified above.
+- MODSCALE tolerance (≲1e-8 in scale) and the closed-form identity — a
+  <ppm-level absolute effect at 1000 ppm depths, inside the gate's exact/
+  10-σ buckets.
+- The TAT/OE extra depsig≠0 guards (vs C++ 0/0 → inf) — measure-zero,
+  safer direction, documented in code.
+
+---
+
+*P1.2 complete — findings: **F20** (C++ `BIN_NOERR` `bindat[2]` defect,
+dead code, report-only), **F21** (missing sub-1e-2 sig zeroing — latent,
+0/1k cells), **F22** (smoothn matplotlib-at-import). P1.3 (flux +
+conditioning: `dvt_fluxes.py`, `tec_detrend.py`, `tec_products.py`) next.*
