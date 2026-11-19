@@ -10,6 +10,48 @@ disallowed (AGENTS.md).
 
 ---
 
+## 2026‑11‑19
+
+### Multi‑day modshift‑port pre‑deployment review: report + test battery (closed)
+
+*Pre‑deployment final review of the in‑house modshift port, run report‑first
+(zero production‑code changes this pass). Full findings, per‑phase evidence
+and the restart anchor live in
+[`inhouse/docs/port_review_20261119.md`](inhouse/docs/port_review_20261119.md),
+committed phase‑by‑phase on `port-review-report-20261119` and merged to
+`main` (no push). Deliverables this pass:*
+
+- **Phases P0–P5 complete.** P0 architecture/contracts; P1.1–P1.6 engine‑by‑
+  engine (fit, 15‑stat, flux+conditioning, page+flags, product resolution,
+  orchestration); P2 seams; P3 edge‑case battery; P4 perf audit; P5
+  finalization. 27 findings (F1–F27) issued.
+- **Engine verdict:** the fit + 15‑statistic engine is **verified verbatim**
+  against `code/modshift.cpp` + the TEC chain, and **parity‑gated** to the 1k
+  S14‑86 18 353‑cell relative‑error suite (12 633 ≤ 1 %, 3 639 ≤ 10 %, 2 081
+  > 10 %). The residual live divergence is the **99‑cell zero‑class /
+  Odd‑Even degeneracy cohort** (77 OE + TAT/ter/pos families) — a
+  subtest‑degeneracy‑handling difference (port `not‑applicable` gates vs C++
+  always‑compute), scoped in §P1.3, not a core‑scan defect.
+- **Closed / enforced / pinned:** **F13** (sector decode == the TEC chain's
+  source, 60/60) and **F18** (limb‑darkening fallback unreachable, 60/60)
+  CLOSED with probes; **F17** promoted to an automated no‑drift invariant;
+  **F25** formatting bands pinned.
+- **New test battery** `tests/agent/port_review_battery/`
+  (2 guards + runner, ALL PASS): `battery_F17_config_drift.py`
+  (AST‑checks all 53 `cfgget` parity fallbacks against `config.DEFAULTS`),
+  `battery_F25_fmt_bands.py` (pins `_fmt`'s bands incl. the latent ≥1e6
+  break). Plus probes `tests/agent/probes/p2_sectordecode_scan.py` and
+  `p2_limb_default_scan.py`.
+- **M‑class open items isolated** to 4 policy calls (F1/F19/F23 the
+  paging‑population family; F2/F3 input provenance) + 2 cheap parity‑neutral
+  input fixes (F14 phantom‑sector matcher, F26 shared‑cache `.part` race).
+- **Deferred 6‑step fix plan** (post‑review), each step gated on the 1k
+  18 353‑cell suite + the P3 battery. No `code/`/`doc/`/production changes;
+  one suspected C++ defect (F20 `BIN_NOERR` dead code) flagged **report‑only**
+  per the report‑first rule.
+
+---
+
 ## 2026‑11‑17
 
 ### Band-0 wording corrected (supersedes the "single −100 % spike" claim)
@@ -3630,6 +3672,11 @@ resolution that failed 15/15:
 
 ## Branches
 
+- `port-review-report-20261119` — the multi‑day modshift‑port pre‑deployment
+  review report (P0–P5, 27 findings) + P3 test battery
+  (`tests/agent/port_review_battery/`); merged to `main`, retained.
+- `port-review-changelog-20261119` — the 2026‑11‑19 CHANGELOG entry recording
+  that review; merged to `main`, retained.
 - `fix-dmm-parity` — active feature branch (parity fixes `f251000` …
   `6e50441`, engine zoom/tick alignment, and this reorganization).
 - `main` — integration target; direct pushes disallowed.
