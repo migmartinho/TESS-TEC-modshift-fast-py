@@ -59,7 +59,7 @@ must be distinct from these to be new):
 | P1.6 | Orchestration: `inhouse_page_wrapper.py`, `modshift_tess.py`, `config.py` | **done+findings:F27** | §P1.6; config subsystem verified end-to-end (strict validation, 0-override bundled yaml, run+per-page snapshots); F1/F3/F4/F8/F10 re-verified in current code; F8 confirmed still open (retries not threaded to the two wrapper download calls); F27 = shared `timing.json` across candidate jobs of one target (31 targets / 63 rows; diagnostics-only clobber); `.npy` LC-fallback write noted under F26 scope |
 | P2 | Integration seams (params, double-computation, flags→tier, output contract, input matrix) | **done — 0 new findings** | §P2; 6 seams each verified; F13 CLOSED (60/60 XMLs: port LUT == TEC per-planet DI rows, `tests/agent/probes/p2_sectordecode_scan.py`); F18 CLOSED (60/60 XMLs carry finite limb coefs, `tests/agent/probes/p2_limb_default_scan.py`); flags→CSV→engine triple-locked (12 rules, existing regression test on 30 real pages + boundaries); fit→page→stats single-source epoch/period/depth (no double-compute); the 6-dp period/epoch round is a documented C++-replay constant (probe reproduces published sigpri exactly); 1k dvt parity run homogeneous: 995 paged / 5 flat / 0 error, 968 dvt products, 0 LC-fallback |
 | P3 | Edge-case battery (`tests/agent/port_review_battery/`) | **done — 2 new guards + runner, ALL PASS** | §P3; `battery_F17_config_drift.py` turns F17's documented drift vector into an AST invariant (53/53 `cfgget` sites checked, zero drift), `battery_F25_fmt_bands.py` pins every `_fmt` band incl. the confirmed latent ≥1e6 break (`"%.1fE"`=fixed-point+literal E, 1234567→"1234567.0E"), `run_battery.py` is the CI gate (ALL PASS). Existing coverage referenced not duplicated: degenerate_sweep (flat/near-zero-depth — the 5-flat cohort), test_stats_csv (flag boundaries + fred=0, PASSED), p13_timeanomaly_scan (F24 0/37), s1_flux_parity_427240420 (6-dp rounding) |
-| P4 | Sub-optimized routines audit (performance, parity-gated proposals only) | not started | |
+| P4 | Sub-optimized routines audit (performance, parity-gated proposals only) | **done — audit of 3 applied+parity-proven speedups + opportunity triage, 0 unproven changes** | §P4; all applied speedups are bit-exact with verbatim-reference proofs (trpz_fit._perf_precompute → perf_fit_equiv_check; dvt_fluxes._secnum_for bincount → perf_secnum_equiv; modshift_page._outlier_keep banding+np.partition → band_outlier_keep_check, the 486 GiB OOM→~0.8 GiB fix on 383648251-p4); no unproven numeric change is on the table — remaining opportunities are classified parity-preserving (provably) vs numerically-risky (excluded) with the 1k 18 353-cell suite as the gate for any numeric change |
 | P5 | Findings finalization + severity re-grade + fix plan | not started | |
 
 Status vocabulary: `not started` → `in progress` → `done` (→ `done+findings:N`).
@@ -839,5 +839,49 @@ enforced invariant and pins F25's documented divergence (including the exact
 ---
 
 *P3 complete — **2 new guards + runner, ALL PASS**; F17 is now an automated
-drift invariant, F25's bands (incl. the latent ≥1e6 break) are pinned.
-**P4 (sub-optimized routines — parity-gated performance proposals) next.
+drift invariant, F25's bands (incl. the latent ≥1e6 break) are pinned.*
+
+---
+
+## P4 Sub-optimized routines audit (performed 2026-11-19) — **parity-gated, 0 unproven changes**
+
+Policy (from the audit plan): only speedups that are **provably
+parity-preserving** are admissible; anything that could change a statistic
+must stay gated behind the 1k 18 353-cell relative-error suite. This pass
+audits the speedups already in the tree, confirms each carries a verbatim-
+reference bit-exact proof, and triages remaining opportunities. No new
+producing finding and **no unproven numeric change is proposed**.
+
+### Speedups already applied — each has a bit-exact parity proof
+
+| routine | what it does | why it's parity-safe (proof) |
+|---|---|---|
+| `trpz_fit._perf_precompute` (inhouse/trpz_fit.py L389) | Evaluates the trapezoid/likelihood only on points that can ever be in Nelder-Mead support; precomputes the per-evaluation `np.where`/normlc/errData slices once | Points outside the support have model value **exactly 1.0 in both** the original and reduced code → every chi2 and the whole NM trajectory + basin are unchanged. Proof: `tests/agent/probes/perf_fit_equiv_check.py` (runs driver in `ref`=verbatim-old vs `new`, records chi2-per-call, asserts identical trajectory) |
+| `dvt_fluxes._secnum_for` (inhouse/dvt_fluxes.py L262-310) | Replaces the per-resample-group `np.unique(...,return_counts)`+`argmax` loop with a `np.bincount` table | `np.unique` is ascending and `argmax` takes the FIRST max ⇒ the mode is the SMALLEST sector ID among ties; the bincount is indexed by the same ascending uniques with the same argmax ⇒ bit-identical. Proof: `tests/agent/probes/perf_secnum_equiv.py` (synthetic grids + a 285 044-row realistic grid vs a kept verbatim loop) |
+| `modshift_page._outlier_keep` banding (L183, L221-301) + `np.partition` | Processes the per-window gather in bands of ≤ `_OUTLIER_KEEP_MAX_ELMS(32M)/wmax` rows and fetches the two middle values with `np.partition` (exact selection) instead of a full `np.sort` of one unbounded `n×wmax` matrix | Binds peak memory to ~0.8 GiB for arbitrarily long curves; `np.partition` returns the *exact* k-th order statistic the median rule needs, so the keep-set is unchanged. Proof: `tests/agent/probes/band_outlier_keep_check.py`. This is the fix for **383648251-p4 (629 925 pts, max window 103 621) → 486 GiB `ArrayMemoryError`** |
+
+Batch cost is consistent with the audit (1k S14-86 DVT parity run): 1000 rows,
+**2.48 h wall** (parallel), 50.6 min download, 83 926 s total driver compute
+(serial-equivalent). The heaviest single row is what drove the banding fix.
+
+### Remaining opportunities — classified, none admitted without proof
+
+| opportunity | parity class | decision |
+|---|---|---|
+| Further banding/tiling inside the other `DO_SHIFT` scans (sec/ter/pos, TAT/OE halves) | **parity-preserving** only if the reduction (sum/median) order and the exact `np.partition`/selection invariants are preserved as in `_outlier_keep` | *Admissible* **only** with a verbatim-reference bit-exact probe of the same kind as the three above; not done this pass (no correctness pressure — the banding already bounds memory) |
+| Vectorizing additional per-point detrend conditioning loops | **boundary** — some are order-sensitive (medfilt / smoothn local windows); a reorder can change bits | *Excluded* absent a proof; `tec_detrend` is a verbatim P1.3-verified copy, so a "speedup" here would also break that provenance |
+| Reusing a single fit across the alt/med pages of one TCE | **numerically risky** — alt and med condition the flux differently, so the correct fit CAN differ; a shared fit would silently change statistics | *Excluded* — this is exactly the class the parity gate forbids |
+| BLAS/OMP thread pinning (F9/W6) | **parity-safe** (deterministic single-threaded math once caps are set) | *Admissible* perf-only; tracked under **F9**, not a producing fix |
+| `smoothn` matplotlib-at-import removal (F22) | **parity-safe** (`plt` is only used in the `__main__` self-test) | *Admissible* ops fix; tracked under **F22** |
+
+The two **admissible perf-only** items (F9 OMP pinning, F22 import cost) are
+already logged as findings with their cheap fixes; neither touches a
+statistic. No speedup that carries any numeric risk is proposed.
+
+---
+
+*P4 complete — **audit of 3 applied bit-exact speedups (each with a verbatim-
+reference parity proof) + a parity-gated opportunity triage**; no unproven
+numeric change is admitted, the remaining perf-only items are the already-
+logged F9/F22. **P5 (findings finalization + severity re-grade + fix plan)
+next.**
