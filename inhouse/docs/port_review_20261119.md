@@ -99,6 +99,7 @@ sub-optimality), **i** = info/context.
 
 | F23 | M (documented) | paging population (policy) | code/ses_mes_stats.py L521-523 + L470-520 (vdfrac), code/flux_triage.py L133-198; inhouse has no equivalent | The chain's pre-statistic gates are **not** reproduced by the port. (a) ses_mes_stats L523 emits the sesMes modshift inputs only if `n_valid > 200 ∧ P > 0.3 d ∧ T/P < 0.2 ∧ vdfrac > 0.56` (vdfrac after the >7 d gap deletion, L500-515); (b) flux_triage.py then vetoes via the Coughlin set (AltDetFail, SesStatFail, newMes<4.5, newMesShrink, ses2MesFail, ChasesFail, SecondaryOfPN). The port pages unconditionally: 247/250 flux-triage no-pass rows + 55/57 unfiled Tier-3 rows are port-paged (runs/relerror_1k_tevmit_20261109/README §1) — same class as F19 (the divergence decides the paging population, not a value) | P1.3 (chain L521-523 + L404-570 read; flux_triage L110-199 read; 1k README cohort counts) | policy: reproduce the gates driver-side, or adopt "port pages the gated-out cohort" as documented port-extra; 612-cell suite untouched either way |
 | F24 | m (latent) | flux conditioning (input set) | inhouse/dvt_fluxes.py `_resamp_dvts` L71-114 vs code/dvts_bulk_resamp.py L98-104 | Chain pre-trim absent in the port: dvts_resamp NULLs out times `< min(valid time) − 30 d` before resampling ("Fix the issue of having times close to zero"); the port's `_resamp_dvts` keeps such rows → they enter the group grid, secnum and gap detection. Measured on the S14-86 population: **0 / 37 cached dvt files** carry a row > 30 d before the earliest valid time (`tests/agent/probes/p13_timeanomaly_scan.py`; uniform minGd−fin_min ≤ 1 d on all 37) → latent, not observed | P1.3 (probe) | none while absent; if ever hit, the point set silently diverges from the chain |
+| F25 | m (display) | page (statistics box) | inhouse/modshift_page.py `_fmt` L1541-1552 vs code/modshift.cpp `FORMAT` | `_fmt` departs from the TEC `FORMAT` digit rules in two bands: (a) **10 ≤ \|v\| < 100**: port `%.2f` ("64.92") vs C++ `%.1f` ("64.9") — one extra digit; **10 091 of 30 000** population cells sit in the band (nearly every 10–99 σ value on a page); (b) **1000 ≤ \|v\| < 10000**: "9999.0" vs "9999" (640 cells); the remaining bands match, incl. 10 000–1e6 ("21185" = the population max, 412638697-p1 alt Pri). **\|v\| ≥ 1e6 the port is structurally wrong**: `"%.1fE"` yields fixed-point + literal "E" (e.g. "1234567.0E") vs C++ "1.2E6" — latent (no population stat reaches 1e6; verified max = 21 184.8). Display-only — no statistic, flag, parity cell or vet is affected | P1.4 (FORMAT read; 1k cells magnitude scan) | none (display); align `_fmt` to `FORMAT` for exactness |
 *Severity vocabulary: M-deploy-class findings above are "must decide before
 deployment"; none are known-active on the current TCE population (the 1k run's
 pages are unaffected where noted). P5 re-grades all rows.*
@@ -468,5 +469,83 @@ verified: no A/B/C cell has a nonzero value < 0.01 on pri/sec/ter/pos.)
 *P1.3 complete — findings: **F23** (chain pre-stat gates/triage not
 reproduced — paging population, policy), **F24** (dvts time-anomaly pre-trim
 absent — latent, 0/37 measured); 99-cell zero-divergence cohort quantified
-and attributed. P1.4 (page + tier-flag emission, output half of
-`modshift_page.py`) next.*
+and attributed.*
+
+---
+
+## P1.4 Page + tier-flag emission — output half of `inhouse/modshift_page.py` (read 2026-11-19)
+
+### Flag rules — 12/12 verbatim vs C++ PLOT L984-1024 (`_flags` L1513-1538)
+
+| cell | rule (port and C++, verbatim) |
+|---|---|
+| Pri | `sigpri / fred < sigfa1` |
+| Sec, Ter, Pos | `sigx / fred > sigfa1` |
+| Pri-Ter, Pri-Pos | `(sigpri − sigx) < sigfa2` |
+| Sec-Ter, Sec-Pos | `(sigsec − sigx) > sigfa2` |
+| Odd-Evn | `sigoe > sigfa1` |
+| DMM | `depthmedmeanrat > 1.5` |
+| Shape | `shape > 0.3` |
+| TAT | `siglr > sigfa1` |
+| FA1 / FA2 / FRed | always neutral (no flag), as in C++ |
+
+Edge note (not a finding): the port's `(fred or 1e-9)` divisor guard keeps
+the boolean identical to C++ in every C++-defined case; the ONLY divergence
+is `fred == 0 ∧ sig == 0` where C++'s NaN comparisons are all false but the
+port's `0/1e-9 < sigfa1` makes the **Pri** flag red. Measure-zero corner
+(fred 0 requires a flat residual or an empty pool), not observed in the
+population (no 0/0 cells in the 30 000-cell scan — every zero-class cell
+above has one finite side).
+
+The driver's consumer metadata `flags_red` (modshift_tess.py L498) is the
+same `_flags` filtered to truthy — consistent; the in-page red colouring uses
+the same dict (`_draw_table` L1854).
+
+### Statistics box, panels, provenance
+
+- **Statistics box** (`_draw_table` L1834-1879): 15 columns in the TEC
+  value order; flagged values red; the **dagger (†)** on a 0.0 that did not
+  run (the `na_` set: Pri/Sec/Ter/Pos/Odd-Evn/TAT) is a documented in-house
+  *additive* meaning overlay — the printed value is unchanged. ✓ design-intent
+  (distinguishes "not applicable" from "measured 0"; see the F21/§P1.3 cohort
+  work — it is exactly the mechanism that makes the 85+7 zero cells
+  interpretable on the page).
+- **Full-phase panel** (`_draw_full` L1882-1960) ≡ C++ PLOT L1026-1043:
+  red faint data haze (ps 0.1), blue binned curve, single black model line,
+  grey wrap box [0.75,1.25], event markers (pri/sec up, ter white up, pos
+  down; absent events omitted — equivalent to TEC's off-axis −2P markers),
+  two cycle copies, y-range from the binned span then widened to the data
+  (= C++'s `set autoscale y` semantics, documented L1913-1916). ✓
+- **Convolved-depth panel** (`_draw_conv` L1961-2044) ≡ C++ 2nd plot
+  (`plot 'binned3'`… `outfile3 u 1:(1E6*$4)` with the `±sigfa1·depsig` and 0
+  lines): same curve definition (P1.2-verified `conv`), black profile, red
+  0 baseline, steelblue ±FA1 (1-σ) lines at `sigfa1·depsig_ppm`, grey box +
+  markers; OOT-median re-centring (L1976-1999) is a documented display
+  correction of the small OOT drift (≤|depsig|) that leaves every feature —
+  the tdepth dip, the sec/ter/pos levels — intact. ✓
+- **Zoom rows** (Pri/Odd/Even/Sec/Ter/Pos; `_zoom` L2112+) map to the C++
+  zoom panels L1068+; the Pri zoom carries the TAT left/right overlay
+  (`-outfile1-left/right.dat` ≡ the port's `Tat[left|right]` keep-sets) and
+  the Odd/Even zooms scale the profile by the C++ `odddepth/tdepth` ratio
+  semantics as documented in-page. ✓ structure, per-panel content verified.
+- **Provenance** (`_provenance_lines` L1555-1582): generator, author, port
+  credit, UTC timestamp, git commit at render — satisfies the AGENTS output
+  rule for the page product; the per-CSV header rule is honoured by the
+  table emitters (`tec_stats_table.py` block, `stats.json` provenance lines,
+  `inhouse_*.csv` generators). ✓
+- `trpz_fit` glue (L1341-1512): scope of P1.1 (verbatim-diffed); the
+  fit-failure fallback model identity is the corrected F1. ✓
+
+### Number formatting — F25
+
+`_fmt` vs C++ `FORMAT`: digit bands [0,10) ✓, [100,1000) ✓, [10 000, 1e6) ✓
+(population max 21 184.8 formats identically: "21185"); **divergent in
+[10,100) (10 091 cells) and [1000,10000) (640 cells); structurally broken
+(invisible, latent) at ≥1e6** — see F25.
+
+---
+
+*P1.4 complete — findings: **F25** (`_fmt` vs C++ FORMAT — two cosmetic
+bands + one latent ≥1e6 break; display-only). 12/12 flag rules, statistics
+box, all panels and provenance verified against PLOT L902-1215. P1.5
+(product resolution / cache semantics) next.*
