@@ -51,7 +51,7 @@ must be distinct from these to be new):
 | # | Phase | Status | Evidence / notes |
 |---|---|---|---|
 | P0 | Architecture map + stage contracts | **done+findings:F1–F18** | this doc §P0.1–P0.5; 4 modules read in full (modshift_tess 986, wrapper 2032, tec_products 992, config 350) |
-| P1.1 | Fit engine: `trpz_fit.py`, `tlc_model.py` | not started | |
+| P1.1 | Fit engine: `trpz_fit.py`, `tlc_model.py` | **done+findings:F1(corrected),F19** | §P1.1; full verbatim diff vs `code/` table; band speedup soundness proof; tlc_model ≤ 7e-11 vs analytic |
 | P1.2 | 15-statistic engine: `modshift_page.py`, `tec_stats_table.py`, `smoothn.py` | not started | |
 | P1.3 | Flux + conditioning: `dvt_fluxes.py`, `tec_detrend.py`, `tec_products.py` | not started | |
 | P1.4 | Page + tier-flag emission: `modshift_page.py` (output half) | not started | |
@@ -74,7 +74,7 @@ sub-optimality), **i** = info/context.
 
 | # | Sev | Stage | Location | Summary | Evidence | Recommended action | Parity risk |
 |---|---|---|---|---|---|---|---|
-| F1 | M (latent) | fit→page (driver) | modshift_tess.py L852-858 | C1 = W1: `trpz_fit`→`None` → page from SPOC ephemeris trapezoid, exit 0, status `ok`; `"fit": null` + log only | P0.1 C1 / P0.2 W1 | mark result `degraded-no-fit`; decide decline-vs-fallback policy vs TEC (`modshift_test.py` behavior) | none if never fired (0/3 678 observed) |
+| F1 | M (latent) | fit→page (driver) | modshift_tess.py L852-858; modshift_page.py L1052-1078 | C1 = W1: `trpz_fit`→`None` → page from the **SPOC limb-darkened (TLS) model** built from the XML's b/rp/u (falls to the analytic trapezoid only when the XML lacks b or rp), exit 0, status `ok`; `"fit": null` + log only | P0.1 C1 / P0.2 W1 (P1.1 corrected the model identity) | mark result `degraded-no-fit`; decide decline-vs-fallback policy vs TEC (`modshift_test.py` behavior) | none if never fired (0/3 678 observed) |
 | F2 | M | product resolution (wrapper/tec_products) | wrapper L601-642, L936-945, L1343-1390 | W2: stale shared cache shadows "most recent MAST reprocessing" (owner rule: MAST ⇒ newest wins); recorded, not enforced | P0.2 W2 | provenance check vs portal `pipelineTaskId`/`DVVERSN` or documented cache-pin at deploy | none (inputs-only) |
 | F3 | M | orchestration (wrapper) | wrapper L1416-1447, L1116-1210 | W3: LC fallback on any one sector miss + partial-sector pages, still `ok`; consumer must filter `lc_fallback` | P0.2 W3 | opt-in flag `--allow-lc-fallback` or distinct status; deployer runbook note | none (inputs-only) |
 | F4 | M | orchestration (wrapper/driver) | modshift_tess.py L982; modshift_page.py L1113-1114; wrapper L1484-1486 | W4: clean rejects (flat gate etc.) = uncaught exception → `error`, indistinguishable from infra failure; no `declined/flat` class | P0.2 W4 | driver exits distinct codes (e.g. 3 = clean decline); wrapper maps to `status="declined"` | none |
@@ -92,6 +92,7 @@ sub-optimality), **i** = info/context.
 | F16 | i | product resolution (tec_products) | tec_products L982; wrapper L687-691, L832-836 | T4: dual cache layout (`tess_phot_<tic>/` vs `cache/mast/`); `discover_sectors` misses the flat one | P0.3 T4 | unify or document | none |
 | F17 | i | config/engine seam | config.py L50-142 vs `cfgget` literals | T5: dual-source parity literals (documented); drift = silent parity break → P3 automated cross-check battery | P0.3 T5 | automated grep/AST check in `tests/agent/port_review_battery/` | gate on 1k |
 | F18 | i | config (model fallback) | config.py L120; modshift_tess.py ephemeris read | G1: `limb_u_default [0.5,0.35]` used only when the DV XML lacks limb-darkening; verify the 1k population never hits the default (all XMLs carry `allTransitsFit` limb params) | P0.4 G1 | confirm at P2 against the run's XMLs | n/a (verified) |
+| F19 | M (documented) | fit engine (depth seed) | modshift_page.py L1400-1417; code/modshift_test.py L466 | depth seed: chain **always** uses the tce-seed depth (`at_depth` from tce.h5; bounds 0…10×seed); the port adds a dip-estimate branch that fires only when the DV-XML depth is ≤ 0 (never in the 612 both-paged cells — all have positive XML depths). Population case: **342332827-p2** XML depth = 0 ppm → port dip-seeded, fit pinned at its 10× bound (255 197 ppm; Pri 0.44, Sec 33.6, FRed 0.227), page emitted; **TEC did not page this TCE** (`no_tec/NO-REPORT` in the 1k cells CSV). So for this class the divergence decides the paging population, not just a value | P1.1 + repro evidence in §P1.1; 1k cells CSV row 342332827 | align policy: decline depth≤0 TCEs (TEC-consistent, keeps the 612-cell suite untouched) or document as a known port-extra | none for the both-paged 612 (suite gate) |
 
 *Severity vocabulary: M-deploy-class findings above are "must decide before
 deployment"; none are known-active on the current TCE population (the 1k run's
@@ -249,4 +250,88 @@ layer; findings F1–F13 (+F14–F17 below). P1.1 (fit engine) next.*
 
 The following living-table rows correspond to the P0.3/P0.4 candidates above
 (T1, T2, T4, T5 → F14–F17; G1 → F18) and are appended to the living table
-above this section.
+above this section. (F19 was added from P1.1.)
+
+---
+
+## P1.1 Fit engine — `inhouse/trpz_fit.py` (680 LOC) + `tlc_model.py` (218 LOC) + `modshift_page.trpz_fit` glue (read 2026-11-19)
+
+### Verbatim-diff result vs the chain (all PASS)
+
+Function-by-function diff of the port against `code/pgmcmc.py` +
+`code/modshift_test.py`:
+
+| Port function | Chain source | Diff result |
+|---|---|---|
+| `pgmcmc_one_mcmc_step` | pgmcmc.py L65-120 | verbatim (RNG draws: 4×`randn` + conditional `rand` per free param — replay fidelity critical, see below) |
+| `pgmcmc_setup` | pgmcmc.py L472-572 | verbatim **except** the debug-figure block (pgmcmc.py L541-546) and `pgmcmc_save_state` (L570) — both provably inert in the chain: the chain driver sets `ioblk.parm.debugLevel = 3` at L438 **then `= 0` at L487 before** `pgmcmc_setup` (L495), so the figure/print branches never run in the production chain. Port omits them; faithful |
+| `boundedvals` / `unboundedvals` | pgmcmc.py L775-814 | verbatim (logistic map, same prints on non-finite) |
+| `pgmcmc_run_minimizer` | pgmcmc.py L816-881 | verbatim; tolerances 1e-5/1e-5/2000/2000 lifted to kwargs with the same parity defaults; 6 starts |
+| `minimizer_likehood` | pgmcmc.py L883-890 | verbatim |
+| `phaseData` / `trapezoid` | modshift_test.py L48-89 | verbatim (incl. the `bigT==littleT` → `depth/0` branch: both sides produce inf that `np.where` discards because the branch condition is empty — parity, no NaN in `modellc`) |
+| `pgmcmc_model` | modshift_test.py L91-140 | verbatim **plus** the 2026-11-01 parity-preserving band speedup (below) |
+| `pgmcmc_likehood` | modshift_test.py L142-181 | verbatim **plus** the same speedup (precomputed `fitdata` index + normlc/errData slices; `likecount++`, chi2, log10, best-tracking identical) |
+| `pgmcmc_calcvals` / `pgmcmc_physvals` / `pgmcmc_prior` | modshift_test.py L188-284 | verbatim (littleT = ratio×BigT at index 4; bounds = calcval+physval double check; flat log-prior) |
+| ioblk build (seeds, bounds, sampleit, fitdata, fixed, errData, scls) | modshift_test.py L432-490 | matches 1:1 (samplen 15; cadlen median-diff; fitregion 4; sampleit =\|phi\|<1.5·T/P; fitdata =\|phi\|<4·T/P and ≤0.25; fixed [1,0,0,0,0]; seeds [Per, To, Depth/1e6, T14, 0.3·T14]; bounds Per±0.1 / To±T14 / 0…10·depth / 0.1T14…3T14 / ratio≤1); `np.random.seed(20261026)` **before** setup, setup before the 6-start minimizer — same order as chain L428→L495→L497 |
+
+### Band speedup — independent soundness analysis (the one genuine deviation)
+
+`_perf_precompute` restricts the trapezoid evaluation to
+`|phase(t, seed_To)| ≤ (to_shift + ½·BigTmax + cadlen)/P`, where the chain
+evaluates the full light curve and relies on the trapezoid returning exactly
+1.0 outside `|t−To| ≤ ½·BigT`.
+
+- Excluded points get model 1.0 in **both** codes **iff** no minimizer
+  iterate puts them in support. With To ∈ [seed−to_shift, seed+to_shift]
+  and ½·BigT < ½·`physval_maxs[3]` (logistic bounds), a point is in support
+  for some iterate only if its **circular distance** from seed_To
+  (≤ ½·cycle, exactly what `phaseData` returns) is `≤ to_shift + ½·BigTmax`.
+  The circular-distance triangle inequality (`d(t,To) ≤ d(t,seed)+d(seed,To)`)
+  makes the band test necessary-and-sufficient. The `+ cadlen` margin covers
+  subsampled offsets (≤ cadlen/2 each side; the chain's block spans ±cadlen/2
+  around the sample point). ✓ Sound for all NM iterates (bounds are fixed).
+- Residuals sum the **same** index set (`fitdata & band` ⊃ `fitdata` outside
+  the band only where the model is identically 1.0), same summands, same
+  order → bit-identical chi2 per evaluation → identical NM trajectory. ✓
+  (Consistent with the 2026-11-01 verification probe
+  `tests/agent/probes/perf_fit_equiv_check.py`, incl. the near-tie 441808642.)
+- One standing assumption: `P ≫ duration` (a ½-cycle point is far from
+  support: needs ½P > to_shift + ½·BigTmax = 2.5·T14, i.e. P > 5×T14).
+  Holds for TESS TCEs (T14 ≤ few hours, P ≥ hours–years); a TCE with
+  P < ~5×T14 is not in this population. **Noted as a standing assumption,
+  not a finding** (the 1k suite would catch drift if it ever fired).
+
+### `tlc_model` (fallback-page model only)
+
+`occulted_fraction` verified against an **independent analytic annulus
+integration** (scipy.quad) for all 8 limb-darkening laws at 6 (z, p)
+combinations (central, partial, out-of-transit): agreement ≤ 7e-11.
+Used only when `make_modshift_page(model=None, b, rp)` (the F1 fit-failure
+fallback and any b/rp-carrying no-model call) — **not** in the fitted
+trapezoid path that produces the parity-verified statistics. Verified OK.
+
+### Depth seed — divergence from the chain (finding F19)
+
+Chain: depth seed is unconditionally `at_depth` from `tce.h5`
+(modshift_test.py L466; bounds 0…10×seed). Port: same value when the DV-XML
+depth is > 0 (always true for the 612 both-paged TCEs — confirmed by the
+1k suite), but a **dip-estimate branch** takes over when the XML depth ≤ 0
+(modshift_page.py L1400-1417). Empirical case: **342332827-p2**
+(XML depth 0 ppm): port fit pinned at its 10× bound → 255 197 ppm depth
+page; TEC's side is `no_tec/NO-REPORT` (TEC did not page this TCE). → F19.
+
+### Noted (no finding)
+
+- `mode(model)` vs C++ `1.0` subtraction on the fitted trapezoid: the model
+  is 1.0 out of transit (trapezoid) so the two coincide for the fit path;
+  the F1 fallback (TLS model) is likewise 1.0 OOT. P1.2 will re-verify the
+  baseline handling in the stat engine.
+- `period/epoch` truncated to `%.6f` inside the page engine
+  (modshift_page.py L1093-1094) to replay the C++ invocation constants
+  (`modshift_test.py` L528-529 `{:f}`) — verified in place; exercised by the
+  427240420 p1 probe (927.0887 replay) cited at L1087-1092.
+
+---
+
+*P1.1 complete — findings: F1 (corrected), F19. P1.2 (15-stat engine:
+`modshift_page.py` stat core, `tec_stats_table.py`, `smoothn.py`) next.*
