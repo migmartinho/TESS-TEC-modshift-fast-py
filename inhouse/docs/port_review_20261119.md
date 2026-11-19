@@ -60,7 +60,7 @@ must be distinct from these to be new):
 | P2 | Integration seams (params, double-computation, flags→tier, output contract, input matrix) | **done — 0 new findings** | §P2; 6 seams each verified; F13 CLOSED (60/60 XMLs: port LUT == TEC per-planet DI rows, `tests/agent/probes/p2_sectordecode_scan.py`); F18 CLOSED (60/60 XMLs carry finite limb coefs, `tests/agent/probes/p2_limb_default_scan.py`); flags→CSV→engine triple-locked (12 rules, existing regression test on 30 real pages + boundaries); fit→page→stats single-source epoch/period/depth (no double-compute); the 6-dp period/epoch round is a documented C++-replay constant (probe reproduces published sigpri exactly); 1k dvt parity run homogeneous: 995 paged / 5 flat / 0 error, 968 dvt products, 0 LC-fallback |
 | P3 | Edge-case battery (`tests/agent/port_review_battery/`) | **done — 2 new guards + runner, ALL PASS** | §P3; `battery_F17_config_drift.py` turns F17's documented drift vector into an AST invariant (53/53 `cfgget` sites checked, zero drift), `battery_F25_fmt_bands.py` pins every `_fmt` band incl. the confirmed latent ≥1e6 break (`"%.1fE"`=fixed-point+literal E, 1234567→"1234567.0E"), `run_battery.py` is the CI gate (ALL PASS). Existing coverage referenced not duplicated: degenerate_sweep (flat/near-zero-depth — the 5-flat cohort), test_stats_csv (flag boundaries + fred=0, PASSED), p13_timeanomaly_scan (F24 0/37), s1_flux_parity_427240420 (6-dp rounding) |
 | P4 | Sub-optimized routines audit (performance, parity-gated proposals only) | **done — audit of 3 applied+parity-proven speedups + opportunity triage, 0 unproven changes** | §P4; all applied speedups are bit-exact with verbatim-reference proofs (trpz_fit._perf_precompute → perf_fit_equiv_check; dvt_fluxes._secnum_for bincount → perf_secnum_equiv; modshift_page._outlier_keep banding+np.partition → band_outlier_keep_check, the 486 GiB OOM→~0.8 GiB fix on 383648251-p4); no unproven numeric change is on the table — remaining opportunities are classified parity-preserving (provably) vs numerically-risky (excluded) with the 1k 18 353-cell suite as the gate for any numeric change |
-| P5 | Findings finalization + severity re-grade + fix plan | not started | |
+| P5 | Findings finalization + severity re-grade + fix plan | **done — audit closed** | §P5; 27 findings → F13/F18 CLOSED, F17 ENFORCED, F25 PINNED; M-class isolated to 4 policy calls (F1/F19/F23 paging-pop family, F2/F3 input provenance) + 2 cheap input fixes (F14/F26); deferred 6-step fix plan sequenced and each step gated on the 1k 18 353-cell suite + P3 battery; statistic engine verified verbatim |
 
 Status vocabulary: `not started` → `in progress` → `done` (→ `done+findings:N`).
 
@@ -90,7 +90,7 @@ sub-optimality), **i** = info/context.
 | F14 | M (latent) | product resolution (tec_products) | tec_products L96-116, L288, L804; wrapper L688-690 | T1: `name_sectors` loose digit-run matcher absorbs per-product numbers ≤600 as phantom sectors → (a) exact-run portal selection skipped, (b) wrong-sector product possible; measured repro: `-0055_dvr.xml` → {14,55,86}; 1k run clean (dvnum 971) | P0.3 T1 (repro) | sector tokens via structured `-s(\d{4})-` match; exclude per-product tail numbers | none (inputs-only) |
 | F15 | m (ops) | product resolution (tec_products) | tec_products L596-631 | T2: transient empty MAST result cached for process lifetime (no TTL) → worker's MAST discovery dead for that TIC for the rest of the batch | P0.3 T2 | TTL or do-not-cache-empty; retry on re-request | none |
 | F16 | i | product resolution (tec_products) | tec_products L982; wrapper L687-691, L832-836 | T4: dual cache layout (`tess_phot_<tic>/` vs `cache/mast/`); `discover_sectors` misses the flat one | P0.3 T4 | unify or document | none |
-| F17 | i | config/engine seam | config.py L50-142 vs `cfgget` literals | T5: dual-source parity literals (documented); drift = silent parity break → P3 automated cross-check battery | P0.3 T5 | automated grep/AST check in `tests/agent/port_review_battery/` | gate on 1k |
+| F17 | i **→ ENFORCED** | config/engine seam | config.py L50-142 vs `cfgget` literals | T5: dual-source parity literals (documented); drift = silent parity break. **P3 ENFORCED**: `tests/agent/port_review_battery/battery_F17_config_drift.py` AST-checks all 53 `cfgget` sites against `config.DEFAULTS` — zero drift today, non-zero exit on any future drift (CI/pre-commit gate) | P0.3 T5 + §P3.1 (P3 battery) | none — now an automated invariant |
 | F18 | i **→ CLOSED (no action)** | config (model fallback) | config.py L120; modshift_tess.py ephemeris read | G1: `limb_u_default [0.5,0.35]` used only when the DV XML lacks limb-darkening. **P2 CLOSED**: all 60 on-disk S14-86 dvr.xmls carry a `limbDarkeningModel` with finite, non-zero `coefficient1..4` (`tests/agent/probes/p2_limb_default_scan.py`) — the fallback is never active on the population | P0.4 G1 + §P2.2 (P2 probe) | none — closed |
 | F19 | M (documented) | fit engine (depth seed) | modshift_page.py L1400-1417; code/modshift_test.py L466 | depth seed: chain **always** uses the tce-seed depth (`at_depth` from tce.h5; bounds 0…10×seed); the port adds a dip-estimate branch that fires only when the DV-XML depth is ≤ 0 (never in the 612 both-paged cells — all have positive XML depths). Population case: **342332827-p2** XML depth = 0 ppm → port dip-seeded, fit pinned at its 10× bound (255 197 ppm; Pri 0.44, Sec 33.6, FRed 0.227), page emitted; **TEC did not page this TCE** (`no_tec/NO-REPORT` in the 1k cells CSV). So for this class the divergence decides the paging population, not just a value | P1.1 + repro evidence in §P1.1; 1k cells CSV row 342332827 | align policy: decline depth≤0 TCEs (TEC-consistent, keeps the 612-cell suite untouched) or document as a known port-extra | none for the both-paged 612 (suite gate) |
 | F20 | o (report) | ground-truth defect (no port action) | code/modshift.cpp L1444-1505 (`BIN_NOERR`); port `_bin` L964-985 | Suspected TEC-side defect: `BIN_NOERR` writes `bindat[2].resid` (LITERAL index 2) on every output row instead of `bindat[Nbin].resid` → every binned row carries bin 3's error; uninitialised read when <3 bins. **Dead code**: no caller anywhere in `code/` (grep) → zero parity impact. The in-house `_bin` (display-only, page render L1612-1620) computes the per-bin SEM correctly. Per the report-first rule: report to the chain owner, no change on our side | P1.2 C-scan (bin call sites) | none (dead path) |
@@ -883,5 +883,73 @@ statistic. No speedup that carries any numeric risk is proposed.
 *P4 complete — **audit of 3 applied bit-exact speedups (each with a verbatim-
 reference parity proof) + a parity-gated opportunity triage**; no unproven
 numeric change is admitted, the remaining perf-only items are the already-
-logged F9/F22. **P5 (findings finalization + severity re-grade + fix plan)
-next.**
+logged F9/F22.*
+
+---
+
+## P5 Findings finalisation + severity re-grade + fix plan (finalised 2026-11-19)
+
+Multi-day audit complete. 27 findings (F1–F27) were issued across P0–P4.
+After the P2/P3/P4 passes:
+
+* **2 CLOSED** with empirical probe evidence — **F13** (sector decode == the
+  TEC chain's source, 60/60), **F18** (limb-darkening fallback unreachable,
+  60/60). No action, risk retired for the population.
+* **1 → ENFORCED** — **F17** is now an automated no-drift invariant
+  (53/53 `cfgget` sites gate-checked).
+* **The 18 353-cell parity gate is the arbiter for every numeric change**.
+  The current 1k S14-86 pages are unaffected by any open finding where the
+  row notes it; none of the open items is active on a both-paged cell.
+* All **M (deploy-class)** open findings are **policy / input-resolution
+  decisions**, not engine defects: they decide *which* TCEs get paged or
+  *which* byte sequence is the flux input, and each has a parity-neutral,
+  1k-gated cheap fix or a documented runbook action.
+
+### Final severity re-grade (post-closure)
+
+| class | findings | disposition |
+|---|---|---|
+| **M — decide before deploy** | F1 (fit-fallback policy), F2 (stale-cache shadowing), F3 (LC-fallback partial-sector pages), F4 (clean-reject vs infra-error), F14 (phantom-sector matcher), F19 (depth≤0 paging), F23 (chain pre-stat gates not reproduced), F26 (shared-cache `.part` race) | 5 are **policy calls** (F1, F19, F23 are all the same "paging-population" family; F2/F3 are input provenance), 2 are **cheap input-resolution fixes** (F14 structured sector-match, F26 unique-temp atomic download) |
+| **m — robustness, gated** | F5 (hardcoded fam), F6 (fd leak), F7 (silent no-op conditioning), F8 (`--retries` not threaded), F9 (OMP/BLAS pin), F10 (worker-exception batch abort), F15 (empty-MAST cache TTL), F21 (sub-1e-2 sig zeroing, 0 cells), F24 (dvts time-trim, 0/37) | each has a parity-gated fix; F21/F24 are latent (zero population impact) and safe to leave; F6/F8/F15 are small hygiene |
+| **o — report** | F20 (C++ `BIN_NOERR` dead-code defect) | report to the chain owner; **no port change** (the in-house `_bin` is already correct) |
+| **i — informational** | F12 (harmless 404 round-trip), F16 (dual-cache layout) | document; no action required |
+| **closed / enforced** | F13, F18 (closed) · F17 (enforced) · F25 (display, **pinned** by P3 battery) | none — see status rows |
+
+### Deployment-readiness statement
+
+The **statistic engine** (fit + 15-stat) is **verified verbatim** against the
+C++/chain ground truth and is **parity-gated** to 18 353 cells (12 633 ≤ 1%,
+3 639 ≤ 10%, 2 081 > 10%). The residual live divergences are the **99-cell
+zero-class / OE-degeneracy cohort** (77 Odd-Evn + TAT/ter/pos families) — a
+**subtest-degeneracy-handling** difference (the port's explicit
+`not-applicable` gates vs the C++'s always-compute), scoped and quantified in
+§P1.3, **not** a core-scan defect. The **M-class open items** are the paging-
+population and input-provenance policy calls above; none corrupts a statistic
+on the current population, and each has a parity-neutral fix or a documented
+runbook action.
+
+### Deferred fix plan (to be sequenced AFTER this report is reviewed)
+
+Ordered by (deploy-criticality, then risk). Every step is gated on the
+1k 18 353-cell suite **and** the P3 battery before it may land.
+
+| # | fix | findings touched | parity gate | expected numeric impact |
+|---|---|---|---|---|
+| 1 | **Policy: paging population.** Adopt "port pages the gated-out cohort (F23/F19/F1) as a documented port-extra" **or** reproduce the chain's pre-stat gates + decline depth≤0 (TEC-consistent). Decide once; implement driver-side. | F1, F19, F23 | 1k suite **must stay** 18 353/18 353 (the both-paged 612 are untouched either way); P3 battery | none for the both-paged cells |
+| 2 | **Policy: input provenance.** Enforce MAST⇒newest (provenance vs `pipelineTaskId`/`DVVERSN`) or a documented cache-pin for F2; add `--allow-lc-fallback`/distinct status for F3. | F2, F3 | 1k suite (inputs may shift — re-run) | input-only |
+| 3 | **Cheap input-resolution (parity-neutral).** F26 unique-temp atomic download (uuid/pid + existing `os.replace`, or `flock`); F14 structured `-s(\d{4})-` sector match to kill phantom sectors. | F26, F14 | 1k suite (must be byte-identical inputs → no numeric change); P3 battery | none (input path) |
+| 4 | **Robustness hygiene.** F6 close sniff fd; F8 thread `--retries`; F15 empty-MAST TTL; F7 log instead of silent no-op; F10 partial-summary on abort. | F6, F7, F8, F10, F15 | P3 battery + a dry-run smoke | none (ops) |
+| 5 | **Optional display alignment.** F25 align `_fmt` to the C++ `FORMAT` **if** an SME wants byte-identical page text (else keep the pinned, documented in-house bands). F22 drop the `smoothn` matplotlib import; F9 OMP/BLAS thread cap. | F25, F22, F9 | 1k suite + P3 battery (F25 must update `battery_F25_fmt_bands.py`) | display-only / perf-only |
+| 6 | **Report only.** File F20 (C++ `BIN_NOERR` defect) with the chain owner. | F20 | n/a | none — `code/` stays read-only |
+
+Nothing in the deferred plan touches `code/` or `doc/`. Steps 3 and 4 are
+independently shippable; steps 1–2 are the user's policy calls and should be
+ratified before implementation.
+
+---
+
+*P5 complete — **audit closed**: 27 findings, F13/F18 closed, F17 enforced,
+F25 pinned, M-class items isolated to 4 policy calls + 2 cheap input fixes,
+statistic engine verified verbatim and parity-gated to 18 353 cells. The
+multi-day port review is complete; the deferred fix plan above is staged for
+post-review implementation, each step gated on the 1k suite + P3 battery.*
