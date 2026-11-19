@@ -58,7 +58,7 @@ must be distinct from these to be new):
 | P1.5 | Product resolution / cache semantics (stale-cache shadowing, mixed-release) | **done+findings:F26** | §P1.5; atomic-rename intent verified (per-file atomic; shared temp name = F26); F26 `.part` race — no lock anywhere, one-row-per-job pool, 31 multi-candidate targets / 63 shared rows in the 1k population; F2/F14/F15/F16 consolidated with status |
 | P1.6 | Orchestration: `inhouse_page_wrapper.py`, `modshift_tess.py`, `config.py` | **done+findings:F27** | §P1.6; config subsystem verified end-to-end (strict validation, 0-override bundled yaml, run+per-page snapshots); F1/F3/F4/F8/F10 re-verified in current code; F8 confirmed still open (retries not threaded to the two wrapper download calls); F27 = shared `timing.json` across candidate jobs of one target (31 targets / 63 rows; diagnostics-only clobber); `.npy` LC-fallback write noted under F26 scope |
 | P2 | Integration seams (params, double-computation, flags→tier, output contract, input matrix) | **done — 0 new findings** | §P2; 6 seams each verified; F13 CLOSED (60/60 XMLs: port LUT == TEC per-planet DI rows, `tests/agent/probes/p2_sectordecode_scan.py`); F18 CLOSED (60/60 XMLs carry finite limb coefs, `tests/agent/probes/p2_limb_default_scan.py`); flags→CSV→engine triple-locked (12 rules, existing regression test on 30 real pages + boundaries); fit→page→stats single-source epoch/period/depth (no double-compute); the 6-dp period/epoch round is a documented C++-replay constant (probe reproduces published sigpri exactly); 1k dvt parity run homogeneous: 995 paged / 5 flat / 0 error, 968 dvt products, 0 LC-fallback |
-| P3 | Edge-case battery (`tests/agent/port_review_battery/`) | not started | |
+| P3 | Edge-case battery (`tests/agent/port_review_battery/`) | **done — 2 new guards + runner, ALL PASS** | §P3; `battery_F17_config_drift.py` turns F17's documented drift vector into an AST invariant (53/53 `cfgget` sites checked, zero drift), `battery_F25_fmt_bands.py` pins every `_fmt` band incl. the confirmed latent ≥1e6 break (`"%.1fE"`=fixed-point+literal E, 1234567→"1234567.0E"), `run_battery.py` is the CI gate (ALL PASS). Existing coverage referenced not duplicated: degenerate_sweep (flat/near-zero-depth — the 5-flat cohort), test_stats_csv (flag boundaries + fred=0, PASSED), p13_timeanomaly_scan (F24 0/37), s1_flux_parity_427240420 (6-dp rounding) |
 | P4 | Sub-optimized routines audit (performance, parity-gated proposals only) | not started | |
 | P5 | Findings finalization + severity re-grade + fix plan | not started | |
 
@@ -777,4 +777,67 @@ ambiguity is admitted into the 18 353-cell gate.
 
 *P2 complete — **no new findings**; F13 and F18 closed with empirical probe
 evidence; the flags, hand-off, rounding and input-matrix seams all verified
-as single, documented, parity-verified lines. **P3 (edge-case battery) next.**
+as single, documented, parity-verified lines.*
+
+---
+
+## P3 Edge-case battery (built 2026-11-19) — `tests/agent/port_review_battery/`
+
+The audit's plan called for an automated **battery** turning each
+"parity-verified by hand" property into a repeatable, gate-able invariant.
+Two new guards were added; the remaining known edges are already covered by
+pre-existing probes/tests and are referenced here (not duplicated).
+
+### New guards (this pass)
+
+#### 1. `battery_F17_config_drift.py` — F17 drift made an invariant (PASS, 53/53)
+
+AST-scans every `inhouse/*.py` for `config.cfgget(<sec-var>, "<key>",
+<literal>)` sites, resolves the section variable to a `config.DEFAULTS`
+section (`st→stats, mc→model, pg→page, fc→fit` — verified: every site uses one
+of these), evaluates the in-line parity-fallback literal, and asserts it
+**equals** the matching `config.DEFAULTS` entry (numeric-insensitive;
+sequences element-wise; `int 20000` == `float 20000.0`). Any drift → non-zero
+exit, so it can gate CI/pre-commit. Current state: **53 sites resolved, 53
+drift-checked, zero drift, no missing key, no non-literal default**. This
+promotes F17 from "documented duplication, drift = silent parity break" to an
+**automated invariant** — the top-value P3 deliverable.
+
+#### 2. `battery_F25_fmt_bands.py` — F25 bands pinned, incl. the latent break (PASS)
+
+Pins every `_fmt` band's exact output, including the two documented C++
+divergence bands (`[10,100)` extra digit, `[1000,10000)` literal `.0`) and —
+importantly — the **structurally-broken ≥1e6 band**: the `"%.1fE"` format
+string is a fixed-point `f` conversion with a stray literal `E`, so
+`1234567 → "1234567.0E"` (the C++ `FORMAT` would give `"1.2E6"`). The guard
+pins the *current* behaviour and labels each divergence, so an intentional fix
+(alignment to `FORMAT`, or repairing the ≥1e6 band) is forced to update this
+file first — the F25 policy decision becomes visible rather than a silent
+behaviour change. **PASS** (one expectation — `123.45 → 123.5` — was
+corrected this pass to the true Python rounding; the guard caught it).
+
+#### 3. `run_battery.py` — the CI gate (ALL PASS)
+
+Runs every `battery_*.py` in its own subprocess, prints a summary, and exits
+non-zero if any module fails. Currently runs the two guards above: **BATTERY
+RESULT: ALL PASS**.
+
+### Pre-existing edge coverage (referenced, not duplicated)
+
+| edge | covered by | status |
+|---|---|---|
+| flat / near-zero-depth decline (the 5-flat F4/F19 cohort) | `tests/agent/probes/degenerate_sweep.py` (flat-depth-0 → the documented clean `ValueError`; near-zero depth, single-transit, extreme-duration, short-LC, NaN) | present, targets the same `flat_model_gate` 1e-10 line verified in §P1.4/§P1.6 |
+| flag red-rule boundaries + `fred=0` zero-guard | `tests/agent/testing/test_stats_csv.py` (asserts `flagged()==_flags` on a real 30-page batch + strict-boundary + page-order cases) | **ALL PASSED** this pass |
+| F24 dvts time-anomaly trim (latent) | `tests/agent/probes/p13_timeanomaly_scan.py` (0/37 measured) | present |
+| 6-dp period/epoch rounding constant (the C++-replay seam) | `tests/agent/probes/s1_flux_parity_427240420.py` (replays the constants, reproduces the published TEC sigpri/depsig exactly) | present |
+| not-applicable (0.0) dagger overlay semantics | `tests/agent/probes/na_flag_and_page_overlay_check.py` | present |
+
+No NEW finding is introduced by building the battery; it converts F17 into an
+enforced invariant and pins F25's documented divergence (including the exact
+≥1e6 break) so neither can silently regress.
+
+---
+
+*P3 complete — **2 new guards + runner, ALL PASS**; F17 is now an automated
+drift invariant, F25's bands (incl. the latent ≥1e6 break) are pinned.
+**P4 (sub-optimized routines — parity-gated performance proposals) next.
