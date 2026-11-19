@@ -53,7 +53,7 @@ must be distinct from these to be new):
 | P0 | Architecture map + stage contracts | **done+findings:F1–F18** | this doc §P0.1–P0.5; 4 modules read in full (modshift_tess 986, wrapper 2032, tec_products 992, config 350) |
 | P1.1 | Fit engine: `trpz_fit.py`, `tlc_model.py` | **done+findings:F1(corrected),F19** | §P1.1; full verbatim diff vs `code/` table; band speedup soundness proof; tlc_model ≤ 7e-11 vs analytic |
 | P1.2 | 15-statistic engine: `modshift_page.py`, `tec_stats_table.py`, `smoothn.py` | **done+findings:F20,F21,F22** | §P1.2; function-by-function diff vs `code/modshift.cpp` (15 stat paths ALL VERIFIED); MODE/INVERFC/MAD verbatim; C++ `bindat[2]` defect found (dead code); C++ sub-1e-2 sig zeroing absent in port (latent, 0/1k cells) |
-| P1.3 | Flux + conditioning: `dvt_fluxes.py`, `tec_detrend.py`, `tec_products.py` | not started | |
+| P1.3 | Flux + conditioning: `dvt_fluxes.py`, `tec_detrend.py`, `tec_products.py` | **done+findings:F23,F24** | §P1.3; tec_detrend verbatim vs fluxts_conditioning; dvt_fluxes vs dvts_bulk_resamp/ses_mes_stats/dvts claims each verified; F23 chain pre-stat gates (ses_mes_stats L523 + flux_triage) not reproduced (247/250, 55/57 cohorts); F24 dvts time trim 0/37 latent; 99-cell zero-divergence cohort (85 A: 77 OE / 7 B / 7 C) quantified + 123408849-p1 mechanism instance |
 | P1.4 | Page + tier-flag emission: `modshift_page.py` (output half) | not started | |
 | P1.5 | Product resolution / cache semantics (stale-cache shadowing, mixed-release) | not started | |
 | P1.6 | Orchestration: `inhouse_page_wrapper.py`, `modshift_tess.py`, `config.py` | not started | |
@@ -97,6 +97,8 @@ sub-optimality), **i** = info/context.
 | F21 | m (latent parity gap) | stat engine (reproducibility of C++ reporting) | modshift_page.py `_do_shift` sig path L737-762 vs code/modshift.cpp L870-873 | C++ zeroes low significances after the sig* computation — `if(fabs(sig<1E-2)) sig=0` for pri/sec/ter/pos (the reported-row values); the port returns them un-zeroed. "Detected-but-negligible" events would therefore differ in sign of agreement (TEC row: 0.000000 vs port: e.g. 3e-3). **Empirical: 0 affected cells** in the 1k full-precision suite (scanned all 30 000 cells: no pri/sec/ter/pos cell on either side with 0<\|v\|<0.01, and no one-side-zero cells) → no observed divergence, latent only. Adding the zeroing is provably suite-neutral (it would only ever change values the gate already sees as identical-0 or ≥0.01) | P1.2 (C++ L870-873 read; 1k cells CSV scan) | none for the 1k suite; would change any future TCE landing in that corner |
 | F22 | i | conditioning/vendor (import cost) | inhouse/smoothn.py L19 (`import matplotlib.pyplot as plt`) | `smoothn` is imported by `tec_detrend` (and hence into every page-generation worker); the module pulls in matplotlib at import time although `plt` is used only in its `__main__` self-test. Adds ~seconds to every worker start and a backend dependency on headless nodes. Functionally inert otherwise (vendor copy verified against `code/smoothn.py`: sole textual diff is trailing whitespace on one docstring line — see §P1.2) | P1.2 (diff) | none (inputs-only) |
 
+| F23 | M (documented) | paging population (policy) | code/ses_mes_stats.py L521-523 + L470-520 (vdfrac), code/flux_triage.py L133-198; inhouse has no equivalent | The chain's pre-statistic gates are **not** reproduced by the port. (a) ses_mes_stats L523 emits the sesMes modshift inputs only if `n_valid > 200 ∧ P > 0.3 d ∧ T/P < 0.2 ∧ vdfrac > 0.56` (vdfrac after the >7 d gap deletion, L500-515); (b) flux_triage.py then vetoes via the Coughlin set (AltDetFail, SesStatFail, newMes<4.5, newMesShrink, ses2MesFail, ChasesFail, SecondaryOfPN). The port pages unconditionally: 247/250 flux-triage no-pass rows + 55/57 unfiled Tier-3 rows are port-paged (runs/relerror_1k_tevmit_20261109/README §1) — same class as F19 (the divergence decides the paging population, not a value) | P1.3 (chain L521-523 + L404-570 read; flux_triage L110-199 read; 1k README cohort counts) | policy: reproduce the gates driver-side, or adopt "port pages the gated-out cohort" as documented port-extra; 612-cell suite untouched either way |
+| F24 | m (latent) | flux conditioning (input set) | inhouse/dvt_fluxes.py `_resamp_dvts` L71-114 vs code/dvts_bulk_resamp.py L98-104 | Chain pre-trim absent in the port: dvts_resamp NULLs out times `< min(valid time) − 30 d` before resampling ("Fix the issue of having times close to zero"); the port's `_resamp_dvts` keeps such rows → they enter the group grid, secnum and gap detection. Measured on the S14-86 population: **0 / 37 cached dvt files** carry a row > 30 d before the earliest valid time (`tests/agent/probes/p13_timeanomaly_scan.py`; uniform minGd−fin_min ≤ 1 d on all 37) → latent, not observed | P1.3 (probe) | none while absent; if ever hit, the point set silently diverges from the chain |
 *Severity vocabulary: M-deploy-class findings above are "must decide before
 deployment"; none are known-active on the current TCE population (the 1k run's
 pages are unaffected where noted). P5 re-grades all rows.*
@@ -403,5 +405,68 @@ finding (report-first: no change this pass).
 
 *P1.2 complete — findings: **F20** (C++ `BIN_NOERR` `bindat[2]` defect,
 dead code, report-only), **F21** (missing sub-1e-2 sig zeroing — latent,
-0/1k cells), **F22** (smoothn matplotlib-at-import). P1.3 (flux +
-conditioning: `dvt_fluxes.py`, `tec_detrend.py`, `tec_products.py`) next.*
+0/1k cells), **F22** (smoothn matplotlib-at-import).*
+
+---
+
+## P1.3 Flux + conditioning — `inhouse/dvt_fluxes.py` (645 LOC), `inhouse/tec_detrend.py` (266 LOC) (read 2026-11-19)
+
+Ground truth: `code/dvts_bulk_resamp.py::dvts_resamp` (iteration-1 build) and
+`code/ses_mes_stats.py` L404-570 (iteration-2 detrend + the L523 emission gate)
+feeding `code/flux_triage.py`, which the C++ `modshift_test.py` consumes via
+the `tess_sesmes`/`tess_dvts` h5d pair (L407-421). `tec_detrend` + `smoothn`
+were verified in P1.2 (vendor-faithful).
+
+### `tec_detrend.py::detrend_with_smoothn_edgefix` vs `code/fluxts_conditioning.py` L117-310
+
+Line-by-line diff: **verbatim**, except (a) the two hard-coded constants
+`filterCircularShift=20` / `smthparm/100.0` lifted to kwargs with the same
+defaults; (b) `statsmodels.robust.mad` → local `robust_mad`
+(C=1.4826, `1.4826·median(|a−med|)` — the identity quantity; the only
+behavioural difference, NaN-filtering, is unreachable: the edge windows are
+drawn from the finite detrended flux by construction); (c)
+`if secNum is not None` vs `if not secNum is None` (equivalent).
+Parity-preserving copy — no finding.
+
+### `dvt_fluxes.py` vs the chain (dvts_bulk_resamp + ses_mes_stats)
+
+| Claim (in-house) | Ground truth | Verdict |
+|---|---|---|
+| `_resamp_dvts` ≡ `dvts_resamp` grouping | dvts_bulk_resamp L98-145 | trim-to-integral ✓; group-MAIN for time/lc_init/lc_med_detrend ✓ (in-house keeps MEAN); chain group-**SUMs** `pdc_flux` (global factor ≈ RESAMP: the detrend is a ratio of the same array → cancels; verified by the 1k alt-branch parity + the anchor A/B of dvt_fluxes L599-604: med bit-identical, alt ≤1e-6 rel) ✓; valid mask `finite(time)∧finite(lc_init)∧finite(pdc)` + leading-invalid-group trim ≡ L127-160 ✓; **the chain's pre-trim `time < min−30d → NaN` (L98-104) is absent in the port — F24 (latent, 0/37 measured)** |
+| ootvd / phase | ses_mes_stats L444-447; `phaseData` | `\|φ\| < T/2/24/P` strict, same phase frame ✓ verbatim |
+| `durat` + search window | ses_mes_stats L377-379, L326, L557 | `int(ceil(6·min(max(pulsedur, fitdur), 15.0)))`, cadPerHr = 6 (chain L326) ✓; the Issue-2b pulsedur evidence (18269802 p2) is reproduced correctly ✓ |
+| detrend call + args | ses_mes_stats L556-558 | fixEdge=True, medfiltScaleFac=10, gapThreshold=5, edgeExamWindow=8, edgeSig=6.0, edgeMinCad=50, secNum ✓ verbatim |
+| secNum assignment | ses_mes_stats L430-440 | chain: `ones` fallback + per-sector `(cad≥start)∧(cad≤end)` overwrite (last wins) on the RESAMPLED cadence; port: same window rule mapped to resample groups by majority vote (documented L262-306; identical for non-seam groups, differs only on visit-seam-straddling groups where the chain's mean-cadence test falls in the seam gap → fallback 1 — sub-threshold: a single mis-leveled point out of thousands, absorbed by the smoothn local fit; no suite evidence of impact) — noted, no finding |
+| `flux_med = 1 + LC_DETREND` | modshift_test L416-421 | ✓ verbatim (+ the h5d-consumption path `make_fluxes_from_sesmes` ≡ the same read: time/validData/altDetrend) |
+| skyline loud-cadence excision NOT applied | ses_mes_stats L417-421 | module docstring documents the A/B anchor evidence (TOI-3530 S14-86: production keeps the transits) — deliberate, verified-in-place; kept as reference (`skyline_badtimes`) |
+| candidate-specific extension `TCE_{pn}` | dvts_bulk_resamp L68, L77 | ✓ chain loops one h5d per candidate; the 18269802 p2 evidence (valid set 10877→8122, in-transit Δ up to 4.7e4 ppm) is accurate against the loop |
+| chain emission gate **not** reproduced | ses_mes_stats L521-523 + flux_triage L133-198 | **F23** — the port pages the cohort TEC never stats (247/250 FT-no-pass, 55/57 unfiled T3, README §1); policy decision required (same class as F19) |
+
+### Zero-divergence cohorts (population evidence tying into the known open issue)
+
+From the 1k full-precision cells CSV (30 000 cells; 612 both-paged):
+
+| cohort | cells (TCEs) | stats | mechanism (measured) |
+|---|---|---|---|
+| A: port = 0, TEC ≠ 0, both paged | **85** (44) | odd_evn **77**, tat 4, ter 3, pos 1 | port declares the subtest not-applicable (a sub-fold fails its ≥1-in-transit/ok gate) → the stat is set to its 0.0 with `na_=True`; C++ has no "not run" concept — it always runs the sub DO_SHIFT (j≤1 → default ±1/24 d window) and emits a finite value. Live instance **123408849-p1 alt**: port `odddepth_ppm = 0.0` (odd parity sub-fold empty of in-transit points) → sigoe 0.0 (na) vs TEC odd_evn 1.035 (0.787 med). stats.json: `runs/inhouse_1k_s14_86_dvt_2026-11-08/per-target-results/0000000123408849_S14-86_2min/..._alt.stats.json` |
+| B: TEC = 0, port ≠ 0, both paged | **7** (6) | tat 4, ter 2, pos 1 | mirror image: the C++ sub-computation degraded to its 0 and the port's did not (314213956-p1 tat alt 2.16, 324596129-p1 tat med 48.85, 388219627-p2 tat med 8.48, 85896197-p3 tat alt 4.42, 376080406-p1 ter med 1.94, 171510762-p1 ter alt −72.5, pos med 22.4) |
+| C: denom_zero (excluded from relerror) | 7 | ter 2, pos 2, tat 3 | same B/A families; relative error undefined, excluded from all severity totals |
+
+Cohorts A+B+C = **99 cells / ~55 TCEs** = the entire residual of the
+known issue "TAT and the chi-square fits of secondary/tertiary/positive do
+not match" plus the OE-degeneracy class (the 77 OE cells of A dominate).
+The structural difference is the subtest **degeneracy handling**
+(port's explicit `na_` gates vs C++'s always-compute with the ±1/24 d
+default window), not the core scan. Root-causing WHY each side's sub-fold
+degrades (point-set vs scan vs gate) is the next engineering step; this
+review scopes it and quantifies it. (F21's sub-1e-2 zeroing is a
+separately-proved micro-gap that does **not** explain any of these cells —
+verified: no A/B/C cell has a nonzero value < 0.01 on pri/sec/ter/pos.)
+
+---
+
+*P1.3 complete — findings: **F23** (chain pre-stat gates/triage not
+reproduced — paging population, policy), **F24** (dvts time-anomaly pre-trim
+absent — latent, 0/37 measured); 99-cell zero-divergence cohort quantified
+and attributed. P1.4 (page + tier-flag emission, output half of
+`modshift_page.py`) next.*
