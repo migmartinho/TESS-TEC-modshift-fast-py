@@ -100,6 +100,7 @@ sub-optimality), **i** = info/context.
 | F23 | M (documented) | paging population (policy) | code/ses_mes_stats.py L521-523 + L470-520 (vdfrac), code/flux_triage.py L133-198; inhouse has no equivalent | The chain's pre-statistic gates are **not** reproduced by the port. (a) ses_mes_stats L523 emits the sesMes modshift inputs only if `n_valid > 200 ∧ P > 0.3 d ∧ T/P < 0.2 ∧ vdfrac > 0.56` (vdfrac after the >7 d gap deletion, L500-515); (b) flux_triage.py then vetoes via the Coughlin set (AltDetFail, SesStatFail, newMes<4.5, newMesShrink, ses2MesFail, ChasesFail, SecondaryOfPN). The port pages unconditionally: 247/250 flux-triage no-pass rows + 55/57 unfiled Tier-3 rows are port-paged (runs/relerror_1k_tevmit_20261109/README §1) — same class as F19 (the divergence decides the paging population, not a value) | P1.3 (chain L521-523 + L404-570 read; flux_triage L110-199 read; 1k README cohort counts) | policy: reproduce the gates driver-side, or adopt "port pages the gated-out cohort" as documented port-extra; 612-cell suite untouched either way |
 | F24 | m (latent) | flux conditioning (input set) | inhouse/dvt_fluxes.py `_resamp_dvts` L71-114 vs code/dvts_bulk_resamp.py L98-104 | Chain pre-trim absent in the port: dvts_resamp NULLs out times `< min(valid time) − 30 d` before resampling ("Fix the issue of having times close to zero"); the port's `_resamp_dvts` keeps such rows → they enter the group grid, secnum and gap detection. Measured on the S14-86 population: **0 / 37 cached dvt files** carry a row > 30 d before the earliest valid time (`tests/agent/probes/p13_timeanomaly_scan.py`; uniform minGd−fin_min ≤ 1 d on all 37) → latent, not observed | P1.3 (probe) | none while absent; if ever hit, the point set silently diverges from the chain |
 | F25 | m (display) | page (statistics box) | inhouse/modshift_page.py `_fmt` L1541-1552 vs code/modshift.cpp `FORMAT` | `_fmt` departs from the TEC `FORMAT` digit rules in two bands: (a) **10 ≤ \|v\| < 100**: port `%.2f` ("64.92") vs C++ `%.1f` ("64.9") — one extra digit; **10 091 of 30 000** population cells sit in the band (nearly every 10–99 σ value on a page); (b) **1000 ≤ \|v\| < 10000**: "9999.0" vs "9999" (640 cells); the remaining bands match, incl. 10 000–1e6 ("21185" = the population max, 412638697-p1 alt Pri). **\|v\| ≥ 1e6 the port is structurally wrong**: `"%.1fE"` yields fixed-point + literal "E" (e.g. "1234567.0E") vs C++ "1.2E6" — latent (no population stat reaches 1e6; verified max = 21 184.8). Display-only — no statistic, flag, parity cell or vet is affected | P1.4 (FORMAT read; 1k cells magnitude scan) | none (display); align `_fmt` to `FORMAT` for exactness |
+| F26 | M (latent race) | product resolution (cache integrity) | inhouse/tec_products.py L841-847 (`.part` write + `os.replace`); no `fcntl`/`filelock` anywhere in `inhouse/`; wrapper `ProcessPoolExecutor` one-row-per-job (L1885) | Concurrent-download race on the shared cache: two workers resolving the SAME (tic, sector, kind) product stream to the SAME deterministic `dst + ".part"` path — one truncates the other's in-flight stream (or interleaves chunks) and each worker's `os.replace(part, dst)` can then install the rival's PARTIAL file; a truncated-but-parseable FITS/XML then feeds the engine as valid input (silent wrong flux) or the job dies loud. Not observed to date (the 1k runs' caches were pre-seeded / single-run), but structurally live: in the 1k population **31 targets carry ≥2 candidates (63 rows)** — all of them share one dvt.fits + one dvr.xml per sector, so any two of them landing in different pool workers on a cold cache trigger it (and two jobs on the shared GH filesystem can too). F15 (empty-result caching) is related but distinct. Cheap fix: unique temp filename (uuid/pid) + the existing atomic replace, or an `flock` on a per-product lockfile; no numeric change (input resolution) | P1.5 (grep for locking: none; 1k population multi-candidate scan; .part path code) | none numeric (input path); re-run the 1k suite if the fix touches resolution order (it shouldn't) |
 *Severity vocabulary: M-deploy-class findings above are "must decide before
 deployment"; none are known-active on the current TCE population (the 1k run's
 pages are unaffected where noted). P5 re-grades all rows.*
@@ -547,5 +548,41 @@ the same dict (`_draw_table` L1854).
 
 *P1.4 complete — findings: **F25** (`_fmt` vs C++ FORMAT — two cosmetic
 bands + one latent ≥1e6 break; display-only). 12/12 flag rules, statistics
-box, all panels and provenance verified against PLOT L902-1215. P1.5
-(product resolution / cache semantics) next.*
+box, all panels and provenance verified against PLOT L902-1215.*
+
+---
+
+## P1.5 Product resolution / cache semantics (read 2026-11-19)
+
+The product-resolution subsystem (`inhouse/tec_products.py` 992 LOC, the
+wrapper's cache handling, the driver's MAST fetch) was read in full in P0;
+this pass consolidates its findings, re-verified the cache-write mechanics
+against a concurrency question the P0 reading left open, and adds F26.
+
+| finding | status |
+|---|---|
+| F2 — stale shared cache shadows "most recent MAST reprocessing" (the owner's MAST⇒newest-wins rule is recorded but not enforced) | unchanged; the deploy decision is to either provenance-check against the portal `pipelineTaskId`/`DVVERSN` or document a cache-pin |
+| F14 — `name_sectors` absorbs per-product numbers ≤600 as phantom sectors (measured: `-0055_dvr.xml`→{14,55,86}; 1k run clean) | unchanged; structured `-s(\d{4})-` matching recommended |
+| F15 — transient empty MAST result cached for process lifetime | unchanged |
+| F16 — dual cache layout misses the flat one in `discover_sectors` | unchanged |
+| F26 — **new this pass**: concurrent-download `.part` race (deterministic temp path, no lock, one-row-per-job pool; 31 multi-candidate targets / 63 rows in the 1k population share product paths; no fcntl/filelock anywhere in `inhouse/`) | see the findings table |
+
+Verification done in this pass (no new issue beyond F26):
+- **Atomic-rename intent**: `open(part,"wb")` + `os.replace(part,dst)`
+  (L843-847) and the `cache_name` rename (L982-988) are individually atomic —
+  the correctness gap is the SHARED temp name, which is what the race needs.
+- **Failure containment**: a torn product fails the downstream FITS/XML parse
+  (loud) unless the corruption truncates only trailing HDUs — in which case it
+  parses and feeds bad flux silently; there is no content/size cross-check
+  after `os.replace` (F26 scope).
+- **Single-run evidence**: the 1k DVT batch downloaded to a temp dir
+  (`/tmp/oc_msaragoc/dvt1k`) and the 11-05/11-08 pages came out paged
+  995/1000 with no parse failures — consistent with the race not having
+  landed (cold-cache + same-moment overlap required for 63 shared rows), not
+  with its absence as a code property.
+
+---
+
+*P1.5 complete — findings: **F26** (shared-cache download race, latent,
+cheap atomic fix); P0 findings F2/F14/F15/F16 consolidated. P1.6
+(orchestration: driver + wrapper + config — largely P0 territory) next.*
