@@ -10,6 +10,51 @@ disallowed (AGENTS.md).
 
 ---
 
+## 2026‑11‑21
+
+### Group 4 ratified + implemented: hygiene fixes (F6/F8/F9/F10/F22/F27)
+
+*Owner directive ("fix all of them"): the six hygiene/mechanical fixes. All are
+runtime/ops hygiene — **no numeric change** — on branch
+`port-ratified-G4-hygiene-20261121`, gated on the G4 hygiene probe, the P3
+battery, `degenerate_sweep.py`, and the still-green G2 probe on the same tree:
+*
+
+- **F6 — no fd leak in `_open_xml`.** The gzip-sniff stream is now opened,
+  read and closed (`with`) before the real handle is returned; plain + gz XML
+  behave identically (probe: fd count stable over 240 open/close cycles).
+- **F8 — `--retries` actually used.** Threaded through all five wrapper
+  download entry points (`resolve_seed_xml` → `_mast_xml`;
+  `lc_fallback_product` → `resolve_product`; the F2-upgrade download; the
+  run-DVT resolution → `resolve_run_dvt` → `download_mast`), and
+  `tec_products.resolve_run_dvt` / `resolve_product` forward it (probe: a
+  `retries: 7` task delivers `retries=7` to `download_mast`).
+- **F9 — BLAS/OMP thread cap in the driver env.** `floor((cores × 0.9) /
+  nproc)` (the "keep 10% free" rule applied per worker, ≥ 1) exported as
+  `OMP/OPENBLAS/MKL/VECLIB/NUMEXPR_NUM_THREADS`; `nproc` is passed per
+  `group_tasks` task.
+- **F10 — a worker-external exception no longer aborts the batch.** It becomes
+  a per-job `status="error"` result (`worker exception (F10): …`); both the
+  nproc=1 and `ProcessPoolExecutor` paths keep running and still write
+  `summary.json` + the stats CSV (probe: forced raise, nproc=1 and nproc=2).
+- **F22 — `smoothn` no longer imports matplotlib at import time.** The import
+  moved into the `__main__` self-test (its only `plt` use); the `smoothn()`
+  body is byte-identical numerically to the ground-truth `code/smoothn.py`
+  (probe: `max|d|=0`; `tec_detrend` still imports).
+- **F27 — planet-named stage timings.** `timing.json` → `timing_p<nn>.json`
+  (driver `--timing-out` + summary fold-in), so concurrent candidate jobs of
+  the same target (shared per-(tic, run, mode) out_dir) no longer clobber each
+  other's stage timings (probe: distinct `timing_p01.json` / `timing_p02.json`).
+- **Probe (offline):** `tests/agent/testing/test_group4_hygiene.py` (F6 fd
+  stability + content; F8 signature capture + runtime `retries=7` delivery;
+  F9 env caps for two planets; F10 forced-worker-raise batch survival; F22
+  import-time + numeric equivalence to ground truth; F27 per-planet timing
+  names).
+- Findings doc `inhouse/docs/port_review_20261119.md`: F6/F8/F9/F10/F22/F27
+  rows + the Group-4 and P5 status lines updated to implemented.
+
+---
+
 ## 2026‑11‑20
 
 ### Group 2 ratified + implemented: product-acquisition rules (F2/F5/F14/F15/F16/F26) + DVT input contract
