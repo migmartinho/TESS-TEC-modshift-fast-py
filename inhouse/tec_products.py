@@ -544,7 +544,8 @@ def find_basename_in_dirs(dirs: Sequence[str], basename: str) -> str | None:
 
 
 def resolve_run_dvt(xml_path: str, user_dirs: Sequence[str], cache_dir: str,
-                    local_only: bool = False) -> str | None:
+                    local_only: bool = False,
+                    retries: int = RETRIES_DEFAULT) -> str | None:
     """Resolve a RUN's (federated) DV-TCE flux file.
 
     Preference order: user directories (exact basename) -> product cache ->
@@ -561,6 +562,8 @@ def resolve_run_dvt(xml_path: str, user_dirs: Sequence[str], cache_dir: str,
         Product cache root (also the download destination).
     local_only : bool
         If True, MAST is not contacted.
+    retries : int
+        F8: per-attempt download retries (forwarded to ``download_mast``).
 
     Returns
     -------
@@ -579,7 +582,7 @@ def resolve_run_dvt(xml_path: str, user_dirs: Sequence[str], cache_dir: str,
             return cand
     if local_only or not cache_dir:
         return None
-    return download_mast(name, cache_dir)
+    return download_mast(name, cache_dir, retries=retries)
 
 
 # ----------------------------------------------------------------------------
@@ -1066,7 +1069,8 @@ def resolve_product(tic: str, sector: int, kind: str,
                     prefer: str | None = None,
                     run_ts: str | None = None,
                     num: str | None = None,
-                    cache_name: str | None = None) -> str | None:
+                    cache_name: str | None = None,
+                    retries: int = RETRIES_DEFAULT) -> str | None:
     """Resolve one product via user dirs -> cache -> MAST (download if needed).
 
     This is the single acquisition path used by both batch wrappers, so the
@@ -1097,6 +1101,8 @@ def resolve_product(tic: str, sector: int, kind: str,
     cache_name : str or None
         Filename to store a downloaded product under (default: the remote
         basename, i.e. the exact MAST name).
+    retries : int
+        F8: per-attempt download retries (forwarded to the download).
 
     Returns
     -------
@@ -1130,7 +1136,7 @@ def resolve_product(tic: str, sector: int, kind: str,
     # per-TIC sector auto-discovery missed. Legacy files in either layout
     # stay discoverable: reads walk the whole cache root.)
     dest = os.path.join(cache, "tess_phot_%s" % tic16)
-    got = download_mast_candidates(names, dest)
+    got = download_mast_candidates(names, dest, retries=retries)
     if got is not None and cache_name is not None:
         keep = os.path.join(os.path.dirname(got), cache_name)
         if os.path.abspath(got) != os.path.abspath(keep):

@@ -16,7 +16,11 @@ from scipy import interpolate as interp
 from scipy.fftpack import dct
 from numpy import linalg as LA
 import scipy.optimize as opt
-import matplotlib.pyplot as plt
+# F22 (ratified 2026-11-20): the matplotlib import moved from here into the
+# __main__ self-test below (plt is used ONLY there).  It adds ~seconds to
+# every worker start and a backend dependency on headless nodes; the
+# functional body of smoothn() is untouched, so the port stays numerically
+# identical to the ground truth.
 
 
 def smoothn(yin, w=None, s=None, robust=True, tolZ=1.0e-5, maxIter=100):
@@ -203,6 +207,7 @@ def robustWeights(r, iFin, h):
     
 # Run the test of the smoothn
 if __name__ == "__main__":
+    import matplotlib.pyplot as plt  # F22: self-test only (not a module import)
     x = np.linspace(0,100,2**8)
     y = np.cos(x/10.0)+(x/50.0)**2 + np.random.randn(len(x))/10.0;
     y[[69, 74, 79]] = np.array([5.5, 5, 6])

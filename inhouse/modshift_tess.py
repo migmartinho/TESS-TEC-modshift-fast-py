@@ -121,12 +121,16 @@ def _match_time_ref(epoch_reduced: float, period: float | None,
 # ============================================================================
 def _open_xml(path: str) -> Any:
     """Open a DV XML that may be gzipped (TEC handles both). Returns a file object."""
-    try:
-        if str(path).endswith(".gz") or open(path, "rb").read(2) == b"\x1f\x8b":
-            return gzip.open(path, "rb")
-    except Exception:
-        pass
-    return open(path, "rb")
+    # F6 (was: the gzip-sniff handle below was never closed -- one fd leak
+    # per call): close the sniff stream before returning the real one.
+    is_gz = str(path).endswith(".gz")
+    if not is_gz:
+        try:
+            with open(path, "rb") as _sniff:
+                is_gz = _sniff.read(2) == b"\x1f\x8b"
+        except OSError:      # unreadable here: plain open() below reports it
+            is_gz = False
+    return gzip.open(path, "rb") if is_gz else open(path, "rb")
 
 
 def _param(pres: ET.Element, name: str) -> tuple[float | None, float | None]:

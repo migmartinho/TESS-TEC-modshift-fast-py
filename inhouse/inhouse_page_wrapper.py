@@ -900,8 +900,8 @@ def _product_uri(obs: Any, tag: str, wanted: str,
 def resolve_seed_xml(tic: str, planet: int, run_start: int, run_end: int,
                      xml_dirs: Sequence[str], cache_dir: str,
                      local_only: bool = False,
-                     mode: Optional[str] = None
-                     ) -> Tuple[Optional[str], List[int], Optional[str]]:
+                     mode: Optional[str] = None,
+                     retries: int = 2) -> Tuple[Optional[str], List[int], Optional[str]]:
     """Resolve the DV-XML seed of the run + its observed-sector list.
 
     Scans the run's sectors most-recent-first; the first XML (user dirs,
@@ -928,6 +928,8 @@ def resolve_seed_xml(tic: str, planet: int, run_start: int, run_end: int,
         If True, MAST (cache and live) is not used.
     mode : str or None
         Data mode ``"2min"``/``"ffi"`` (family filter), or None.
+    retries : int
+        F8: per-attempt download retries for the MAST fetch (``--retries``).
 
     Returns
     -------
@@ -950,7 +952,8 @@ def resolve_seed_xml(tic: str, planet: int, run_start: int, run_end: int,
                 # table -- the newest SPOC reprocessing of THAT run, never a
                 # different run -- with per-sector paths as fallbacks.
                 got = _mast_xml(tic16, s, cache_dir, family,
-                                run_range=(run_start, run_end))
+                                run_range=(run_start, run_end),
+                                retries=retries)
             if got is None:
                 continue
             if xml_has_planet(got, planet):
@@ -963,7 +966,8 @@ def resolve_seed_xml(tic: str, planet: int, run_start: int, run_end: int,
 def _mast_xml(tic16: str, sector: int, cache_dir: str,
               family: Optional[str] = None,
               run_ts: Optional[str] = None,
-              run_range: Optional[Tuple[int, int]] = None) -> Optional[str]:
+              run_range: Optional[Tuple[int, int]] = None,
+              retries: int = 2) -> Optional[str]:
     """Download the run's ``…dvr.xml`` from MAST into the cache.
 
     Mechanisms, tried in order:
@@ -1007,7 +1011,7 @@ def _mast_xml(tic16: str, sector: int, cache_dir: str,
                 tic16, run_range[0], run_range[1], "xml", family=fam)
             if fn0:
                 os.makedirs(cache_dir, exist_ok=True)
-                got = tec_products.download_mast(fn0, cache_dir)
+                got = tec_products.download_mast(fn0, cache_dir, retries=retries)
                 if got is not None:
                     return got
         except Exception:      # noqa: BLE001 - MAST down: fall through
@@ -1016,7 +1020,7 @@ def _mast_xml(tic16: str, sector: int, cache_dir: str,
                                               family=fam, run_ts=run_ts)
     if names:
         os.makedirs(cache_dir, exist_ok=True)
-        got = tec_products.download_mast_candidates(names, cache_dir)
+        got = tec_products.download_mast_candidates(names, cache_dir, retries=retries)
         if got is not None:
             return got
     # (2) robust cold-cache path: portal SEARCH for the newest reprocessing
@@ -1027,7 +1031,7 @@ def _mast_xml(tic16: str, sector: int, cache_dir: str,
                                               sector=sector, family=fam)
         if fn:
             os.makedirs(cache_dir, exist_ok=True)
-            got = tec_products.download_mast(fn, cache_dir)
+            got = tec_products.download_mast(fn, cache_dir, retries=retries)
             if got is not None:
                 return got
     except Exception:      # noqa: BLE001 - MAST down: fall through to astroquery
@@ -1106,8 +1110,12 @@ def build_driver_cmd(tic: str, planet: int, run_label: str,
     prod_args: List[str] = (["--lc", lc] if lc is not None
                             else ["--dvt", *list(fits)])
     # Capture per-stage timing (conditioning / fit / render) into a
-    # <out-stem-dir>/timing.json that run_one_page folds into the summary.
-    timing_out = os.path.join(os.path.dirname(out_stem), "timing.json")
+    # <out-stem-dir>/timing_p<nn>.json (F27: planet-named so concurrent
+    # candidate jobs of the same target, which SHARE the per-(tic, run, mode)
+    # out_dir, no longer overwrite each other's stage timings) that
+    # run_one_page folds into the summary.
+    timing_out = os.path.join(os.path.dirname(out_stem),
+                              "timing_p%02d.json" % int(planet))
     return [
         PYTHON, DRIVER,
         *prod_args,
@@ -1124,7 +1132,8 @@ def build_driver_cmd(tic: str, planet: int, run_label: str,
 def lc_fallback_product(tic16: str, sectors: Sequence[int],
                         dirs: Sequence[str], cache_dir: str,
                         out_dir: str, local_only: bool,
-                        mode: Optional[str]) -> Tuple[str, Dict]:
+                        mode: Optional[str],
+                        retries: int = 2) -> Tuple[str, Dict]:
     """Build the federalized 2-column (time, PDCSAP) light curve the driver's
     ``--lc`` path needs, from the per-sector 2-min SPOC LCs.
 
@@ -1153,6 +1162,8 @@ def lc_fallback_product(tic16: str, sectors: Sequence[int],
         If True, MAST is not contacted.
     mode : str or None
         SPOC family filter (``"2min"``/``"ffi"``).
+    retries : int
+        F8: per-attempt download retries (forwarded to the fetch).
 
     Returns
     -------
@@ -1174,7 +1185,7 @@ def lc_fallback_product(tic16: str, sectors: Sequence[int],
     for s in sorted(sectors):
         p = tec_products.resolve_product(
             tic16, s, "lc", user_dirs=list(dirs), cache_dir=cache_dir,
-            local_only=local_only, family=mode)
+            local_only=local_only, family=mode, retries=retries)
         if p is None and not local_only and cache_dir:
             # MAST v1 portal search: the sector's 2-min LC is named in the
             # product list (lcnum not derivable offline), then exact-name
@@ -1186,7 +1197,8 @@ def lc_fallback_product(tic16: str, sectors: Sequence[int],
                     # F16: same unified per-TIC cache layout as resolve_product
                     p = tec_products.download_mast(fn,
                                                    os.path.join(cache_dir,
-                                                                "tess_phot_%s" % tic16))
+                                                                "tess_phot_%s" % tic16),
+                                                   retries=retries)
             except Exception:      # noqa: BLE001 - MAST down: stay with local
                 p = None
         if p is None:
@@ -1274,7 +1286,7 @@ def run_one_page(task: Dict) -> Dict:
         #    newest SPOC reprocessing run wins within a sector.
         xml_path, xml_secs, seed_note = resolve_seed_xml(
             tic, planet, run_start, run_end, xml_dirs, cache_dir,
-            local_only=task["local_only"], mode=mode)
+            local_only=task["local_only"], mode=mode, retries=task["retries"])
         if xml_path is None:
             raise RuntimeError(
                 "no DV XML carrying TIC %s planet %d in run sectors %d-%d "
@@ -1389,7 +1401,7 @@ def run_one_page(task: Dict) -> Dict:
 
         run_dvt = tec_products.resolve_run_dvt(
             xml_path, [*fits_dirs, *xml_dirs], prod_cache,
-            local_only=task["local_only"])
+            local_only=task["local_only"], retries=task["retries"])
         if run_dvt is not None:
             result["dvt"] = {"name": os.path.basename(run_dvt),
                              "path": run_dvt, "source": "run-dvt (federated)"}
@@ -1419,7 +1431,23 @@ def run_one_page(task: Dict) -> Dict:
         result["error"] = "setup/download failed: %s" % e
         return result
 
-    env = dict(os.environ, MPLBACKEND="Agg")
+    # F9 (ratified 2026-11-20): cap the driver's BLAS/OMP thread pools so
+    # N workers x core-count threads does not oversubscribe a shared node
+    # (e.g. Grace Hopper).  cap = floor((cores x 0.9) / nproc) -- the "keep
+    # 10% free" rule applied per worker; >= 1 always.
+    _cores = os.cpu_count() or 1
+    try:
+        _nproc = max(1, int(task.get("nproc") or 1))
+    except (TypeError, ValueError):
+        _nproc = 1
+    _thread_cap = max(1, int((int(_cores) * 9 // 10) // _nproc))
+    env = dict(os.environ,
+               MPLBACKEND="Agg",
+               OMP_NUM_THREADS=str(_thread_cap),
+               OPENBLAS_NUM_THREADS=str(_thread_cap),
+               MKL_NUM_THREADS=str(_thread_cap),
+               VECLIB_MAXIMUM_THREADS=str(_thread_cap),
+               NUMEXPR_NUM_THREADS=str(_thread_cap))
     t0 = time.time()
     try:
         with open(log_file, "w") as log:
@@ -1471,8 +1499,8 @@ def run_one_page(task: Dict) -> Dict:
         result["status"] = "error"
         result["error"] = (result["error"]
                            or "driver exit=%s; see %s" % (pcode, log_file))
-    # per-stage timing (driver writes <out_dir>/timing.json)
-    timing_path = os.path.join(out_dir, "timing.json")
+    # per-stage timing (driver writes <out_dir>/timing_p<nn>.json)
+    timing_path = os.path.join(out_dir, "timing_p%02d.json" % int(planet))
     if os.path.isfile(timing_path):
         try:
             with open(timing_path) as _tf:
@@ -1490,7 +1518,8 @@ def group_tasks(rows: List[TceRow], workdir: str, cache_dir: str, label: str,
                 local_only: bool, retries: int, timeout_s: float,
                 sectors_override: Optional[Tuple[int, ...]],
                 config_path: Optional[str] = None,
-                use_latest_dv: bool = False) -> List[Dict]:
+                use_latest_dv: bool = False,
+                nproc: int = 1) -> List[Dict]:
     """Collapse the CSV rows into one task per (target, run, planet, mode).
 
     Parameters
@@ -1523,6 +1552,9 @@ def group_tasks(rows: List[TceRow], workdir: str, cache_dir: str, label: str,
         portal's newest reprocessing of that run, the job UPGRADES to the
         portal product (default False: the user's product wins + a
         ``dvnum-stale`` note is recorded).
+    nproc : int
+        Number of pool workers (passed to each task so F9 can size the
+        driver's BLAS/OMP thread cap = floor((cores x 0.9) / nproc)).
 
     Returns
     -------
@@ -1556,6 +1588,7 @@ def group_tasks(rows: List[TceRow], workdir: str, cache_dir: str, label: str,
             "timeout_s": float(timeout_s),
             "config_path": config_path,
             "use_latest_dv": bool(use_latest_dv),
+            "nproc": max(1, int(nproc)),
         })
     return tasks
 
@@ -1865,7 +1898,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                         args.fits_dir, args.xml_dir,
                         args.local_only, args.retries, args.timeout_s, sectors_override,
                         config_path=args.config,
-                        use_latest_dv=args.use_latest_dv)
+                        use_latest_dv=args.use_latest_dv,
+                        nproc=args.nproc)
 
     if args.dry_run:
         print("PLAN: %d job(s) from %d row(s); nproc=%d" % (len(tasks), len(rows), args.nproc))
@@ -1885,16 +1919,36 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     run_start_wall = time.time()
     started_iso = datetime.now(timezone.utc).isoformat(timespec="seconds")
     print("Running %d job(s) with %d worker(s) ..." % (len(tasks), args.nproc))
+    def _worker_error(t: Dict, e: BaseException) -> Dict:
+        """F10: a worker-EXTERNAL exception (one that run_one_page itself did
+        not catch, e.g. os.makedirs on a broken filesystem) becomes a per-job
+        ERROR result -- the batch keeps going and still writes its summary for
+        every finished job, instead of aborting with nothing."""
+        return {
+            "tic": t.get("tic"), "planet": t.get("planet"),
+            "run": t.get("run_label"), "mode": t.get("mode"),
+            "status": "error", "out_dir": t.get("workdir"), "pages": [],
+            "wall_s": 0.0,
+            "error": "worker exception (F10): %s: %s"
+                     % (type(e).__name__, str(e)[:300]),
+        }
+
     if args.nproc <= 1:
         for k, t in enumerate(tasks, 1):
-            r = run_one_page(t)
+            try:
+                r = run_one_page(t)
+            except Exception as e:      # noqa: BLE001 - F10: keep the batch alive
+                r = _worker_error(t, e)
             results.append(r)
             _report_one(k, len(tasks), r)
     else:
         with ProcessPoolExecutor(max_workers=args.nproc) as ex:
-            futs = [ex.submit(run_one_page, t) for t in tasks]
-            for i, fut in enumerate(as_completed(futs), 1):
-                r = fut.result()
+            futs = list(enumerate([ex.submit(run_one_page, t) for t in tasks], 1))
+            for i, fut in futs:
+                try:
+                    r = fut.result()
+                except Exception as e:      # noqa: BLE001 - F10: keep the batch alive
+                    r = _worker_error(tasks[i - 1], e)
                 results.append(r)
                 _report_one(i, len(tasks), r)
 
@@ -1937,7 +1991,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 # ----------------------------------------------------------------------------
 #  Timing report
 # ----------------------------------------------------------------------------
-# Canonical order of the per-stage keys the driver writes into timing.json,
+# Canonical order of the per-stage keys the driver writes into timing_p<nn>.json,
 # in the order they execute (per page pair).
 _TIMING_STAGE_ORDER = (
     "conditioning",
@@ -1949,7 +2003,7 @@ _TIMING_STAGE_ORDER = (
 def _timing_report(workdir: str, results: Sequence[Dict]) -> str:
     """Build a human-readable per-stage timing table across the batch.
 
-    The driver records (in ``timing.json``) the wall time of each stage it
+    The driver records (in ``timing_p<nn>.json``) the wall time of each stage it
     runs.  This aggregates those across the batch so the user can see which
     part of the pipeline is the cost centre (the trapezoid fit, the page
     render, the conditioning, or interpreter overhead).
@@ -1973,7 +2027,7 @@ def _timing_report(workdir: str, results: Sequence[Dict]) -> str:
     jobs = [r for r in results if r.get("timing")]
     if not jobs:
         lines.append("(no per-stage timings captured; run with --timing or")
-        lines.append(" check each job's out_dir/timing.json)")
+        lines.append(" check each job's out_dir/timing_p<nn>.json)")
         lines.append("=" * 78)
         return "\n".join(lines)
 
