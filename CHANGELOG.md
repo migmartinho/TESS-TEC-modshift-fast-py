@@ -12,6 +12,58 @@ disallowed (AGENTS.md).
 
 ## 2026‑11‑20
 
+### Group 2 ratified + implemented: product-acquisition rules (F2/F5/F14/F15/F16/F26) + DVT input contract
+
+*Owner sign-off (2026-11-20) ratified the Group-2 product-acquisition set. All
+items are input-path only — **no numeric change** — gated on the G2 probe, the
+F14 probe, the P3 battery, `degenerate_sweep.py`, and the driver standalone
+regression (`0000000102161004-p1`, dvnum 971 pair: EXIT 0, fit identical to the
+pre-change run). Branch `port-ratified-G2-product-acquisition-20261120`
+(commits `a6684e7`, `a7e963a`, `4fe64c7` + F2/F5/F16/F26):*
+
+- **F2 — dvnum freshness rule (the "newer" concept).** "Newer" = the **dvnum**
+  near the end of a 2-min DV product name; the XML and DVT **share** it (a pair,
+  so they upgrade together). The FFI family has **no** dvnum (its version is the
+  fixed `_tess_v1_` token) so the check does not apply; a portal blip skips the
+  check. Default: the user's local product **wins** and a `dvnum-stale: using
+  local dvnum X …` note is recorded; `--use-latest-dv-products` (default off)
+  upgrades to the portal product (DVT re-derived by the pair rule, planet
+  re-verified, `dvnum-upgraded X -> Y` note). New helpers:
+  `tec_products.product_dvnum` / `mast_newest_dvnum`.
+- **DVT input contract (ratified).** The run's single federated (XML, DVT)
+  dvnum-paired product is the **only** auto input: no light curve (F3, Group 1),
+  no per-sector auto reconstruction (removed); unresolvable pair → clean setup
+  ERROR. `lc_fallback_product` remains an explicit manual parity tool. The
+  driver `--dvt nargs="+"` is kept only for explicit user-supplied federation.
+- **F14 — `name_sectors` = only the `s`-prefixed 4-digit token** (the
+  `-0055_dvr.xml` → {14,55,86} phantom repro is fixed), **plus the official FFI
+  DV grammar verified 2026-11-20 from the TESS-SPOC HLSP page (updated
+  2026-11-11)**: `hlsp_tess-spoc_tess_phot_<tid>-s<start>-s<end>_tess_v1_{dvm|dvr|dvs-<tce>|dvt}.{xml|fits}`;
+  `mast_name_candidates` now emits the official `_tess_v1_` grammar first (stale
+  legacy attached spelling last), and `run_dvt_name` pairs FFI `…_tess_v1_dvr`
+  → `…_tess_v1_dvt`. (Commit `a6684e7` + grammar in this commit.)
+- **F15 — do-not-cache-empty** MAST portal results (a transient blip is
+  re-queried on the next lookup; populated results still cached).
+  (Commit `4fe64c7`.)
+- **F16 — unified cache layout:** all downloads land in the per-TIC
+  `\<cache\>/tess_phot_<tic16>/` layout (both `resolve_product` and the
+  `lc_fallback_product` MAST fallback), so `discover_sectors` sees everything.
+- **F5 — family parameterised** (no hardcoded `2min`): the standalone driver
+  gains `--mode {2min,ffi}`; the family is inferred as `--mode` >
+  `family_of(--dvxml/--dvt)` name > `"2min"` and threaded through
+  `fetch_dvxml(family=)` to both the portal and astroquery paths.
+- **F26 — exactly one downloader per file:** per-destination `flock`
+  (`<name>.lock`) + dedup-first re-check under the lock + a unique in-flight
+  name `\<dst\>.part.<pid>.<hex>` + atomic `os.replace`. Proven by a 16-thread
+  same-product race probe (all copies complete, no `.part*` litter).
+- **Probes (offline):** `tests/agent/testing/test_product_acquisition_g2.py`
+  (F2 freshness scenarios on the real 971 seed XML + `product_dvnum` /
+  `run_dvt_name` / FFI-grammar units + F15 cache semantics + F16 dest + F26
+  race) and the updated `tests/agent/testing/test_name_sectors_f14.py` (FFI
+  official v1 + legacy spellings).
+- Findings doc `inhouse/docs/port_review_20261119.md`: F2/F5/F14/F15/F16/F26
+  rows + the Group-2/§P1.5 progression tables updated to implemented status.
+
 ### Group 1 ratified + implemented: decline machinery (F1/F19) + distinct `declined` status (F4) + LC fallback removed (F3)
 
 *Owner sign-off (2026-11-20) locked the port to the **modshift stage only**
