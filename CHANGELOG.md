@@ -10,6 +10,50 @@ disallowed (AGENTS.md).
 
 ---
 
+## 2026‑11‑20
+
+### Group 1 ratified + implemented: decline machinery (F1/F19) + distinct `declined` status (F4) + LC fallback removed (F3)
+
+*Owner sign-off (2026-11-20) locked the port to the **modshift stage only**
+(fit → 15 statistics → page): it does not port the chain's population
+pre-selection gate (`modshift_test.py` L370-380) nor the sesMes / flux-triage
+vetoes, and it does **not** copy TEC bugs/quirks (F20 report-only; F21's
+sub-1e-2 sig-zeroing not added; F25 `_fmt` stays in-house, pinned by the P3
+battery). **Group 1 is now implemented** (branch
+`port-ratified-G1-decline-20261120`), no numeric change:
+
+- **F1 / F19 — decline instead of fabricating.** A trapezoid fit with no usable
+  solution no longer falls back to the SPOC limb-darkened model, and the port's
+  invented "dip-at-seed-epoch / 2e-3" depth seed was **removed**.
+  `inhouse/modshift_page.py::trpz_fit` now returns `None` unless the DV-XML
+  depth is a positive finite value; the driver (`inhouse/modshift_tess.py`)
+  declines on a failed fit. Net effect: the **342332827-p2** class (XML depth
+  = 0, which TEC did not page) now declines to match TEC.
+- **F4 — a distinct `declined` status.** The engine raises `ModshiftDeclined`
+  (a `ValueError` subclass, so existing `except ValueError` probes such as
+  `degenerate_sweep.py` keep working); the driver exits **3** and writes a
+  `<stem>.declined.json` provenance record; the batch driver
+  (`inhouse/inhouse_page_wrapper.py`) maps exit 3 → `status="declined"` —
+  distinct from `"ok"` / `"error"` — and counts it separately in `summary.json`
+  (new `n_declined` / `n_error` tally) + the `modshift_stats.csv` manifest.
+- **F3 — no light-curve fallback, ever.** A missing per-sector DVT FITS is now a
+  hard setup ERROR in the batch path (inputs are per-sector DVT FITS + DV XML);
+  `lc_fallback_product` and the driver `--lc` route remain only as an explicit
+  *manual* parity tool.
+- **F23** recorded as a **documented port-policy** (the port pages the
+  gated-out cohort); no code change.
+
+*Validated (none of this is a numeric change, so the 1k 18 353-cell suite is
+not the gate — it remains the gate for any later numeric change):
+`tests/agent/probes/degenerate_sweep.py` (flat / no-in-transit declines still
+fire; good models still render) **ALL OK**; P3 battery
+`tests/agent/port_review_battery/run_battery.py` (F17 config drift + F25 FORMAT
+bands) **ALL PASS**; and a direct `trpz_fit` probe (F19 invariant: a valid
+positive seed fits; `None` / `0.0` / negative all decline). Recorded in
+`inhouse/docs/port_review_20261119.md` (STATUS — RATIFIED DECISIONS).*
+
+---
+
 ## 2026‑11‑19
 
 ### Multi‑day modshift‑port pre‑deployment review: report + test battery (closed)
