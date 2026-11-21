@@ -1183,7 +1183,10 @@ def lc_fallback_product(tic16: str, sectors: Sequence[int],
                 fn = tec_products.mast_find_product(tic16, "s_lc.fits",
                                                     sector=s, require_run=False)
                 if fn:
-                    p = tec_products.download_mast(fn, cache_dir)
+                    # F16: same unified per-TIC cache layout as resolve_product
+                    p = tec_products.download_mast(fn,
+                                                   os.path.join(cache_dir,
+                                                                "tess_phot_%s" % tic16))
             except Exception:      # noqa: BLE001 - MAST down: stay with local
                 p = None
         if p is None:
@@ -1280,6 +1283,53 @@ def run_one_page(task: Dict) -> Dict:
                    ", no MAST (local-only)" if task["local_only"] else ""))
         if seed_note:
             result["seed_note"] = seed_note
+
+        # F2 (ratified 2026-11-20) -- dvnum provenance check.  The DV XML and
+        # its DV-TCE FITS SHARE the <dvnum> version suffix (the DVT is paired
+        # to the seed XML via run_dvt_name -- never resolved independently),
+        # and "newer" = the LARGEST dvnum of this exact run on MAST.  When
+        # the seed XML in use (local: user dirs / cache) is OLDER than the
+        # portal's newest reprocessing of the run: DEFAULT = keep the user's
+        # + record a stale-dvnum note (user's product wins); with
+        # --use-latest-dv-products = upgrade to the portal's newest (the DVT
+        # then follows the upgraded XML's dvnum automatically).  The FFI
+        # family has no dvnum (a single fixed _tess_v1_ version), so only
+        # 2-min runs are subject; a portal blip skips the check (no-op).
+        _fam = mode if mode in ("2min", "ffi") else None
+        _xml_num = tec_products.product_dvnum(os.path.basename(str(xml_path)))
+        if _fam == "2min" and _xml_num is not None and not task["local_only"]:
+            try:
+                _mst_num = tec_products.mast_newest_dvnum(
+                    tic16, run_start, run_end, family="2min")
+            except Exception:      # noqa: BLE001 - portal down: skip the check
+                _mst_num = None
+            if _mst_num is not None and _mst_num > _xml_num:
+                if task.get("use_latest_dv"):
+                    try:
+                        _fn = tec_products.resolve_run_product(
+                            tic16, run_start, run_end, "xml", family="2min")
+                        _got = (tec_products.download_mast(
+                            _fn, os.path.join(cache_dir, "tess_phot_%s" % tic16),
+                            retries=task["retries"])
+                            if _fn else None)
+                    except Exception:      # noqa: BLE001 - MAST down: keep local
+                        _got = None
+                    if _got is not None and xml_has_planet(_got, planet):
+                        result.setdefault("notes", []).append(
+                            "dvnum-upgraded %d -> %d (--use-latest-dv-products)"
+                            % (_xml_num, _mst_num))
+                        xml_path = _got
+                        xml_secs = xml_observed_sectors(_got)
+                    else:
+                        result.setdefault("notes", []).append(
+                            "dvnum-stale: local dvnum %d kept; portal's newest "
+                            "(%d) was unavailable for download/use"
+                            % (_xml_num, _mst_num))
+                else:
+                    result.setdefault("notes", []).append(
+                        "dvnum-stale: using local dvnum %d; the portal's newest "
+                        "for this run is %d (pass --use-latest-dv-products to "
+                        "upgrade)" % (_xml_num, _mst_num))
 
         # 2) the data sectors: user override > DV-XML sectorsObserved (primary,
         #    position i == sector i) > per-planet differenceImageResults
@@ -1439,7 +1489,8 @@ def group_tasks(rows: List[TceRow], workdir: str, cache_dir: str, label: str,
                 fits_dirs: Sequence[str], xml_dirs: Sequence[str],
                 local_only: bool, retries: int, timeout_s: float,
                 sectors_override: Optional[Tuple[int, ...]],
-                config_path: Optional[str] = None) -> List[Dict]:
+                config_path: Optional[str] = None,
+                use_latest_dv: bool = False) -> List[Dict]:
     """Collapse the CSV rows into one task per (target, run, planet, mode).
 
     Parameters
@@ -1467,6 +1518,11 @@ def group_tasks(rows: List[TceRow], workdir: str, cache_dir: str, label: str,
         CLI ``--sectors`` value, applied to tasks without a CSV ``sectors``.
     config_path : str or None
         CLI ``--config`` value, forwarded to every job's driver invocation.
+    use_latest_dv : bool
+        F2: when True and the local seed DV XML's dvnum is OLDER than the
+        portal's newest reprocessing of that run, the job UPGRADES to the
+        portal product (default False: the user's product wins + a
+        ``dvnum-stale`` note is recorded).
 
     Returns
     -------
@@ -1499,6 +1555,7 @@ def group_tasks(rows: List[TceRow], workdir: str, cache_dir: str, label: str,
             "local_only": bool(local_only), "retries": int(retries),
             "timeout_s": float(timeout_s),
             "config_path": config_path,
+            "use_latest_dv": bool(use_latest_dv),
         })
     return tasks
 
@@ -1753,6 +1810,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                          "<stem>.config.yaml and embedded in the .stats.json)")
     ap.add_argument("--local-only", action="store_true",
                     help="never download; use only the user dirs / cache")
+    ap.add_argument("--use-latest-dv-products", action="store_true",
+                    dest="use_latest_dv",
+                    help="F2: when the local seed DV XML's dvnum is OLDER than "
+                         "the portal's newest reprocessing of that run, upgrade "
+                         "to the portal product (default: keep the user's "
+                         "product and record a dvnum-stale note)")
     ap.add_argument("--retries", type=int, default=2, help="per-product download retries")
     ap.add_argument("--timeout-s", type=float, default=1800.0, help="per-job wall timeout (s)")
     ap.add_argument("--timing", action="store_true",
@@ -1801,7 +1864,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     tasks = group_tasks(rows, args.workdir, args.cache_dir, args.label or "",
                         args.fits_dir, args.xml_dir,
                         args.local_only, args.retries, args.timeout_s, sectors_override,
-                        config_path=args.config)
+                        config_path=args.config,
+                        use_latest_dv=args.use_latest_dv)
 
     if args.dry_run:
         print("PLAN: %d job(s) from %d row(s); nproc=%d" % (len(tasks), len(rows), args.nproc))

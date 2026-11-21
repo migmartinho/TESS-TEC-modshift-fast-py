@@ -258,7 +258,8 @@ def _resolve_tic(name: str, tic: str | int | None = None) -> str:
     raise SystemExit("could not resolve a TIC from name=%r" % name)
 
 
-def fetch_dvxml(tic: str, sector: int, dest: str | None = None) -> str:
+def fetch_dvxml(tic: str, sector: int, dest: str | None = None,
+                family: str | None = None) -> str:
     """Download the newest-run `_dvr.xml` for TIC+sector from MAST.
 
     The primary mechanism is the robust portal search + exact-name download
@@ -275,6 +276,10 @@ def fetch_dvxml(tic: str, sector: int, dest: str | None = None) -> str:
         Sector.
     dest : str or None
         Desired local path; defaults to a file in the system temp dir.
+    family : str or None
+        F5: SPOC family to look up (``"2min"``/``"ffi"``); None = any family.
+        (Before F5 the lookup was pinned to ``"2min"``; the FFI path could
+        never find a ``hlsp_tess…`` product this way.)
 
     Returns
     -------
@@ -284,12 +289,13 @@ def fetch_dvxml(tic: str, sector: int, dest: str | None = None) -> str:
     dest = dest or os.path.join(
         tempfile.gettempdir(), "tic%s_s%04d_dvr.xml" % (tic, sector))
     dest_dir = os.path.dirname(os.path.abspath(dest)) or "."
+    fam = family if family in ("2min", "ffi") else None
     # Robust portal path (independent of astroquery download_file).
     try:
         import tec_products
         tic16 = "%016d" % int(tic)
         fn = tec_products.mast_latest_product(
-            tic16, "dvr.xml", sector=sector, family="2min")
+            tic16, "dvr.xml", sector=sector, family=fam or "2min")
         if fn is not None:
             got = tec_products.download_mast(fn, dest_dir)
             if got is not None:
@@ -304,9 +310,15 @@ def fetch_dvxml(tic: str, sector: int, dest: str | None = None) -> str:
     obs = Observations.query_criteria(target_name=tic)
     allp = Observations.get_product_list(obs)
     tag = "s%04d" % sector
+    try:
+        import tec_products
+        _fam_of = tec_products.family_of
+    except Exception:      # noqa: BLE001 - no tec_products: unfiltered
+        _fam_of = lambda _n: None
     hits = [p for p in allp
             if "dvr.xml" in str(p.get("productFilename", "")).lower()
-            and tag in str(p.get("productFilename", ""))]
+            and tag in str(p.get("productFilename", ""))
+            and (fam is None or _fam_of(str(p.get("productFilename"))) == fam)]
     if not hits:
         raise SystemExit("no _dvr.xml found for TIC %s sector %d on MAST" % (tic, sector))
     try:
@@ -541,6 +553,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--dvxml", help="local SPOC DV XML (.xml / .xml.gz) with the TCE ephemeris")
     ap.add_argument("--tic", type=int, help="TIC (used to fetch DV XML / light curve from MAST)")
     ap.add_argument("--sector", type=int, help="TESS sector (for MAST DV XML + light curve)")
+    ap.add_argument("--mode", choices=["2min", "ffi"], default=None,
+                    help="F5: SPOC data-mode family for MAST lookups. Default: "
+                         "inferred from the --dvxml/--dvt filenames "
+                         "(hlsp_tess... = FFI, tess<run_ts>... = 2-min), "
+                         "falling back to 2-min.")
     ap.add_argument("--name", help="MACE/TOI/catalog name, e.g. TOI-1806")
     ap.add_argument("--planet", type=int, default=1,
                     help="planet number within the DV XML (default 1)")
@@ -597,6 +614,38 @@ def main(argv: list[str] | None = None) -> int:
                     "the batch wrapper --timing mode.")
     args = ap.parse_args(argv)
 
+    # F5 (ratified 2026-11-20): the SPOC data mode (family) is a property of
+    # the DV products, NOT a global constant.  Resolve it once: an explicit
+    # --mode wins; otherwise infer it from the --dvxml / --dvt filenames
+    # (hlsp_tess... = FFI, tess<run_ts>... = 2-min, via family_of); the
+    # production default when nothing says otherwise is "2min".  This is
+    # threaded into the MAST fetch helpers (fetch_dvxml) so the FFI path
+    # looks up FFI products and the 2-min path 2-min products (before F5
+    # the 2-min family was hardcoded in the fetch).
+    def _fam_of(p: Any) -> str | None:
+        """The SPOC family of a filename, or None (non-SPOC spelling)."""
+        if not p:
+            return None
+        try:
+            import tec_products
+            return tec_products.family_of(os.path.basename(str(p)))
+        except Exception:      # noqa: BLE001 - missing module: fall to default
+            return None
+    family: str = "2min"
+    if args.mode in ("2min", "ffi"):
+        family = args.mode
+    else:
+        _f = _fam_of(args.dvxml)
+        if _f is None:
+            _dvt_list = ([args.dvt] if isinstance(args.dvt, str)
+                         else list(args.dvt or []))
+            for _d in _dvt_list:
+                _f = _fam_of(_d)
+                if _f is not None:
+                    break
+        if _f is not None:
+            family = _f
+
     # -- per-stage + sub-step timing (populated when --timing-out is set) --
     TIMING: dict[str, Any] = {"stages": {}, "substeps": {}}
     t_main = _time.perf_counter()
@@ -613,7 +662,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.dvxml:
         ep = parse_dvxml(args.dvxml, args.planet)
     elif tic and args.sector:
-        p = fetch_dvxml(tic, args.sector)
+        p = fetch_dvxml(tic, args.sector, family=family)
         print("DV XML: %s" % p)
         ep = parse_dvxml(p, args.planet)
     if ep is None:

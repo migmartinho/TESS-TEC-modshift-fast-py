@@ -52,13 +52,15 @@ check("2min FITS single-sector-token spelling (mast_name_candidates)",
 check("2min LC lcnum=0512 = NO PHANTOM (F14 + doc repro)",
       "tess2025101123456-s0050-0000000064214215-0512-s_lc.fits", {50})
 
-# --- FFI DV (v1 per user; s0050 is the sector, the bare 0050 tail is not) ---
-check("FFI DV XML",
+# --- FFI DV (v1 per official TESS-SPOC grammar; s0056/s0069 are the sectors) ---
+check("FFI DV XML (official _tess_v1_ grammar)",
+      "hlsp_tess-spoc_tess_phot_0000000064214215-s0056-s0069_tess_v1_dvr.xml", {56, 69})
+check("FFI DV FITS (official _tess_v1_ grammar)",
+      "hlsp_tess-spoc_tess_phot_0000000064214215-s0056-s0069_tess_v1_dvt.fits", {56, 69})
+check("FFI DV XML single-sector (s0036-s0036) v1",
+      "hlsp_tess-spoc_tess_phot_0000000064214215-s0036-s0036_tess_v1_dvr.xml", {36})
+check("FFI DV XML legacy attached spelling (pre-v1 release)",
       "hlsp_tess-spoc_tess_phot_0000000064214215-s0050_0050dvr.xml", {50})
-check("FFI DV FITS",
-      "hlsp_tess-spoc_tess_phot_0000000064214215-s0050_0050dvt.fits", {50})
-check("FFI DV XML with v1 version suffix",
-      "hlsp_tess-spoc_tess_phot_0000000064214215-s0050_0050dvr_v1.xml", {50})
 
 # --- no sector token ---
 check("internal page name (no sector token)",

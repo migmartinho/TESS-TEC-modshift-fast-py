@@ -29,7 +29,9 @@ products; the portal endpoint is exact-name, so every derived candidate is
 probed and a 404 simply costs one fast, cheap request):
 
     DV XML (2-min)  tess<run_ts>-s<ss>-s<ss>-<tic16>-<dvnum>_dvr.xml
-    DV XML (FFI)    hlsp_tess-spoc_tess_phot_<tic16>-s<ss>_<ss>dvr.xml
+    DV XML (FFI)    hlsp_tess-spoc_tess_phot_<tic16>-s<ss>-s<ss>_tess_v1_dvr.xml
+                    (official TESS-SPOC DV grammar; the ``_tess_v1_`` version
+                    token is fixed for the FFI family)
     DV-TCE FITS 2m  tess<run_ts>-s<ss>-s<ss>-<tic16>_<ss>{vt|dvt}.fits
                     (the single-sector token spelling is probed as well)
     2-min LC      tess<lc_ts>-s<ss>-<tic16>-<lcnum>-s_lc.fits
@@ -395,10 +397,27 @@ def mast_name_candidates(tic16: str, sector: int, kind: str, family: str = "2min
     ss = "%04d" % sector
     out: list[str] = []
     if family == "ffi":
+        # FFI DV grammar (official TESS-SPOC naming, current release):
+        #   hlsp_tess-spoc_tess_phot_<tic>-<s_start>-<s_end>_tess_v1_<dvtype>.<ext>
+        # with <dvtype> in {dvm, dvr, dvs-<tce>, dvt}.  The version token is
+        # the fixed ``_tess_v1_`` (the owner confirms SPOC keeps it single);
+        # a multi-sector FFI run carries ``-s<start>-s<end>`` — the portal
+        # LIST path (resolve_run_product) resolves those from the run range;
+        # this per-sector candidate path covers the start==end spelling.
+        if kind == "xml":
+            out.append("hlsp_tess-spoc_tess_phot_%s-s%s-s%s_tess_v1_dvr.xml"
+                       % (tic16, ss, ss))
+        elif kind == "fits":
+            out.append("hlsp_tess-spoc_tess_phot_%s-s%s-s%s_tess_v1_dvt.fits"
+                       % (tic16, ss, ss))
+            out.append("hlsp_tess-spoc_tess_phot_%s-s%s-s%s_tess_v1_vt.fits"
+                       % (tic16, ss, ss))
+        # legacy/alternate spellings (older release / portal variants),
+        # probed only when the official v1 names 404 (costs at most one
+        # cheap exact-name request extra):
         if kind == "xml":
             out.append("hlsp_tess-spoc_tess_phot_%s-s%s_%sdvr.xml" % (tic16, ss, ss))
         elif kind == "fits":
-            # FFI ships both vt and (for some sectors) dvt spellings
             out.append("hlsp_tess-spoc_tess_phot_%s-s%s_%sdvt.fits" % (tic16, ss, ss))
             out.append("hlsp_tess-spoc_tess_phot_%s-s%s_%svt.fits" % (tic16, ss, ss))
         return out
@@ -456,7 +475,46 @@ def run_dvt_name(xml_name: str) -> str | None:
     else:
         return None
     m = re.match(r"^(.*-\d+)_dvr$", stem)
-    return (m.group(1) + "_dvt.fits") if m else None
+    if m is not None:
+        # 2-min: ...-<dvnum>_dvr  ->  ...-<dvnum>_dvt.fits (shares the dvnum)
+        return m.group(1) + "_dvt.fits"
+    m = re.match(r"^(.*_tess_v\d+)_dvr$", stem)
+    if m is not None:
+        # FFI (official TESS-SPOC grammar): ..._tess_v1_dvr  ->
+        # ..._tess_v1_dvt.fits.  The _tess_vN_ version token stays; the
+        # paired FITS is the same name with dvr->dvt.
+        return m.group(1) + "_dvt.fits"
+    m = re.match(r"^(.*\d)dvr$", stem)
+    if m is not None:
+        # FFI legacy/alternate spelling (attached type token): ..._0050dvr
+        # -> ..._0050dvt.fits
+        return m.group(1) + "dvt.fits"
+    return None
+
+
+def product_dvnum(name: str) -> int | None:
+    """The per-product ``dvnum`` of a 2-min DV product name, or None.
+
+    The ``dvnum`` is the small number near the END of a 2-min DV product
+    name, always ``-<dvnum>_dvr.xml`` / ``-<dvnum>_dvt.fits`` (dash-prefixed,
+    and the fit type immediately after).  The FFI family carries no dvnum
+    (its version is the fixed ``_tess_v1_`` token: ``..._tess_v1_dvr.xml``),
+    so this returns None for FFI names — which is exactly what the F2
+    version rule needs (2-min: compare dvnums; FFI: single fixed version).
+
+    Parameters
+    ----------
+    name : str
+        A product filename.
+
+    Returns
+    -------
+    int or None
+        The dvnum, or None when the name is FFI / non-DV.
+    """
+    m = re.search(r"-(\d+)(?:_dvr\.xml|_dvt\.fits|dvr\.xml|dvt\.fits)$",
+                  str(name).lower())
+    return int(m.group(1)) if m else None
 
 
 def find_basename_in_dirs(dirs: Sequence[str], basename: str) -> str | None:
@@ -832,6 +890,55 @@ def resolve_run_product(tic16: str, run_start: int, run_end: int, kind: str,
     return max(pool, key=_prod_recency)
 
 
+def mast_newest_dvnum(tic16: str, run_start: int, run_end: int,
+                      family: str | None = None) -> int | None:
+    """The LARGEST ``dvnum`` on the portal for the EXACT run (F2 discovery).
+
+    Scans the TIC's portal product list for DV products (``…dvr.xml`` /
+    ``…dvt.fits`` / ``…vt.fits``) whose embedded sectors are exactly the run's
+    ``(run_start, run_end)``, and returns the largest per-product number
+    (``dvnum``) among them — the portal's newest reprocessing of that run
+    (higher dvnum == later SPOC run of the same sector range; verified
+    against real 2-min runs, Oct 2026).  Returns None when the family has no
+    dvnum (FFI: fixed ``_tess_v1_`` version) or the run is not on the portal.
+
+    Pure discovery (no download); pair with :func:`download_mast`.
+
+    Parameters
+    ----------
+    tic16 : str
+        16-digit zero-padded TIC.
+    run_start, run_end : int
+        The run's sector range (both endpoints; single-sector has one).
+    family : str or None
+        SPOC family filter (``"2min"``/``"ffi"``).
+
+    Returns
+    -------
+    int or None
+        The run's newest dvnum, or None.
+    """
+    tgt = {int(run_start), int(run_end)}
+    best: int | None = None
+    for o in mast_tic_observations(tic16):
+        for p in o["products"]:
+            fn = str(p["filename"])
+            if family is not None and (family_of(fn) != family):
+                continue
+            low = fn.lower()
+            if not (low.endswith("dvr.xml") or low.endswith("dvt.fits")
+                    or low.endswith("vt.fits")):
+                continue
+            if not name_matches_target(low, tic16):
+                continue
+            if name_sectors(fn) != tgt:
+                continue
+            n = product_dvnum(fn)
+            if n is not None and (best is None or n > best):
+                best = n
+    return best
+
+
 def _http_get(name: str, dst: str, timeout: float, retries: int) -> str | None:
     """GET one exact MAST product by name to ``dst`` (atomic, retried).
 
@@ -840,7 +947,11 @@ def _http_get(name: str, dst: str, timeout: float, retries: int) -> str | None:
     name : str
         The exact MAST product filename.
     dst : str
-        Destination file path (a ``.part`` sibling is used while streaming).
+        Destination file path.  Concurrency (F26): a per-destination lock
+        (``<dst>.lock``) guarantees one downloader per file, and the stream
+        is written to a unique ``<dst>.part.<pid>.<hex>`` until the atomic
+        rename; a downloader that finished while we waited is adopted.
+
     timeout : float
         Per-attempt socket timeout (seconds).
     retries : int
@@ -853,26 +964,40 @@ def _http_get(name: str, dst: str, timeout: float, retries: int) -> str | None:
     """
     import requests
     url = MAST_DOWNLOAD.format(name=name)
-    part = dst + ".part"
-    for attempt in range(1, max(1, retries) + 1):
-        try:
-            with requests.get(url, stream=True, timeout=timeout,
-                              headers={"User-Agent": "tec-products/1.0"}) as r:
-                if r.status_code not in (200, 206):
-                    return None
-                with open(part, "wb") as fh:
-                    for chunk in r.iter_content(chunk_size=1 << 20):
-                        if chunk:
-                            fh.write(chunk)
-            os.replace(part, dst)
+    # F26 (concurrent pool workers may resolve the SAME product): serialize
+    # per destination so exactly ONE downloader runs per file, and stream to
+    # a UNIQUE in-flight name (pid+uuid) so no two downloads can ever share a
+    # .part stream.  (Before: both workers wrote the same ``<dst>.part`` —
+    # one could truncate the other's in-flight stream and each os.replace
+    # could install the rival's PARTIAL file as a valid product.)
+    import fcntl
+    import uuid
+    lock_path = dst + ".lock"
+    with open(lock_path, "w") as lf:
+        fcntl.flock(lf.fileno(), fcntl.LOCK_EX)
+        # dedup-first: a downloader that finished while we waited wins the race
+        if os.path.exists(dst) and os.path.getsize(dst) > 0:
             return dst
-        except Exception:      # noqa: BLE001 - network class: retry then give up
+        part = "%s.part.%d.%s" % (dst, os.getpid(), uuid.uuid4().hex[:8])
+        for attempt in range(1, max(1, retries) + 1):
             try:
-                os.unlink(part)
-            except OSError:
-                pass
-            if attempt < retries:
-                time.sleep(2.0 * attempt)
+                with requests.get(url, stream=True, timeout=timeout,
+                                  headers={"User-Agent": "tec-products/1.0"}) as r:
+                    if r.status_code not in (200, 206):
+                        return None
+                    with open(part, "wb") as fh:
+                        for chunk in r.iter_content(chunk_size=1 << 20):
+                            if chunk:
+                                fh.write(chunk)
+                os.replace(part, dst)
+                return dst
+            except Exception:      # noqa: BLE001 - network class: retry then give up
+                try:
+                    os.unlink(part)
+                except OSError:
+                    pass
+                if attempt < retries:
+                    time.sleep(2.0 * attempt)
     return None
 
 
@@ -999,7 +1124,12 @@ def resolve_product(tic: str, sector: int, kind: str,
     if not names:
         names = mast_name_candidates(tic16, sector, kind, family=family or "2min",
                                      run_ts=run_ts, num=None)
-    dest = os.path.join(cache, "mast" if cache_name is None else os.path.basename(cache_name))
+    # F16 (unified product cache layout): downloads land in the per-TIC
+    # directory <cache_dir>/tess_phot_<tic16>/ — the layout the wrapper's
+    # discovery scans.  (Before: a flat <cache_dir>/mast subpath, which the
+    # per-TIC sector auto-discovery missed. Legacy files in either layout
+    # stay discoverable: reads walk the whole cache root.)
+    dest = os.path.join(cache, "tess_phot_%s" % tic16)
     got = download_mast_candidates(names, dest)
     if got is not None and cache_name is not None:
         keep = os.path.join(os.path.dirname(got), cache_name)
