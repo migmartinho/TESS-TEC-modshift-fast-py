@@ -1344,113 +1344,24 @@ def run_one_page(task: Dict) -> Dict:
             result["dvt"] = {"name": os.path.basename(run_dvt),
                              "path": run_dvt, "source": "run-dvt (federated)"}
 
-        def _fits_for(s: int) -> str:
-            """Resolve one sector's DV-TCE FITS (local dirs, cache, then MAST)."""
-            def _try(family: Optional[str]) -> Optional[str]:
-                """Try one SPOC family for the sector's FITS; None if absent."""
-                h = find_file_in_dirs(fits_dirs, tic16, s, (".fits",),
-                                      prefer="dvt.fits", family=family)
-                if h is None:
-                    h = find_file_in_dirs([prod_cache], tic16, s, (".fits",),
-                                          prefer="dvt.fits", family=family)
-                if h is None and not task["local_only"]:
-                    # Fast path: exact-name direct download (works when the
-                    # MAST search index is down), using the seed XML's run
-                    # timestamp, or the deterministic FFI spelling.
-                    fam = family if family in ("2min", "ffi") else "2min"
-                    run_ts = tec_products.run_ts_of_xml(
-                        os.path.basename(xml_path)) if (fam == "2min" and xml_path) else None
-                    names = tec_products.mast_name_candidates(tic16, s, "fits",
-                                                              family=fam,
-                                                              run_ts=run_ts)
-                    if names:
-                        os.makedirs(prod_cache, exist_ok=True)
-                        got = tec_products.download_mast_candidates(names, prod_cache)
-                        if got is not None:
-                            return got
-                    # Robust cold-cache path: portal SEARCH for the newest run's
-                    # dvt.fits in this sector (independent of astroquery's
-                    # flaky download_file), then an exact-name portal download.
-                    try:
-                        fn = tec_products.mast_latest_product(tic16, "dvt.fits",
-                                                              sector=s, family=fam)
-                        if fn:
-                            os.makedirs(prod_cache, exist_ok=True)
-                            got = tec_products.download_mast(fn, prod_cache)
-                            if got is not None:
-                                return got
-                    except Exception:      # noqa: BLE001 - MAST down: fall through
-                        pass
-                    from astroquery.mast import Observations
-                    tag = "s%04d" % s
-                    bare = "%d" % int(tic16)
-                    obs = Observations.query_criteria(target_name=bare,
-                                                      obs_collection="TESS")
-                    for wanted in ("dvt.fits", "vt.fits"):
-                        u = _product_uri(obs, tag, wanted, family)
-                        if u:
-                            dest = os.path.join(prod_cache, u[1])
-                            if not os.path.exists(dest):
-                                Observations.download_file(u[0], local_path=dest,
-                                                           cache=True, verbose=False)
-                            if os.path.exists(dest):
-                                return dest
-                return h
-
-            hit = _try(mode)
-            fam_note = None
-            if hit is None:
-                hit = _try(None)                        # last resort: any naming
-                fam_note = "fits-family-fallback"
-            if hit is None:
-                raise RuntimeError(
-                    "no FITS product for TIC %s sector %d "
-                    "(checked %d dir(s) + MAST cache%s)"
-                    % (tic, s, 1 + len(fits_dirs),
-                       ", no MAST (local-only)" if task["local_only"] else ""))
-            if fam_note:
-                result.setdefault("notes", []).append(fam_note)
-            result.setdefault("fits_detail", {})[str(s)] = {
-                "path": hit,
-                "family": _family_of(os.path.basename(hit)) or "unrecognized",
-                "dversion": _fits_dversion(hit),
-            }
-            return hit
-
         stem = os.path.join(out_dir, "modshift_%s_%02d_%s_alt.pdf"
                             % (tic16, planet, page_tag))
-        lc_arg: Optional[str] = None
-        fits_resolved: List[Optional[str]] = []
+        lc_arg: Optional[str] = None      # the batch never uses a light curve (F3)
         if run_dvt is None:
-            for s in data_sectors:
-                try:
-                    fits_resolved.append(_fits_for(s))
-                except Exception as e:      # noqa: BLE001 - any setup/download failure
-                    # (local miss raises RuntimeError; the MAST path raises when
-                    # the service is down / has no products): try the LC path.
-                    result.setdefault("missing_dvts", []).append(
-                        {"sector": s, "detail": "%s: %s" % (type(e).__name__, str(e)[:160])})
-                    fits_resolved.append(None)
-
-        if run_dvt is None and any(f is None for f in fits_resolved):
-            # F3 (ratified 2026-11-20): NO light-curve fallback, ever. The
-            # production input contract is per-sector DVT FITS + DV XML
-            # (both per sector-run, as are the TCEs), so a missing-sector
-            # scenario is an INPUT ERROR -- we refuse to switch to 2-min LCs
-            # (a different flux input than the dvt/production page) and report
-            # the job as a setup error rather than paged. lc_fallback_product
-            # and the driver's --lc route remain only as an explicit manual
-            # parity tool, never the batch default.
-            miss = [s for s, f in zip(data_sectors, fits_resolved) if f is None]
-            lc_arg = None
-            result["lc_fallback"] = False
+            # DVT input contract (ratified 2026-11-20): the run's DV-TCE flux is
+            # ONE federated product, a pair with the seed DV XML (same <dvnum>
+            # version suffix). We use ONLY that run-level (XML, DVT) pair -- no
+            # light curve (F3) and no per-sector DV-TCE reconstruction (the owner
+            # model: a run is one product). If it cannot be resolved (user
+            # dirs / cache / MAST), the job is a clean setup ERROR, not a silent
+            # sector-by-sector fetch (branch b removed).
             raise RuntimeError(
-                "required DV-TCE FITS missing for sector(s) %s; the "
-                "light-curve fallback is disabled by policy (F3) -- refusing "
-                "to page from 2-min LCs"
-                % ",".join(str(s) for s in miss))
-        fits_use = ([run_dvt] if run_dvt is not None
-                    else [f for f in fits_resolved if f is not None])
+                "could not resolve this run's DV-TCE FITS for TIC %s planet %s "
+                "(the run's single federated DVT, paired with the seed DV XML "
+                "%s); the light-curve and per-sector fallbacks are not used "
+                "(F3 + ratified DVT input contract)"
+                % (tic, planet, os.path.basename(str(xml_path))))
+        fits_use = [run_dvt]
         cmd = build_driver_cmd(tic16, planet, run_label,
                                fits_use, xml_path, label, stem,
                                lc=lc_arg, config_path=task.get("config_path"))
