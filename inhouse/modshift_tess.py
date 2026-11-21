@@ -853,9 +853,16 @@ def main(argv: list[str] | None = None) -> int:
             ep_page, model_page = fit["epoch"], fit["model"]     # analyse with the FITTED To
         else:
             if do_fit:
-                print("  warning: trapezoid fit failed at anchor %.6g "
-                      "-- using the SPOC limb-darkened fallback model" % anchor_epoch)
-            ep_page, model_page = anchor_epoch, model
+                # F1: a clean DECLINE, not a fabricated fallback. We do not
+                # synthesise the SPOC limb-darkened model when the trapezoid
+                # fit has no solution -- TEC has no such fallback (it only
+                # runs TCEs that carry a valid fit); report the failure.
+                raise ms.ModshiftDeclined(
+                    "trapezoid fit produced no usable solution at anchor %.6g "
+                    "(no valid positive depth seed, or the minimiser did not "
+                    "converge); declining rather than fabricating a fallback model"
+                    % float(anchor_epoch))
+            ep_page, model_page = anchor_epoch, model        # do_fit=False: caller-supplied model
         _t0 = _time.perf_counter()
         _page_ts: dict[str, Any] = {}             # sub-step sink (page internals)
         full = ms.make_modshift_page(
@@ -917,18 +924,43 @@ def main(argv: list[str] | None = None) -> int:
         return stem + "_med"
 
     sibling = _sibling(stem) + ".pdf"
-    pages = []
-    if model is None:
-        # iteration 2 -- alternate detrended LC  (the plain TEC page)
-        pages.append(("page 1 -- iteration 2: alternate detrend", epoch, args.out,
-                      _one_page(flux_alt, epoch, args.out, True)))
-        # iteration 1 -- DV median-filtered LC  (the TEC '_med' page)
-        pages.append(("page 2 -- iteration 1: DV median-filtered flux", epoch, sibling,
-                      _one_page(flux_med, epoch, sibling, True)))
-    else:
-        # caller-supplied model: single page, caller's epoch
-        pages.append(("page 1 -- given model", epoch, args.out,
-                      _one_page(flux_alt, epoch, args.out, False)))
+    try:
+        if model is None:
+            # iteration 2 -- alternate detrended LC  (the plain TEC page)
+            pages = [("page 1 -- iteration 2: alternate detrend", epoch, args.out,
+                      _one_page(flux_alt, epoch, args.out, True)),
+                     # iteration 1 -- DV median-filtered LC  (the TEC '_med' page)
+                     ("page 2 -- iteration 1: DV median-filtered flux", epoch, sibling,
+                      _one_page(flux_med, epoch, sibling, True))]
+        else:
+            # caller-supplied model: single page, caller's epoch
+            pages = [("page 1 -- given model", epoch, args.out,
+                      _one_page(flux_alt, epoch, args.out, False))]
+    except ms.ModshiftDeclined as _d:
+        # F1/F4: a clean "nothing to report" for this TCE -- report it with a
+        # reason and a DISTINCT status (exit 3), not as a crash, and never
+        # fabricate a substitute model/depth to force a page.
+        reason = str(_d)
+        print("\nDECLINED (no statistics for this input): %s" % reason,
+              file=sys.stderr)
+        decl_path = os.path.join(os.path.dirname(os.path.abspath(stem)) or ".",
+                                 os.path.basename(stem) + ".declined.json")
+        try:
+            with open(decl_path, "w") as _fh:
+                json.dump({
+                    "status": "declined",
+                    "reason": reason,
+                    "label": label, "tic": str(tic), "planet": args.planet,
+                    "config_source": (os.path.abspath(cfg_path)
+                                      if cfg_path else "built-in defaults"),
+                    "timestamp_utc": _time.strftime("%Y-%m-%dT%H:%M:%SZ",
+                                                    _time.gmtime()),
+                }, _fh, indent=2)
+            print("  wrote : %s" % decl_path)
+        except OSError as _e:      # noqa: BLE001
+            print("  warning: could not write declined artifact: %s" % _e,
+                  file=sys.stderr)
+        return 3
 
     print("Target  :", label)
     print("  period      = %.8g d" % period)

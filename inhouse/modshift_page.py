@@ -108,6 +108,23 @@ def _pass_postprocess(sink: dict | None) -> None:
         - sink.get("outlier_keep", 0.0) - sink.get("correlate", 0.0))
 
 
+class ModshiftDeclined(ValueError):
+    """A clean, *expected* "nothing to report" for this TCE -- NOT an error.
+
+    Raised by the modshift engine when the stage legitimately cannot produce
+    statistics for the given input: no usable trapezoid fit (no valid depth
+    seed, or the minimiser did not converge) or a flat/no-signal model (no
+    in-transit structure). The driver treats this as a *decline* (a distinct
+    status, reported and explained) rather than a crash, and it never
+    fabricates a substitute model to force a page.
+
+    It is a ``ValueError`` subclass for backward compatibility (existing
+    ``except ValueError`` handlers and ``tests/agent/probes/degenerate_sweep.py``
+    keep catching it), but the driver catches it specifically to emit the
+    distinct "declined" status (the F4 fix).
+    """
+
+
 # ============================================================================
 #  Low-level numerical helpers (faithful ports from modshift.cpp)
 # ============================================================================
@@ -1111,7 +1128,7 @@ def make_modshift_page(time: np.ndarray, flux: np.ndarray,
     # is the same "no in-transit model" test C++ L562-583 applies, i.e.
     # a 1e-4 ppm floor that no detected transit falls below).
     if not np.any(np.abs(g["model_rel"]) > config.cfgget(st, "flat_model_gate", 1e-10)):
-        raise ValueError(
+        raise ModshiftDeclined(
             "flat/zero-depth model: no in-transit signal; modshift "
             "statistics are undefined (the C++ reference emits zeros "
             "plus a NaN convolved profile here; evidence: "
@@ -1131,7 +1148,7 @@ def make_modshift_page(time: np.ndarray, flux: np.ndarray,
     stat_keys = ("sigpri", "sigsec", "sigter", "sigpos", "sigfa1",
                  "sigfa2", "fred", "tdepth_ppm", "depsig_ppm", "conv_ppm")
     if not M.get("ok") or any(k not in M for k in stat_keys):
-        raise ValueError(
+        raise ModshiftDeclined(
             "model-shift failed: no in-transit points for the fitted "
             "trapezoid; statistics undefined (the C++ reference returns "
             "early here and its stat row is all-zero)")
@@ -1397,24 +1414,16 @@ def trpz_fit(time: np.ndarray, flux: np.ndarray, period: float,
     if t.size < min_pts or not (np.isfinite(dur_seed) and dur_seed > 0.0) or per <= 0.0:
         return None
 
-    # seed depth (ratio): the TCE discovery value, else the dip at the seed epoch
+    # seed depth (ratio): the TCE discovery value ONLY.
+    # A TCE with no valid positive discovery depth is DECLINED, not fitted: the
+    # former "else the dip at the seed epoch" estimator and its ``depth_seed_
+    # fallback_frac`` (2e-3) fallback were a PORT-side addition not present in
+    # the TEC pipeline, which only runs TCEs that already carry a valid
+    # trapezoid fit (modshift_test.py). Returning None signals the driver to
+    # decline (F1/F19) instead of fabricating a depth.
     if depth_seed_rel is None or not (np.isfinite(depth_seed_rel) and depth_seed_rel > 0.0):
-        med = float(np.median(y))
-        yr = y - med
-        to = float(epoch_seed)
-        ph = np.mod(t - to, per) / per
-        ph = np.where(ph > 0.5, ph - 1.0, ph)
-        phabs = np.abs(ph)
-        dip_hw = config.cfgget(fc, "depth_dip_half_width_dur_fac", 0.5)
-        s_in = phabs < dip_hw * durH / 24.0 / per
-        band = config.cfgget(fc, "depth_oot_band_phase", [0.1, 0.25])
-        s_out = (phabs > band[0]) & (phabs < band[1])
-        d0 = (float(np.median(yr[s_out]) - np.median(yr[s_in]))
-              if s_in.any() and s_out.any() else 0.0)
-        if not np.isfinite(d0) or d0 < 1e-5:
-            d0 = config.cfgget(fc, "depth_seed_fallback_frac", 2e-3)
-    else:
-        d0 = float(depth_seed_rel)
+        return None
+    d0 = float(depth_seed_rel)
 
     # ---- build the ioblk exactly as the chain does (modshift_test.py L421-486)
     bl = pgmcmc_ioblk()

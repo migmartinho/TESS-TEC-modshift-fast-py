@@ -1425,26 +1425,24 @@ def run_one_page(task: Dict) -> Dict:
                     fits_resolved.append(None)
 
         if run_dvt is None and any(f is None for f in fits_resolved):
-            # DV-TCE FITS incomplete/missing for this sector set -> the
-            # driver's --lc path (2-min SPOC LCs; _alt = LC, _med =
-            # median-conditioned LC).  Flagged in the summary because the
-            # flux input differs from the production dvt-based page.
-            lc_arg, lc_detail = lc_fallback_product(
-                tic16, data_sectors, [*fits_dirs, *xml_dirs], cache_dir,
-                out_dir, task["local_only"], mode)
-            result["lc_fallback"] = True
-            result["lc_detail"] = lc_detail
-            result.setdefault("notes", []).append(
-                "lc-fallback: DV-TCE FITS missing for sector(s) %s -> pages "
-                "from 2-min LC input (LC available for sector(s) %s, omitted: %s)"
-                % (",".join(str(s) for s, f in zip(data_sectors, fits_resolved)
-                            if f is None),
-                   ",".join(sorted(k for k in lc_detail if k not in ("_npy", "_missing_sectors"))),
-                   ",".join(str(s) for s in lc_detail.get("_missing_sectors", [])) or "none"))
-            fits_use: List[str] = []
-        else:
-            fits_use = [run_dvt] if run_dvt is not None \
-                else [f for f in fits_resolved if f is not None]
+            # F3 (ratified 2026-11-20): NO light-curve fallback, ever. The
+            # production input contract is per-sector DVT FITS + DV XML
+            # (both per sector-run, as are the TCEs), so a missing-sector
+            # scenario is an INPUT ERROR -- we refuse to switch to 2-min LCs
+            # (a different flux input than the dvt/production page) and report
+            # the job as a setup error rather than paged. lc_fallback_product
+            # and the driver's --lc route remain only as an explicit manual
+            # parity tool, never the batch default.
+            miss = [s for s, f in zip(data_sectors, fits_resolved) if f is None]
+            lc_arg = None
+            result["lc_fallback"] = False
+            raise RuntimeError(
+                "required DV-TCE FITS missing for sector(s) %s; the "
+                "light-curve fallback is disabled by policy (F3) -- refusing "
+                "to page from 2-min LCs"
+                % ",".join(str(s) for s in miss))
+        fits_use = ([run_dvt] if run_dvt is not None
+                    else [f for f in fits_resolved if f is not None])
         cmd = build_driver_cmd(tic16, planet, run_label,
                                fits_use, xml_path, label, stem,
                                lc=lc_arg, config_path=task.get("config_path"))
@@ -1480,10 +1478,30 @@ def run_one_page(task: Dict) -> Dict:
     }
     if task.get("config_path"):
         result["config"] = task["config_path"]
-    result["status"] = "ok" if (p.returncode == 0 and result["pages"]) else "error"
-    if result["status"] == "error":
+    pcode = p.returncode
+    if pcode == 3:
+        # F4 (ratified 2026-11-20): a clean, EXPECTED "no statistics for this
+        # input" (flat/zero-depth model, or the fit has no usable solution) --
+        # a distinct outcome class, NOT an infrastructure failure. The driver
+        # writes a <stem>.declined.json provenance record; surface it.
+        result["status"] = "declined"
+        _base = os.path.basename(stem)
+        _decl = (os.path.join(out_dir, _base[:-4] + ".declined.json")
+                 if _base.endswith(".pdf")
+                 else os.path.join(out_dir, _base + ".declined.json"))
+        if os.path.exists(_decl):
+            result["declined_artifact"] = _decl
+            try:
+                with open(_decl) as _df:
+                    result["decline_reason"] = json.load(_df).get("reason")
+            except (OSError, ValueError):
+                pass
+    elif pcode == 0 and result["pages"]:
+        result["status"] = "ok"
+    else:
+        result["status"] = "error"
         result["error"] = (result["error"]
-                           or "driver exit=%s; see %s" % (p.returncode, log_file))
+                           or "driver exit=%s; see %s" % (pcode, log_file))
     # per-stage timing (driver writes <out_dir>/timing.json)
     timing_path = os.path.join(out_dir, "timing.json")
     if os.path.isfile(timing_path):
@@ -1637,6 +1655,9 @@ def _run_meta(results: Sequence[Dict], start_wall: float, end_wall: float,
         cfg_info["error"] = "%s: %s" % (type(e).__name__, e)
 
     n_ok = sum(1 for r in results if r.get("status") == "ok")
+    n_declined = sum(1 for r in results if r.get("status") == "declined")
+    n_error = sum(1 for r in results
+                 if r.get("status") not in ("ok", "declined"))
     modes: Dict[str, int] = {}
     for r in results:
         modes[r.get("mode", "-")] = modes.get(r.get("mode", "-"), 0) + 1
@@ -1667,7 +1688,9 @@ def _run_meta(results: Sequence[Dict], start_wall: float, end_wall: float,
         "tally": {
             "n_tasks": len(results),
             "n_ok": n_ok,
-            "n_failed": len(results) - n_ok,
+            "n_declined": n_declined,
+            "n_error": n_error,
+            "n_failed": n_error,      # back-compat alias -- hard failures only
             "n_pages": sum(len(r.get("pages", [])) for r in results),
             "modes": modes,
         },
@@ -1725,6 +1748,8 @@ def _summarise(results: Sequence[Dict], path: str,
     ordered = sorted(results, key=lambda r: (r["tic"], r["run"], r["planet"],
                                              r.get("mode", "")))
     n_ok = sum(1 for r in ordered if r["status"] == "ok")
+    n_declined = sum(1 for r in ordered if r["status"] == "declined")
+    n_error = sum(1 for r in ordered if r["status"] not in ("ok", "declined"))
     # The run-level manifest goes FIRST so the run's identity/timing/config are
     # the first thing you see; the per-job results follow.
     payload: Dict[str, Any] = {}
@@ -1732,7 +1757,8 @@ def _summarise(results: Sequence[Dict], path: str,
         payload["run"] = run_meta
     payload["n_tasks"] = len(ordered)
     payload["n_ok"] = n_ok
-    payload["n_error"] = len(ordered) - n_ok
+    payload["n_declined"] = n_declined
+    payload["n_error"] = n_error
     payload["results"] = ordered
     with open(path, "w") as fh:
         json.dump(payload, fh, indent=2)
@@ -1748,7 +1774,7 @@ def _report_one(i: int, n: int, r: Dict) -> None:
     r : dict
         A ``run_one_page`` result dict.
     """
-    tag = "ok  " if r["status"] == "ok" else "FAIL"
+    tag = {"ok": "ok  ", "declined": "DECL"}.get(r["status"], "FAIL")
     pages = ", ".join(os.path.basename(x) for x in r["pages"]) or "-"
     err = (r.get("error") or "")[:80]
     print("[%d/%d] %s TIC%-16s p%-2s S%-6s %-4s %7.1fs  %s %s"
@@ -1895,8 +1921,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                          started_iso, ended_iso, args)
     _summarise(results, os.path.join(args.workdir, "summary.json"), run_meta)
     n_ok = sum(1 for r in results if r["status"] == "ok")
-    print("\n%d/%d job(s) ok. Summary: %s"
-          % (n_ok, len(results), os.path.join(args.workdir, "summary.json")))
+    n_declined = sum(1 for r in results if r["status"] == "declined")
+    n_error = sum(1 for r in results if r["status"] not in ("ok", "declined"))
+    print("\n%d/%d job(s) ok, %d declined, %d error(s). Summary: %s"
+          % (n_ok, len(results), n_declined, n_error,
+             os.path.join(args.workdir, "summary.json")))
     print("  run took %.1f s (started %s, ended %s, host %s)"
           % (run_end_wall - run_start_wall, started_iso, ended_iso,
              run_meta["host"]))
@@ -1919,7 +1948,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print("warning: stats CSV write failed: %s" % e, file=sys.stderr)
     if args.timing:
         print("\n" + _timing_report(args.workdir, results))
-    return 0 if n_ok == len(results) else 1
+    return 0 if n_error == 0 else 1
 
 
 # ----------------------------------------------------------------------------
