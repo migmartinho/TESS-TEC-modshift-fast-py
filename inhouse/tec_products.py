@@ -602,8 +602,9 @@ def mast_tic_observations(tic16: str) -> list[dict[str, object]]:
     are transient service states, not a code problem.  This function retries
     until it obtains a result that carries at least one named product, or it
     exhausts a small number of attempts (whichever comes first); a still-empty
-    result is then returned (and cached) so callers can apply their normal
-    fallbacks instead of hammering the portal.
+    result is then returned **without being cached** (F15), so the next
+    lookup re-queries the portal instead of a stale-empty entry staying dead
+    for this TIC for the whole process.
     """
     bare = "%d" % int(tic16)
     if bare in _TIC_OBS_CACHE:
@@ -635,12 +636,18 @@ def mast_tic_observations(tic16: str) -> list[dict[str, object]]:
                                   "size": int(p.get("size") or 0)})
             out.append({"obs_id": str(r.get("obs_id")), "products": prods})
         # A transient "empty" response is useless: retry until populated.
-        n_named = sum(1 for o in out for p in o["products"] if p["filename"])
-        if n_named > 0 or attempt >= max_attempts:
+        if sum(1 for o in out for p in o["products"] if p["filename"]) > 0:
             _TIC_OBS_CACHE[bare] = out
             return out
+        if attempt >= max_attempts:
+            break
         time.sleep(3.0 + 2.0 * attempt)
-    _TIC_OBS_CACHE[bare] = out
+    # F15 (was: cache the still-empty result for the process lifetime): a
+    # still-empty portal response is a TRANSIENT MAST service state, not a real
+    # "no products". Return it WITHOUT caching, so the next lookup re-queries
+    # and one worker's momentary blip does not kill MAST discovery for this TIC
+    # for the whole batch. (A genuine no-product TIC pays a bounded 5-attempt
+    # retry per lookup -- far cheaper than a cache that sits dead for its life.)
     return out
 
 
