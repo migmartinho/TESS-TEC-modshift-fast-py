@@ -96,20 +96,33 @@ def name_matches_target(name: str, tic16: str) -> bool:
 def name_sectors(name: str) -> set[int]:
     """Extract the sector numbers embedded in a filename (1-600, TESS range).
 
-    Sector tokens are 1-4 digit runs (optionally ``s``-prefixed) that are not
-    part of a longer digit run (so the TIC and run timestamp never match).
+    A sector token in a SPOC product name is **always the ``s``-prefixed
+    4-digit field** — ``…-s0014-s0086-…`` (2-min DV), ``…-s0050-s_lc.fits``
+    (2-min LC), or ``…-s0050_0050dvr.xml`` (FFI). Every other digit token in
+    these names is a per-product number (``dvnum``/``lcnum``), the 16-digit
+    TIC, or the run timestamp, so only ``s(\\d{4})`` fields are sector tokens.
+    A 5+-digit run after ``s`` (or a bare number) is never a sector.
+
+    **F14** (was a loose 1-4-digit run matcher): the old form could read a
+    ``dvnum``/``lcnum`` in [1,600] as a *phantom* sector (e.g.
+    ``…-0055_dvr.xml`` → ``{55}``), which (a) made a valid run product fail the
+    ``name_sectors(fn) == {run_start, run_end}`` exact-run test and (b) could
+    serve a file to a sector request equal to its per-product number. Holding
+    the sector to the ``s``-prefixed 4-digit field fixes both, for both the
+    SPOC 2-min and FFI DV grammars (F5).
 
     Parameters
     ----------
     name : str
-        A filename.
+        A filename (any case).
 
     Returns
     -------
     set of int
+        The sector numbers found (empty if the name has no sector token).
     """
-    out = set()
-    for m in _SEC_RE.finditer(name):
+    out: set[int] = set()
+    for m in re.finditer(r"(?<![0-9A-Za-z])s(\d{4})(?!\d)", name.lower()):
         v = int(m.group(1))
         if 1 <= v <= 600:
             out.add(v)
