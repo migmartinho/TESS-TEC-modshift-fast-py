@@ -456,23 +456,31 @@ def _name_matches_target(name: str, tic16: str) -> bool:
 
 
 def _name_sectors(name: str) -> Set[int]:
-    """Extract the sector numbers embedded in a filename.
+    """Extract the sector numbers embedded in a filename (1-600, TESS range).
 
-    Sector tokens are 1-4 digit runs (optionally ``s``-prefixed) that are
-    not part of a longer digit run (so the TIC itself never matches).
+    A sector token in a SPOC product name is always the **``s``-prefixed
+    4-digit field** (``…-s0014-s0086-…`` 2-min, ``…-s0050_0050dvr.xml`` FFI);
+    per-product numbers (``dvnum``/``lcnum``), the 16-digit TIC, and the run
+    timestamp are bare (not ``s``-prefixed) and therefore never match.
+
+    **F14:** the previous loose 1-4-digit run matcher could read a
+    ``dvnum``/``lcnum`` in [1,600] as a *phantom* sector (e.g. ``…-0055_dvr.xml``
+    → ``{55}``), skewing local auto-discovery of a TIC's sectors. Holding the
+    sector to the ``s``-prefixed 4-digit field fixes it, for both the SPOC
+    2-min and FFI DV name grammars (mirrors ``tec_products.name_sectors``).
 
     Parameters
     ----------
     name : str
-        A filename.
+        A filename (any case).
 
     Returns
     -------
     set of int
-        Candidate sector numbers (1-600, TESS sector range).
+        Sector numbers found (empty if the name has no sector token).
     """
-    out = set()
-    for m in _SEC_RE.finditer(name):
+    out: Set[int] = set()
+    for m in re.finditer(r"(?<![0-9A-Za-z])s(\d{4})(?!\d)", name.lower()):
         v = int(m.group(1))
         if 1 <= v <= 600:
             out.add(v)
@@ -1175,7 +1183,10 @@ def lc_fallback_product(tic16: str, sectors: Sequence[int],
                 fn = tec_products.mast_find_product(tic16, "s_lc.fits",
                                                     sector=s, require_run=False)
                 if fn:
-                    p = tec_products.download_mast(fn, cache_dir)
+                    # F16: same unified per-TIC cache layout as resolve_product
+                    p = tec_products.download_mast(fn,
+                                                   os.path.join(cache_dir,
+                                                                "tess_phot_%s" % tic16))
             except Exception:      # noqa: BLE001 - MAST down: stay with local
                 p = None
         if p is None:
@@ -1273,6 +1284,53 @@ def run_one_page(task: Dict) -> Dict:
         if seed_note:
             result["seed_note"] = seed_note
 
+        # F2 (ratified 2026-11-20) -- dvnum provenance check.  The DV XML and
+        # its DV-TCE FITS SHARE the <dvnum> version suffix (the DVT is paired
+        # to the seed XML via run_dvt_name -- never resolved independently),
+        # and "newer" = the LARGEST dvnum of this exact run on MAST.  When
+        # the seed XML in use (local: user dirs / cache) is OLDER than the
+        # portal's newest reprocessing of the run: DEFAULT = keep the user's
+        # + record a stale-dvnum note (user's product wins); with
+        # --use-latest-dv-products = upgrade to the portal's newest (the DVT
+        # then follows the upgraded XML's dvnum automatically).  The FFI
+        # family has no dvnum (a single fixed _tess_v1_ version), so only
+        # 2-min runs are subject; a portal blip skips the check (no-op).
+        _fam = mode if mode in ("2min", "ffi") else None
+        _xml_num = tec_products.product_dvnum(os.path.basename(str(xml_path)))
+        if _fam == "2min" and _xml_num is not None and not task["local_only"]:
+            try:
+                _mst_num = tec_products.mast_newest_dvnum(
+                    tic16, run_start, run_end, family="2min")
+            except Exception:      # noqa: BLE001 - portal down: skip the check
+                _mst_num = None
+            if _mst_num is not None and _mst_num > _xml_num:
+                if task.get("use_latest_dv"):
+                    try:
+                        _fn = tec_products.resolve_run_product(
+                            tic16, run_start, run_end, "xml", family="2min")
+                        _got = (tec_products.download_mast(
+                            _fn, os.path.join(cache_dir, "tess_phot_%s" % tic16),
+                            retries=task["retries"])
+                            if _fn else None)
+                    except Exception:      # noqa: BLE001 - MAST down: keep local
+                        _got = None
+                    if _got is not None and xml_has_planet(_got, planet):
+                        result.setdefault("notes", []).append(
+                            "dvnum-upgraded %d -> %d (--use-latest-dv-products)"
+                            % (_xml_num, _mst_num))
+                        xml_path = _got
+                        xml_secs = xml_observed_sectors(_got)
+                    else:
+                        result.setdefault("notes", []).append(
+                            "dvnum-stale: local dvnum %d kept; portal's newest "
+                            "(%d) was unavailable for download/use"
+                            % (_xml_num, _mst_num))
+                else:
+                    result.setdefault("notes", []).append(
+                        "dvnum-stale: using local dvnum %d; the portal's newest "
+                        "for this run is %d (pass --use-latest-dv-products to "
+                        "upgrade)" % (_xml_num, _mst_num))
+
         # 2) the data sectors: user override > DV-XML sectorsObserved (primary,
         #    position i == sector i) > per-planet differenceImageResults
         #    (fallback) > local/MAST auto-discover (last resort).
@@ -1336,113 +1394,24 @@ def run_one_page(task: Dict) -> Dict:
             result["dvt"] = {"name": os.path.basename(run_dvt),
                              "path": run_dvt, "source": "run-dvt (federated)"}
 
-        def _fits_for(s: int) -> str:
-            """Resolve one sector's DV-TCE FITS (local dirs, cache, then MAST)."""
-            def _try(family: Optional[str]) -> Optional[str]:
-                """Try one SPOC family for the sector's FITS; None if absent."""
-                h = find_file_in_dirs(fits_dirs, tic16, s, (".fits",),
-                                      prefer="dvt.fits", family=family)
-                if h is None:
-                    h = find_file_in_dirs([prod_cache], tic16, s, (".fits",),
-                                          prefer="dvt.fits", family=family)
-                if h is None and not task["local_only"]:
-                    # Fast path: exact-name direct download (works when the
-                    # MAST search index is down), using the seed XML's run
-                    # timestamp, or the deterministic FFI spelling.
-                    fam = family if family in ("2min", "ffi") else "2min"
-                    run_ts = tec_products.run_ts_of_xml(
-                        os.path.basename(xml_path)) if (fam == "2min" and xml_path) else None
-                    names = tec_products.mast_name_candidates(tic16, s, "fits",
-                                                              family=fam,
-                                                              run_ts=run_ts)
-                    if names:
-                        os.makedirs(prod_cache, exist_ok=True)
-                        got = tec_products.download_mast_candidates(names, prod_cache)
-                        if got is not None:
-                            return got
-                    # Robust cold-cache path: portal SEARCH for the newest run's
-                    # dvt.fits in this sector (independent of astroquery's
-                    # flaky download_file), then an exact-name portal download.
-                    try:
-                        fn = tec_products.mast_latest_product(tic16, "dvt.fits",
-                                                              sector=s, family=fam)
-                        if fn:
-                            os.makedirs(prod_cache, exist_ok=True)
-                            got = tec_products.download_mast(fn, prod_cache)
-                            if got is not None:
-                                return got
-                    except Exception:      # noqa: BLE001 - MAST down: fall through
-                        pass
-                    from astroquery.mast import Observations
-                    tag = "s%04d" % s
-                    bare = "%d" % int(tic16)
-                    obs = Observations.query_criteria(target_name=bare,
-                                                      obs_collection="TESS")
-                    for wanted in ("dvt.fits", "vt.fits"):
-                        u = _product_uri(obs, tag, wanted, family)
-                        if u:
-                            dest = os.path.join(prod_cache, u[1])
-                            if not os.path.exists(dest):
-                                Observations.download_file(u[0], local_path=dest,
-                                                           cache=True, verbose=False)
-                            if os.path.exists(dest):
-                                return dest
-                return h
-
-            hit = _try(mode)
-            fam_note = None
-            if hit is None:
-                hit = _try(None)                        # last resort: any naming
-                fam_note = "fits-family-fallback"
-            if hit is None:
-                raise RuntimeError(
-                    "no FITS product for TIC %s sector %d "
-                    "(checked %d dir(s) + MAST cache%s)"
-                    % (tic, s, 1 + len(fits_dirs),
-                       ", no MAST (local-only)" if task["local_only"] else ""))
-            if fam_note:
-                result.setdefault("notes", []).append(fam_note)
-            result.setdefault("fits_detail", {})[str(s)] = {
-                "path": hit,
-                "family": _family_of(os.path.basename(hit)) or "unrecognized",
-                "dversion": _fits_dversion(hit),
-            }
-            return hit
-
         stem = os.path.join(out_dir, "modshift_%s_%02d_%s_alt.pdf"
                             % (tic16, planet, page_tag))
-        lc_arg: Optional[str] = None
-        fits_resolved: List[Optional[str]] = []
+        lc_arg: Optional[str] = None      # the batch never uses a light curve (F3)
         if run_dvt is None:
-            for s in data_sectors:
-                try:
-                    fits_resolved.append(_fits_for(s))
-                except Exception as e:      # noqa: BLE001 - any setup/download failure
-                    # (local miss raises RuntimeError; the MAST path raises when
-                    # the service is down / has no products): try the LC path.
-                    result.setdefault("missing_dvts", []).append(
-                        {"sector": s, "detail": "%s: %s" % (type(e).__name__, str(e)[:160])})
-                    fits_resolved.append(None)
-
-        if run_dvt is None and any(f is None for f in fits_resolved):
-            # F3 (ratified 2026-11-20): NO light-curve fallback, ever. The
-            # production input contract is per-sector DVT FITS + DV XML
-            # (both per sector-run, as are the TCEs), so a missing-sector
-            # scenario is an INPUT ERROR -- we refuse to switch to 2-min LCs
-            # (a different flux input than the dvt/production page) and report
-            # the job as a setup error rather than paged. lc_fallback_product
-            # and the driver's --lc route remain only as an explicit manual
-            # parity tool, never the batch default.
-            miss = [s for s, f in zip(data_sectors, fits_resolved) if f is None]
-            lc_arg = None
-            result["lc_fallback"] = False
+            # DVT input contract (ratified 2026-11-20): the run's DV-TCE flux is
+            # ONE federated product, a pair with the seed DV XML (same <dvnum>
+            # version suffix). We use ONLY that run-level (XML, DVT) pair -- no
+            # light curve (F3) and no per-sector DV-TCE reconstruction (the owner
+            # model: a run is one product). If it cannot be resolved (user
+            # dirs / cache / MAST), the job is a clean setup ERROR, not a silent
+            # sector-by-sector fetch (branch b removed).
             raise RuntimeError(
-                "required DV-TCE FITS missing for sector(s) %s; the "
-                "light-curve fallback is disabled by policy (F3) -- refusing "
-                "to page from 2-min LCs"
-                % ",".join(str(s) for s in miss))
-        fits_use = ([run_dvt] if run_dvt is not None
-                    else [f for f in fits_resolved if f is not None])
+                "could not resolve this run's DV-TCE FITS for TIC %s planet %s "
+                "(the run's single federated DVT, paired with the seed DV XML "
+                "%s); the light-curve and per-sector fallbacks are not used "
+                "(F3 + ratified DVT input contract)"
+                % (tic, planet, os.path.basename(str(xml_path))))
+        fits_use = [run_dvt]
         cmd = build_driver_cmd(tic16, planet, run_label,
                                fits_use, xml_path, label, stem,
                                lc=lc_arg, config_path=task.get("config_path"))
@@ -1520,7 +1489,8 @@ def group_tasks(rows: List[TceRow], workdir: str, cache_dir: str, label: str,
                 fits_dirs: Sequence[str], xml_dirs: Sequence[str],
                 local_only: bool, retries: int, timeout_s: float,
                 sectors_override: Optional[Tuple[int, ...]],
-                config_path: Optional[str] = None) -> List[Dict]:
+                config_path: Optional[str] = None,
+                use_latest_dv: bool = False) -> List[Dict]:
     """Collapse the CSV rows into one task per (target, run, planet, mode).
 
     Parameters
@@ -1548,6 +1518,11 @@ def group_tasks(rows: List[TceRow], workdir: str, cache_dir: str, label: str,
         CLI ``--sectors`` value, applied to tasks without a CSV ``sectors``.
     config_path : str or None
         CLI ``--config`` value, forwarded to every job's driver invocation.
+    use_latest_dv : bool
+        F2: when True and the local seed DV XML's dvnum is OLDER than the
+        portal's newest reprocessing of that run, the job UPGRADES to the
+        portal product (default False: the user's product wins + a
+        ``dvnum-stale`` note is recorded).
 
     Returns
     -------
@@ -1580,6 +1555,7 @@ def group_tasks(rows: List[TceRow], workdir: str, cache_dir: str, label: str,
             "local_only": bool(local_only), "retries": int(retries),
             "timeout_s": float(timeout_s),
             "config_path": config_path,
+            "use_latest_dv": bool(use_latest_dv),
         })
     return tasks
 
@@ -1834,6 +1810,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                          "<stem>.config.yaml and embedded in the .stats.json)")
     ap.add_argument("--local-only", action="store_true",
                     help="never download; use only the user dirs / cache")
+    ap.add_argument("--use-latest-dv-products", action="store_true",
+                    dest="use_latest_dv",
+                    help="F2: when the local seed DV XML's dvnum is OLDER than "
+                         "the portal's newest reprocessing of that run, upgrade "
+                         "to the portal product (default: keep the user's "
+                         "product and record a dvnum-stale note)")
     ap.add_argument("--retries", type=int, default=2, help="per-product download retries")
     ap.add_argument("--timeout-s", type=float, default=1800.0, help="per-job wall timeout (s)")
     ap.add_argument("--timing", action="store_true",
@@ -1882,7 +1864,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     tasks = group_tasks(rows, args.workdir, args.cache_dir, args.label or "",
                         args.fits_dir, args.xml_dir,
                         args.local_only, args.retries, args.timeout_s, sectors_override,
-                        config_path=args.config)
+                        config_path=args.config,
+                        use_latest_dv=args.use_latest_dv)
 
     if args.dry_run:
         print("PLAN: %d job(s) from %d row(s); nproc=%d" % (len(tasks), len(rows), args.nproc))
