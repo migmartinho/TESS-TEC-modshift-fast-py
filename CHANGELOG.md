@@ -91,7 +91,7 @@ committed phase‑by‑phase on `port-review-report-20261119` and merged to
   input fixes (F14 phantom‑sector matcher, F26 shared‑cache `.part` race).
 - **Deferred 6‑step fix plan** (post‑review), each step gated on the 1k
   18 353‑cell suite + the P3 battery. No `code/`/`doc/`/production changes;
-  one suspected C++ defect (F20 `BIN_NOERR` dead code) flagged **report‑only**
+  one suspected C++ display quirk (F20 `BIN_NOERR` `bindat[2]`, live in `PLOT` L920-922) flagged **report‑only**
   per the report‑first rule.
 
 ---
