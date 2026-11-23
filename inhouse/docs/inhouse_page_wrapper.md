@@ -284,7 +284,11 @@ each job's `timing` block in and the wrapper prints a batch cost‑centre table
 - **Parallelism:** one OS process per (target, run, planet, mode) job;
   each worker pays the interpreter/imports cost once and serves all jobs
   assigned to it, so long lists amortize startup well.
-- **Validated end-to-end** (TOI-3530 / TIC 64214215, user dirs, offline):
+- **Validated end-to-end** (TOI-3530 / TIC 64214215, user dirs, offline;
+  *recorded 2026‑10, pre‑DVT‑contract — the per‑sector federation workflow
+  there was the then-current mechanism and was later replaced by the
+  dvnum‑paired run input contract; the bit-identical-statistics conclusion
+  for identical configurations was re-covered by the 1k suites*):
   - three-sector federation `mode=2min`, run S55–S82: seed XML = the
     2-min SPOC S55 `…dvr.xml` (`pipelineTaskId` 63472), per-sector FITS
     `tess…s0055…vt.fits` + the two (non-SPOC-named) S75/S82 products —

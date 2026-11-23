@@ -121,7 +121,8 @@ Each (target, sector-run, planet, mode) job runs in its own worker process:
    `dvnum-stale` note, or `--use-latest-dv-products` upgrade — see
    `inhouse_page_wrapper.md` §"dvnum freshness");
 2. **Sectors** — the CSV `sectors` column, else the seed XML's
-   `sectorsObserved` bitmask (restricted to the run range);
+   `sectorsObserved` bitmask (restricted to the run range), else
+   auto-discovery of sectors with a local/ cached DV product;
 3. **Flux** — the run's DV‑TCE FITS, paired to the seed XML by dvnum;
 4. **Engine** — both branches: `alt` (smoothn altDetrend, iteration 2) and
    `med` (DV median-filtered `1 + LC_DETREND`, iteration 1): conditioning →
