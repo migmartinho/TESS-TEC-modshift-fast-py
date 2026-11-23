@@ -1,11 +1,4 @@
-# inhouse/docs — table of contents
-
-> How these connect: **`../README.md`** is the *front door* (what the port is,
-> a 3-command quick start, a **when-things-go-wrong** ops/troubleshooting
-> section — *classify a failed row before you "fix" it* — and the repo map) →
-> **`running_inhouse_pipeline.md`** is the *authoritative how-to / manual* →
-> **this file** is the *index of the docs below*. This index does not
-> re-explain how to run anything.
+# Table of Contents
 
 **Layout**
 

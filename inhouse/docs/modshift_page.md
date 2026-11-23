@@ -29,8 +29,10 @@ best removes stellar/systematic signal will give the more secure statistics.
 The in‑house engine is a one‑to‑one mirror of the TEC chain's modshift
 backbone (the required path of
 [`running_tec_pipeline.md` §1.1](running_tec_pipeline.md)), with no upstream
-chain and no C++ binary: the same public SPOC products in (`_dvt.fits` +
-`_dvr.xml`, or a plain light curve), the same two flux conditionings, the
+chain and no C++ binary: the same public SPOC products in (the run's
+`_dvt.fits` + `_dvr.xml` pair — the only automatic flux input since the
+2026‑11‑20 DVT contract; a plain light curve is available only via the
+manual `--lc` parity tool), the same two flux conditionings, the
 same trapezoid fit — done deterministically — and the same two pages and
 statistics out. Colour key (also in the legend box): **inputs** blue,
 **in‑house modules** green (dark = the per‑job driver), **per‑iteration data
@@ -165,7 +167,9 @@ suffix falls back to the legacy `<stem>_med.pdf`.)
 Useful options: `--period/--epoch/--duration/--depth` (override the DV‑XML
 seeds; epoch in the light‑curve’s time reference), `--resamp` (dvts bulk
 resample factor, default 5), `--planet` (planet number in the XML),
-`--name/--tic/--sector` (auto‑fetch DV XML / light curve from MAST),
+`--name/--tic/--sector` (auto‑fetch of the seed DV XML from MAST;
+`--mode {2min,ffi}` selects the product family — default 2‑min; the
+manual `--lc` route accepts a user light curve),
 `-o` output stem.
 
 **Time reference.** The `_dvt` time column is `BJD − 2457000` (the TEC native
@@ -646,7 +650,9 @@ quote the band, not the point.
 
 The wrapper can now break that wall time down natively: `modshift_tess.py
 --timing-out` times conditioning / trapezoid fit / page render per detrend
-into a per-job `timing.json`, and (since 2026‑11‑06) a `substeps` section
+into a per-job `timing_p<nn>.json` (planet‑named since the F27 fix, so
+concurrent candidate jobs of the same target no longer clobber each
+other's stage timings), and (since 2026‑11‑06) a `substeps` section
 splits each page into the five DO_SHIFT passes (main / TAT halves / OE
 parity) with the outlier-keep vs correlation split, plus fit internals
 (setup / minimizer / model) and the med detrend — enough to locate the cost

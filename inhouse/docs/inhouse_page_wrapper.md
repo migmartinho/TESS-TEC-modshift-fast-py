@@ -59,18 +59,24 @@ For a row `<tic>-<planet> run=NN[-MM] mode=2min|ffi`:
      sectors and restricted to the run range `start..end`;
    - else auto-discovery: sectors with a TCE FITS product in the user
      `--fits-dir` / MAST cache / MAST, restricted to the run range.
-3. **FITS per data sector** (`…dvt.fits` preferred over `…vt.fits` when
-   both match), resolved in order: user `--fits-dir` → MAST cache → live
-   MAST download with retries.  Same-mode SPOC files are preferred; if no
-   same-mode product exists for a sector, an any-naming product for that
-   sector is used and flagged (`summary.json` → `notes`).
-   `--local-only` disables the network.
-4. Runs the page engine on the federated flux → two pages
-   (`_alt`, `_med`) + one `<page>.stats.json` each + one `timing.json`
-   (per‑stage wall times) + the driver log, all in the run's folder. The
-   trapezoid model‑builder is the self‑contained `inhouse/trpz_fit.py` (a
-   verbatim port of the TEC chain's minimiser — `modshift_page.py`
-   `trpz_fit`; §11 of `inhouse/docs/modshift_page.md`).
+3. **The run's DV‑TCE flux (the DVT input contract, ratified 2026‑11‑20).**
+   The run's single federated (`dvr.xml`, `dvt.fits`) pair — the two share the
+   dvnum at the end of a 2‑min name — is the **only automatic flux input**:
+   user `--fits-dir` (exact basename) → product cache → live MAST download
+   (exact name derived from the seed XML, download retries honored; `--local-only`
+   disables the network). Per‑sector auto‑reconstruction was **removed**; a
+   run pair that cannot be resolved fails *that job only* with a clean setup
+   ERROR. The `lc_fallback_product` / driver `--lc` route remains available as
+   an **explicit manual parity tool** (never a batch input).
+4. Runs the page engine on the run DVT flux → two pages
+   (`_alt`, `_med`) + one `<page>.stats.json` each + one `timing_p<nn>.json`
+   (per‑planet per‑stage wall times) + the driver log, all in the run's folder.
+   A TCE with no pageable model (flat/zero‑depth, no in‑transit points, or a
+   non‑positive depth seed) is **declined**: driver exit 3, `<stem>.declined.json`
+   provenance, `status: declined` in `summary.json` — an expected no‑page, not
+   an error. The trapezoid model‑builder is the self‑contained
+   `inhouse/trpz_fit.py` (a verbatim port of the TEC chain's minimiser —
+   `modshift_page.py` `trpz_fit`; §11 of `inhouse/docs/modshift_page.md`).
 
 Product resolution order (per file): **user directories → MAST cache →
 MAST live**.  A job whose products cannot be resolved fails *that job only*;
@@ -83,8 +89,8 @@ conventions, and one row of the CSV carries the mode (`2min` or `ffi`):
 
 | mode  | SPOC product filename convention                     |
 |-------|------------------------------------------------------|
-| `ffi` | `hlsp_tess-spoc_tess_phot_<tic16>-s<sect>_<NNNN>{vt,dvt}.fits` (+`…dvr.xml`) |
-| `2min`| `tess<targetid>-s<NNNN>-s<NNNN>-<tic16>_<NNNN>{vt,dvt}.fits` (+`…dvr.xml`) |
+| `ffi` | `hlsp_tess-spoc_tess_phot_<tic16>-s<start>-s<end>_tess_v1_{vt,dvt}.fits` (+`…_tess_v1_dvr.xml`) — official TESS‑SPOC HLSP grammar (the legacy attached spelling `…-s<sect>_<NNNN>_…` is still accepted as a last candidate) |
+| `2min`| `tess<targetid>-s<NNNN>-s<NNNN>-<tic16>-<dvnum>{vt,dvt}.fits` (+`…-<dvnum>_dvr.xml`) — the dvnum is the version token shared by the XML and the DVT |
 
 The mode is therefore a **family selector**: when matching user
 directories, the cache, or MAST product lists, same-family files are
@@ -115,6 +121,18 @@ DVVERSN).  If you keep one product per (target, sector, mode) per
 directory — the normal SPOC product layout — same-run pairing is
 structural and nothing but the family filter applies.
 
+**dvnum freshness (F2, ratified 2026‑11‑20).** For the 2‑min family
+(FFI carries no dvnum — its version is the fixed `_tess_v1_` token),
+"newer" is the **dvnum** near the end of the product name, **shared by
+the XML and the DVT** (they form a pair and upgrade together). After the
+seed DV XML resolves, the wrapper asks the portal for the newest dvnum of
+that exact (TIC, run): if the local seed's dvnum is older, the **default
+keeps the local product** and records a `dvnum-stale: using local dvnum X …`
+note in the job result; `--use-latest-dv-products` (off by default)
+**upgrades** to the portal product — the DVT is re‑derived by the pair
+rule and re‑verified for the planet (`dvnum-upgraded X -> Y` note). A
+portal blip or a local‑only run simply skips the check.
+
 ## 2. Input CSV
 
 Header row required. Columns:
@@ -124,7 +142,7 @@ Header row required. Columns:
 | `uid`       | yes      | TCE unique id `<tic_id>-<planet_number>_S<start>[-end]` — the single-sector form `…_S75` means `start=end=75`; e.g. `12345678-1-S2-6` = TIC 12345678, planet 1, run S2–S6. Trailing tokens are ignored. |
 | `target_id` | yes      | TIC id (numeric). Must match the tic in `uid`.                          |
 | `sector_run`| yes      | the sector run `<start>-<end>` (or a single `75`). Identifies *which run* the TCE belongs to (seed-XML selection + range for the default sectors). Must match the `uid` parse. |
-| `mode`      | yes*     | SPOC search mode `2min` or `ffi` — selects the product family (above) for the DV XML seed **and** the per-sector FITS. *If the column is absent entirely, a `--mode` CLI value is used instead (one mode for all rows). |
+| `mode`      | yes*     | SPOC search mode `2min` or `ffi` — selects the product family (above) for the seed DV XML **and** its paired run DVT. *If the column is absent entirely, a `--mode` CLI value is used instead (one mode for all rows). |
 | `planet`    | no       | planet number; overrides the `uid`-parsed value                        |
 | `sectors`   | no       | explicit FEDERATED sector list (e.g. `"S55,S75,S82"` — quoted, it contains commas). **Overwrites** the DV XML's `sectorsObserved` information (and auto-discovery). |
 
@@ -173,9 +191,10 @@ Key options:
 | `--mode`       | (from CSV)       | `2min` or `ffi`; used when the CSV lacks a `mode` column |
 | `--workdir`    | `tec_out`        | root output folder                                        |
 | `--cache-dir`  | `_mastrace_cache`| MAST product cache (`tess_phot_<tic16>` subdir)          |
-| `--fits-dir`   | (none)           | dir with DV-TCE FITS files; repeatable; searched before MAST |
+| `--fits-dir`   | (none)           | dir with the run DVT FITS / DV products; repeatable; searched before MAST |
 | `--xml-dir`    | (none)           | dir with DV XML files; repeatable; searched before MAST  |
 | `--nproc`      | min(4, cores)    | parallel workers                                         |
+| `--use-latest-dv-products` | off | F2: if the local seed XML's dvnum is older than the portal's newest reprocessing of that run, **upgrade** to the portal pair (default: keep local + `dvnum-stale` note) |
 | `--sectors`    | DV-XML default   | explicit data sectors for every job (override)           |
 | `--label`      | `TIC <tic> TCE p<planet> (<mode>)` | page label; supports `%T`, `%P`, `%S`, `%M` |
 | `--local-only` | off              | never touch the network; user dirs + cache only          |
@@ -184,8 +203,9 @@ Key options:
 | `--timing`     | off              | report the per-stage wall times (conditioning / trapezoid fit / page render) in `summary.json` and print a cost-centre table across the batch |
 | `--dry-run`    | off              | parse + group + print the plan; run nothing                |
 
-Exit code: 0 if every job produced its pages, 1 if any job failed, 2 on
-CSV/argument errors.
+Exit code: 0 if every job produced its pages **or was declined** (a
+legitimate no‑page, counted in `n_declined`), 1 if any job failed
+(`status: error`), 2 on CSV/argument errors.
 
 ## 4. What a job produces
 
@@ -198,13 +218,14 @@ workdir/
     modshift_0000000064214215_01_S55-82_2min_alt.stats.json
     modshift_0000000064214215_01_S55-82_2min_med.pdf      # DV median-filtered flux (iteration 1)
     modshift_0000000064214215_01_S55-82_2min_med.stats.json
-    timing.json                        # per-stage wall times (conditioning / fit / render)
+    timing_p01.json                    # per-stage wall times — planet-named (F27): one
+                                     #   per candidate job sharing this out_dir
     run_S55-82_2min_p1.log             # full driver console output
-  summary.json                       # per-job status, sectors, seed XML/run id,
-                                     #   per-sector FITS detail, pages
+  summary.json                       # per-job status (ok/declined/error), sectors,
+                                     #   seed XML + dvnum, run DVT choice, pages
   0000000064214215_S55-82_ffi/       # separate folder for the same TCE in FFI mode
 cache-dir/
-  tess_phot_0000000064214215/        # MAST-resolved products
+  tess_phot_0000000064214215/        # MAST-resolved products (single per-TIC layout, F16)
 ```
 
 The `<page>.stats.json` files (machine-written by `modshift_tess.py`)
@@ -212,9 +233,12 @@ carry: ephemeris, the `fit` block (To, depth, T14, T23, sigma, chi2), the
 full stat vector (sig\*, FA1/FA2, FRed, DMM, Shape, TAT, odd/even and
 left/right class depths, pool stats, feature phases) and the red-flag set.
 `summary.json` also records, per job, the data sectors actually used, the
-seed XML path + its SPOC `pipelineTaskId`, the per-sector FITS choice
-(path, family, DVVERSN), family-fallback notes, and the output pages.
-Each job's `timing.json` records the driver's own wall time of the
+seed XML path + its SPOC `pipelineTaskId` + **dvnum**, the run DVT choice
+(path, name/dvnum), the `dvnum-stale` / `dvnum-upgraded` note when the F2
+check fired, family-fallback notes, and the output pages.
+Each job's `timing_p<nn>.json` (**planet-named** since the F27 fix, so
+concurrent candidate jobs of the same target no longer clobber each
+other's stage timings) records the driver's own wall time of the
 conditioning, the trapezoid fit and the page render (per detrend), plus the
 driver total and interpreter overhead.  Since 2026‑11‑06 it also carries a
 `substeps` section (absent on older jobs): `lc_load`, `median_condition`
