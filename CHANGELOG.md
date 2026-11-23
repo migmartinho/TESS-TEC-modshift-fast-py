@@ -12,6 +12,36 @@ disallowed (AGENTS.md).
 
 ## 2026‑11‑23
 
+### Docs refresh: ratified G1/G2/G4 behaviour in the user docs + port status
+
+*Branch `docs-post-parity-refresh-20261123` (docs only, no code):*
+- **`inhouse/README.md` (front door, owner‑edited):** Goal/Motivation/Method
+  project intro at the top; the "when things go wrong" table and the
+  exit‑code/tally sections updated to the Group‑1 reality — the three clean
+  rejects are now `status: declined` (driver exit 3, `<stem>.declined.json`),
+  tallies `n_ok`/`n_declined`/`n_error`.
+- **`inhouse/docs/inhouse_page_wrapper.md`:** the batch-input step is the
+  ratified **DVT input contract** (run's dvnum‑paired XML+DVT is the only
+  auto input; unresolvable → clean per‑job setup ERROR; `lc_fallback`/`--lc`
+  is a manual tool); FFI product grammar corrected to the official TESS‑SPOC
+  HLSP `_tess_v1_` form; F2 dvnum‑freshness semantics documented;
+  `--use-latest-dv-products` in the flag table; output tree/provenance use
+  `timing_p<nn>.json`, per‑TIC cache layout (F16), dvnum notes,
+  declined records.
+- **`inhouse/docs/running_inhouse_pipeline.md`:** inputs/steps/outputs/exit
+  codes aligned to the same contract (DVT pair, `declined` status, planet‑
+  named timing, summary tally fields).
+- **`inhouse/docs/modshift_page.md`:** input framing (run pair = only auto
+  input; `--lc` manual), driver `--mode {2min,ffi}`, `timing_p<nn>.json`.
+- **`AGENTS.md`:** "Current Project Status & TODOs" updated — **the port is
+  complete for the modshift stage** (parity achieved 2026‑11‑23; G1/G2/G4
+  ratified + implemented + merged; 1k spot‑check confirms the conclusions;
+  residual deltas are the ratified policy/latent classes; no blocking TODOs).
+- Historical docs (`iterations/*`, `tec_issues/*`, dated reports) left
+  untouched — they are the record of what happened when.
+
+---
+
 ### 1k spot‑check: the ratified G1/G2/G4 changes do not alter the 1k S14‑86 conclusions
 
 *Verification run (branch `spotcheck-1k-revalidate-20261123`, evidence in

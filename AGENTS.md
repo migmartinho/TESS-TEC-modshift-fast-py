@@ -27,8 +27,51 @@ When writing logic or evaluating signals, prioritize the following:
 - Follow PEP 8 standards for Python code. Include docstrings (also module-level docstrings) and type hints for function arguments and return values. 
 
 ## Current Project Status & TODOs
-- **Current Goal:** Working through differences in modshift statistics and vet flips between the port and TEC pipelines for a population of 1k SPOC TCEs from multisector run S14-S86. We are getting close, but still plots and statistics are not matching the TEC pipeline for some TCEs (excluding issues due to bugs in TEC code).
-- **Known Issues:** Some modshift statistics, especially the ones related to TAT and the chi-square fit to secondary, tertiary, and positive data are not matching the TEC pipeline. We are working on this.
+- **Status: pre‑deployment parity achieved (2026‑11‑23) — the port is complete
+  for the modshift stage.** The 1k S14‑S86 population study
+  (`runs/relerror_1k_tevmit_20261109/`) closed with statistic agreement
+  holding on all 612 both‑paged cells (verified against local **and**
+  production TEC); the 27‑finding audit
+  (`inhouse/docs/port_review_20261119.md`) is closed, and every M‑class
+  policy call was ratified by the owner and implemented on retained feature
+  branches (all merged to `main`):
+  - **Group 1** (`port-ratified-G1-decline-20261120`): decline machinery —
+    fit‑fail / depth≤0 now **decline** (`ModshiftDeclined` → driver exit 3 →
+    `status: declined` + `<stem>.declined.json`, distinct from `error`);
+    light‑curve fallback removed from the batch path (manual tool only).
+  - **Group 2** (`port-ratified-G2-product-acquisition-20261120`): the DVT
+    input contract (the run's dvnum‑paired `dvr.xml`+`dvt.fits` is the only
+    auto input; unresolvable → clean per‑job setup ERROR) + F2 dvnum
+    freshness rule (`--use-latest-dv-products`, default = local wins +
+    `dvnum-stale` note) + F5 `--mode`/family + F14 sector tokens & official
+    FFI `_tess_v1_` grammar + F15 no‑empty‑cache + F16 unified
+    `tess_phot_<tic16>/` layout + F26 single‑downloader.
+  - **Group 4** (`port-ratified-G4-hygiene-20261121`): F6 fd‑leak, F8
+    `--retries` threading, F9 BLAS/OMP cap (`floor(cores×0.9/nproc)`),
+    F10 worker‑exception → per‑job error (batch + summary survive), F22
+    `smoothn` matplotlib import moved to `__main__`, F27 `timing_p<nn>.json`.
+- **Re‑validation (2026‑11‑23, `runs/spotcheck_1k_revalidate_20261123/` +
+  `tests/agent/spotcheck/`):** 12 diverse TCEs re‑run on current main with the
+  identical 1k inputs — 11 ok / 1 declined / 0 error; statistics reproduced at
+  the last‑digit level (0…6e‑10 relative, BLAS thread‑reorder wobble only);
+  **0 TEC agreement‑verdict flips**; the depth≤0 class (342332827‑p2) now
+  declines, shrinking the vet‑flip cohort toward TEC‑consistent non‑paging.
+  The 1k conclusions stand.
+- **Known residual deltas (all by policy / latent, no action): remaining
+  flip‑cohort deltas are the documented F23 policy class (the port does
+  **not** replicate the TEC sesMes / flux‑triage vetoes — ratified
+  documentation‑only); a handful of fit‑basin TCEs where the two chains'
+  trapezoid fits settle seconds apart in To (TEC reference behaviour,
+  quantified in `runs/relerror_1k_tevmit_20261109/`); report‑only items F20
+  (TEC `BIN_NOERR` display quirk — not ported) and F25 (`_fmt` stays
+  in‑house, pinned by the P3 battery).
+- **TODO: nothing blocking the port.** Optional: (a) a full 1k re‑run if
+  refreshed full‑precision artifacts are ever needed — expect **only**
+  ~1e‑10 last‑digit shifts (thread state), no verdict changes; (b) keep the
+  P3 battery (`tests/agent/port_review_battery/`) + probes green whenever the
+  engine or config moves; (c) at deploy, keep ≥10 % node resources free and
+  decide per run whether `--use-latest-dv-products` is wanted (default off
+  = user/portal pair as‑is, with staleness surfaced by the note).
 
 ## Outputs
 - When creating CSV files, always add a header with metadata like timestamp, which script generated the CSV file, parameters used, and column definitiions. All header rows should start with "#".

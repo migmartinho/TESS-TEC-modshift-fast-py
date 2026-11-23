@@ -89,7 +89,14 @@ live MAST download** (shared layer: `inhouse/tec_products.py`):
 
 - the run's **DV XML** (`…dvr.xml`) — the ephemeris seed (period / epoch /
   duration / depth + limb darkening);
-- the per-data-sector **DV-TCE FITS** (`…dvt.fits` preferred over `…vt.fits`).
+- the run's **DV‑TCE FITS** (`…dvt.fits`) — the same run, **paired by the
+  dvnum** in the name (XML and DVT share it; FFI's version is instead the
+  fixed `_tess_v1_` token). This pair is the **only automatic flux input**
+  (the DVT input contract, ratified 2026‑11‑20): per‑sector auto
+  reconstruction was removed, and a run pair that cannot be resolved fails
+  *that job only* with a clean setup ERROR. The `lc_fallback_product` /
+  driver `--lc` route remains an **explicit manual parity tool** (never a
+  batch input).
 
 `2min` and `ffi` correspond to different SPOC filename conventions — the
 mode is a *family selector* (same-family products preferred, pairings and
@@ -110,14 +117,19 @@ Each (target, sector-run, planet, mode) job runs in its own worker process:
 
 1. **Seed** — select the run's DV XML: the newest SPOC reprocessing run
    that carries the TCE record for that planet (highest `pipelineTaskId`);
+   then the F2 dvnum check (portal newest dvnum of that run: local wins +
+   `dvnum-stale` note, or `--use-latest-dv-products` upgrade — see
+   `inhouse_page_wrapper.md` §"dvnum freshness");
 2. **Sectors** — the CSV `sectors` column, else the seed XML's
-   `sectorsObserved` bitmask (restricted to the run range), else
-   auto-discovery of sectors with a TCE FITS product;
-3. **Flux** — the DV-TCE FITS of each data sector;
+   `sectorsObserved` bitmask (restricted to the run range);
+3. **Flux** — the run's DV‑TCE FITS, paired to the seed XML by dvnum;
 4. **Engine** — both branches: `alt` (smoothn altDetrend, iteration 2) and
    `med` (DV median-filtered `1 + LC_DETREND`, iteration 1): conditioning →
    trapezoid fit (`inhouse/trpz_fit.py`, a verbatim port of the TEC-chain
-   minimiser) → page render + statistics.
+   minimiser) → page render + statistics. A TCE with no usable in-transit
+   model (flat/zero-depth, no in-transit points, or a non‑positive depth
+   seed) is **declined** (driver exit 3, `<stem>.declined.json`,
+   `status: declined`) — an expected no‑page, not an error.
 
 What each page panel and each of the 15 statistics exactly is:
 `inhouse/docs/modshift_page.md` and `inhouse/docs/stat_tests.md`.
@@ -156,9 +168,10 @@ effective config**: `<page-stem>.config.yaml` is written next to the PDFs
 and their knobs travel together into handoff. The full knob table and the
 `(parity)` semantics are in [`configuration.md`](configuration.md).
 
-Exit codes: `0` all jobs produced pages; `1` some job failed (the failure
-is isolated to that job and recorded in `summary.json` with its log path);
-`2` CSV/argument error.
+Exit codes: `0` all jobs produced pages **or were declined** (a legitimate
+no‑page, `status: declined`, counted in `n_declined`); `1` some job failed
+(`status: error`; the failure is isolated to that job and recorded in
+`summary.json` with its log path); `2` CSV/argument error.
 
 **Timeout pattern (used in the official pass).** A row whose job hits
 `--timeout-s` fails *that job only*. The established practice is to re-run
@@ -178,18 +191,23 @@ workdir/
     modshift_0000000064214215_01_S55-82_2min_alt.stats.json
     modshift_0000000064214215_01_S55-82_2min_med.pdf        # median detrend (iteration 1)
     modshift_0000000064214215_01_S55-82_2min_med.stats.json
-    timing.json                                              # per-stage wall times
+    timing_p01.json                                          # per-stage wall times — planet-named (F27):
+                                                             #   one per candidate job
     run_S55-82_2min_p1.log                                   # driver console output
-  summary.json                                               # per-job status + a run-level manifest (the `run` key)
+  summary.json                                               # per-job status (ok/declined/error)
+                                                             #   + a run-level manifest (the `run` key)
+                                                             #   + <stem>_alt.declined.json for declined jobs
   run.config.yaml                                            # this run's effective config (defaults + any --config)
 ```
 
 - `summary.json` records **per job**: the data sectors used, seed XML path +
-  SPOC `pipelineTaskId`, per-sector FITS choice (path, family, `DVVERSN`),
-  family-fallback notes, output pages, wall time, status, and error — **and a
+  SPOC `pipelineTaskId` + **dvnum** (+ the `dvnum-stale` / `dvnum-upgraded`
+  F2 note when it fired), the run **DVT** choice (path, name/dvnum) —
+  family-fallback notes, output pages, wall time, status (`ok` / `declined`
+  / `error`), declined provenance pointer, and error — **and a
   run-level `run` block** with: wall-clock `started_utc` / `ended_utc` /
   `duration_wall_s`, the host/python/cwd, the full CLI **inputs**, the **tally**
-  (`n_tasks`, `n_ok`, `n_failed`, `n_pages`, per-mode breakdown), the per-job
+  (`n_tasks`, `n_ok`, `n_declined`, `n_error`, `n_pages`, per-mode breakdown), the per-job
   timing distribution, the **config** used (source + `overrides_from_defaults`
   + the `run.config.yaml` snapshot), and best-effort **git** identity.
 - `run.config.yaml` — a copy of the **effective configuration for the whole
