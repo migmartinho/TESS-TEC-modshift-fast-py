@@ -1,14 +1,18 @@
-# In-house modshift pipeline (the port)
+# TESS TEC Modshift Fast-PY
 
-A self-contained re-implementation of the TESS-ExoClass (TEC) **modshift page
-stage**: given a CSV of SPOC Threshold-Crossing Events (TCEs) and SPOC
+*Author: Miguel Martinho (NASA Ames @ Code TI Data Sciences Group/KBR, Inc.), miguel.martinho@nasa.gov*
+
+**Goal**: The main goal of this project is to provide a port of the TESS-Exoclass (TEC) modshift stage. With that in mind, the efforts focused on replicating the methods and algorithms in the original modshift stage and at the same time strived to optimize the code and as a consequence increase the throughput of the port modshift pipeline.
+
+**Motivation**: The creation of this pipeline was motivated by talks with TESS MIT researchers who wanted to use a combination of ExoMiner results along with the modshift page report produced by the TEC pipeline to vet TESS SPOC TCEs. With that in mind, we strived to replicate those reports without incurring in the quirks/bugs of the original pipeline. This pipeline only replicates the modshift stage of TEC and is by no means a replica of the full pipeline (e.g., centroid offset vetting stage).
+
+**Method**: This work was a collaboration between the researcher and a local open-weights AI/large language agent model. The researcher delineated a plan of action to be executed by the agent. This plan defined goals, successful metrics (e.g., use TEC modshift results as ground truth), course of action when things did not match, coding standards, current "TO DO" list, output data structure standards, guardrails, and codebase overall structure. You can see the guidance file in [AGENTS.md](../AGENTS.md). This was an iterative process that finished when we got to a point where the software was mature enough and was validated against a representative population of TESS SPOC TCEs. The researcher takes full responsibility for the code here provided.
+
+Given a CSV of SPOC Threshold-Crossing Events (TCEs) and SPOC
 products, it produces, per TCE, the **two modshift pages** (`_med` / `_alt`)
 and **all 15 page statistics**. It mirrors the TEC modshift stage and is
 validated against the ground-truth TEC pipeline, which lives read-only in
-`../code/` and `../doc/`.
-
-This folder is the **port and its documentation** — the front door for anyone
-who wants to run the port. The original TEC pipeline and its README are one
+`../code/` and `../doc/`. The original TEC pipeline and its README are one
 level up (`../README.md`, `../code/`, `../doc/`).
 
 ## Quick start (from a fresh clone)
@@ -45,8 +49,10 @@ bash scripts/setup_env.sh
    embedded in each `.stats.json`, and a run manifest (start/end, duration,
    success/failure tally, inputs, git) in `summary.json`.
   Full knob table: [`docs/configuration.md`](docs/configuration.md).
-- **Exit codes:** `0` all jobs produced pages · `1` some job failed (isolated;
-  see `summary.json` + its log) · `2` CSV/argument error.
+- **Exit codes:** `0` all jobs produced pages **or were legitimately
+  declined** (the TCE genuinely has no pageable in-transit model) · `1` some job
+  failed (isolated; see `summary.json` + its log) · `2` CSV/argument error.
+  (`declined` jobs are an expected scientific outcome, not failures.)
 
 **For everything else — the full CSV contract, per-job steps, every CLI flag,
 the timeout-retry pattern, outputs, and the parity status — read the manual:**
@@ -64,7 +70,8 @@ the timeout-retry pattern, outputs, and the parity status — read the manual:**
 ### Read what actually happened (1 min)
 
 1. **Tally** — `workdir/summary.json`: the `run.tally` block
-   (`n_tasks` / `n_ok` / `n_failed`) and each job's `status` (`ok` / `error`).
+   (`n_tasks` / `n_ok` / `n_declined` / `n_error`) and each job's `status`
+   (`ok` / `declined` / `error`).
 2. **Per job** — `workdir/<ticket>_S<run>_<mode>/run_<run>_<mode>_p<planet>.log`
    is the driver's captured output; the real reason (a Python traceback, or a
    one-line verdict) is at the **bottom**.
@@ -75,9 +82,10 @@ the timeout-retry pattern, outputs, and the parity status — read the manual:**
 | Symptom (log / exit) | What it means | Do this |
 |---|---|---|
 | `status: ok` | paged | nothing |
-| `driver exit=1` — final line **"flat/zero-depth model: no in-transit signal"** | **Correct, expected.** That TCE has no in-transit signal, so all 15 statistics are undefined. The C++ ground truth emits all-zeros + a NaN convolved profile here (it even breaks its own gnuplot); the port raises a clean error instead. | **Count it as a no-page TCE. Do not "fix" it into a page** — that would diverge from TEC. See the note in §"right answer" below. |
-| `driver exit=1` — final line **"model-shift failed: no in-transit points for the fitted trapezoid"** | **Correct, expected (rare).** The trapezoid fit wandered into a spurious solution (measured once: a ≈2927-day period on a 1979-day span, `Bounded Vals Bad`) with zero in-transit points. The C++ ground truth returns early with an all-zero stat row here, so "undefined statistics" is the faithful answer; the port raises a clean error. | **Count it as a no-page TCE** (same treatment as the flat row). Seen on 1 of 1000 rows (TIC 428251130, S14–86 1k sample, 2026‑11‑07). |
-| `driver exit=1` — *some other* traceback | A real issue (an in-house bug, or a bad input row). | Read that job's log; reproduce the single row with `--nproc 1 --timeout-s <bigger>`; triage against `docs/`. |
+| `status: declined` (driver exit 3) — final line **"flat/zero-depth model: no in-transit signal"** | **Correct, expected.** That TCE has no in-transit signal, so all 15 statistics are undefined. The C++ ground truth emits all-zeros + a NaN convolved profile here (it even breaks its own gnuplot); the port **declines** (writes `<stem>.declined.json`) rather than emitting a fabricated zero row. | **Count it as a no-page TCE. Do not "fix" it into a page** — that would diverge from TEC. See the note in §"right answer" below. |
+| `status: declined` (driver exit 3) — final line **"model-shift failed: no in-transit points for the fitted trapezoid"** | **Correct, expected (rare).** The trapezoid fit wandered into a spurious solution (measured once: a ≈2927-day period on a 1979-day span, `Bounded Vals Bad`) with zero in-transit points. The C++ ground truth returns early with an all-zero stat row here, so "undefined statistics" is the faithful answer; the port declines. | **Count it as a no-page TCE** (same treatment as the flat row). Seen on 1 of 1000 rows (TIC 428251130, S14–86 1k sample, 2026‑11‑07). |
+| `status: declined` (driver exit 3) — final line **"trapezoid fit produced no usable solution … (no valid positive depth seed, or the minimiser did not converge)"** | **Correct, expected.** Either the DV-XML depth seed is ≤ 0 (the fabricated dip/2e-3 seed was removed by the ratified F19 policy — TEC does **not** page these), or the minimiser failed. No depth-0/fabricated-depth pages are emitted. | **Count it as a no-page TCE.** Provenance: `<stem>.declined.json` in the job's out_dir (TIC 342332827 S14–86 p2 class). |
+| `status: error` — *some other* traceback (driver exit 1) | A real issue (an in-house bug, or a bad input row). | Read that job's log; reproduce the single row with `--nproc 1 --timeout-s <bigger>`; triage against `docs/`. |
 | `driver exit=-9` | The **OS killed** the worker (Linux OOM killer / cgroup memory limit). | It is resource exhaustion — go to the next section. |
 | **"timed out after Ns"** | The job hit the per-job wall cap (`--timeout-s`, default **1800 s**). | Either genuinely slow, or thrashing. Rule out thrashing in the next section. |
 
