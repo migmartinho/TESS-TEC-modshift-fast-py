@@ -10,6 +10,36 @@ disallowed (AGENTS.md).
 
 ---
 
+## 2026‑11‑23
+
+### 1k spot‑check: the ratified G1/G2/G4 changes do not alter the 1k S14‑86 conclusions
+
+*Verification run (branch `spotcheck-1k-revalidate-20261123`, evidence in
+`runs/spotcheck_1k_revalidate_20261123/` + `tests/agent/spotcheck/README.md`):*
+12 diverse S14‑86 TCEs (anchor, 6 with‑secondary, 4 primary‑only incl. p2/p3,
+and the F19 depth≤0 class) were re‑run through the current main wrapper with
+the identical input products as the 2026‑11‑08 1k run (same local run XMLs,
+dvnum 00971; DVT re‑fetched by the current pair‑rule/Mast path into the F16
+per‑TIC layout under the F26 single‑downloader guard; F2 freshness check on
+its documented default). Batch: **11 ok / 1 declined / 0 error**.
+
+- **342332827‑p2 (F19 class): OLD paged → NEW declined** with a
+  `…alt.declined.json` provenance record — the fabricated‑depth‑seed cohort
+  now matches TEC's non‑paging; the 1k vet‑flip cohort shrinks in the
+  TEC‑consistent direction.
+- **All 11 paged TCEs: statistics reproduced at the last‑digit level** (new‑vs‑
+  old worst relative diff 0 … 6.2e‑10; several branches bit‑identical) — pure
+  BLAS thread‑reorder wobble between run states (10×6 threads on 2026‑11‑08 vs
+  4×18 under the F9 cap), not a code drift.
+- **TEC agreement verdicts (within_1pct/within_5pct): 0 flips** across all 15
+  stats × both branches for every TEC‑published row; flags unchanged.
+
+*Conclusion: the 1k relerror / vet‑flip study stands on current main; a future
+full re‑run may show a handful of ~1e‑10 digit shifts depending on the
+node/thread state, but no verdict change is expected.*
+
+---
+
 ## 2026‑11‑21
 
 ### Group 4 ratified + implemented: hygiene fixes (F6/F8/F9/F10/F22/F27)

@@ -1,0 +1,62 @@
+[
+ {
+  "tic": "102161004",
+  "planet": 1,
+  "why": "anchor (dvnum 00971)"
+ },
+ {
+  "tic": "342332827",
+  "planet": 2,
+  "why": "F19 depth<=0 class: OLD paged, expect decline now"
+ },
+ {
+  "tic": "0000000002236015",
+  "planet": 1,
+  "why": "has secondary"
+ },
+ {
+  "tic": "0000000169461816",
+  "planet": 1,
+  "why": "has secondary"
+ },
+ {
+  "tic": "0000000233519583",
+  "planet": 1,
+  "why": "has secondary"
+ },
+ {
+  "tic": "0000000289429081",
+  "planet": 2,
+  "why": "has secondary"
+ },
+ {
+  "tic": "0000000377192675",
+  "planet": 1,
+  "why": "has secondary"
+ },
+ {
+  "tic": "0000002051637517",
+  "planet": 1,
+  "why": "has secondary"
+ },
+ {
+  "tic": "0000000003473481",
+  "planet": 2,
+  "why": "primary-only"
+ },
+ {
+  "tic": "0000000201736330",
+  "planet": 3,
+  "why": "primary-only"
+ },
+ {
+  "tic": "0000000288677533",
+  "planet": 2,
+  "why": "primary-only"
+ },
+ {
+  "tic": "0000000441799219",
+  "planet": 3,
+  "why": "primary-only"
+ }
+]
