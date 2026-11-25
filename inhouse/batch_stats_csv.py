@@ -100,12 +100,28 @@ def collect_results(workdir: str, cache: str) -> List[Dict[str, Any]]:
         ``rows_from_result``): tic, planet, run, stats{alt,med}, seed_xml, dvt.
     """
     results: List[Dict[str, Any]] = []
-    for name in sorted(os.listdir(workdir)):
+    # Job dirs live at the workdir root in pre-2026-11-24 runs and under
+    # <workdir>/targets/ since then; scan both so either layout works.  A
+    # job dir can never be *named* "targets" (the name grammar starts with
+    # the TIC digits), so no de-duplication is needed.
+    roots = [d for d in (workdir, os.path.join(workdir, "targets"))
+             if os.path.isdir(d)]
+    for root in roots:
+        _collect_into(root, results, cache)
+    results.sort(key=lambda r: (r["tic"], r["planet"]))
+    return results
+
+
+def _collect_into(root: str, results: List[Dict[str, Any]],
+                  cache: str) -> None:
+    """Scan one job-dir root (``workdir`` or ``workdir/targets``), appending
+    a ``run_one_page``-shaped result dict per completed (TIC, planet) job."""
+    for name in sorted(os.listdir(root)):
         m = _JOB_RE.match(name)
         if not m:
             continue
         tic16, runlabel, mode = m.group(1), m.group(2), m.group(3)
-        jobdir = os.path.join(workdir, name)
+        jobdir = os.path.join(root, name)
         pairs: Dict[int, Dict[str, str]] = {}
         for f in sorted(os.listdir(jobdir)):
             ms = _STATS_RE.match(f)
@@ -138,8 +154,6 @@ def collect_results(workdir: str, cache: str) -> List[Dict[str, Any]]:
                         "modshift_%s_%02d_S%s_%s_%s.pdf"
                         % (tic16, planet, runlabel, mode, v)))],
             })
-    results.sort(key=lambda r: (r["tic"], r["planet"]))
-    return results
 
 
 def main(argv: Optional[List[str]] = None) -> int:

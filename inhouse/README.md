@@ -58,7 +58,8 @@ uid,target_id,sector_run,mode,sectors
 
 If the same TCE should be run in both modes, list it twice — the two
 jobs resolve their respective product families and land in separate
-folders (`…_S55-82_2min/`, `…_S55-82_ffi/`).
+folders under the run's `targets/` folder
+(`targets/…_S55-82_2min/`, `targets/…_S55-82_ffi/`).
 
 ## Usage
 
@@ -99,7 +100,10 @@ python inhouse/inhouse_page_wrapper.py --csv tce_list.csv --dry-run
   config + manifest** — `run.config.yaml` (the run's effective config) at the top
    of the workdir, the per-page `<page>.config.yaml` next to the PDFs, the config
    embedded in each `.stats.json`, and a run manifest (start/end, duration,
-   success/failure tally, inputs, git) in `summary.json`.
+   success/failure tally, inputs, git) in `summary.json` — plus the
+   human-readable companion `summary.md` (setup, target/TCE tally,
+   per-TCE average time, failure categories, per-job table) written
+   next to it.
   Full knob table: [`docs/configuration.md`](docs/configuration.md).
 - **Exit codes:** `0` all jobs produced pages **or were legitimately
   declined** (the TCE genuinely has no pageable in-transit model) · `1` some job
@@ -109,7 +113,8 @@ python inhouse/inhouse_page_wrapper.py --csv tce_list.csv --dry-run
 ## When things go wrong — diagnose, fix, prevent
 
 > The driver runs each TCE in its own subprocess and records **every** job's
-> outcome in `summary.json` plus a per-job log, so "some TCEs did not page" is
+> outcome in `summary.json` (and the human-readable `summary.md` next to it)
+> plus a per-job log, so "some TCEs did not page" is
 > survivable, not catastrophic. Almost every "failure" you will meet is one of
 > two things: **(A) the correct scientific answer** (that TCE genuinely has no
 > in-transit signal), or **(B) you squeezed the machine too hard** (resource
@@ -117,10 +122,12 @@ python inhouse/inhouse_page_wrapper.py --csv tce_list.csv --dry-run
 
 ### Read what actually happened
 
-1. **Tally** — `workdir/summary.json`: the `run.tally` block
-   (`n_tasks` / `n_ok` / `n_declined` / `n_error`) and each job's `status`
-   (`ok` / `declined` / `error`).
-2. **Per job** — `workdir/<ticket>_S<run>_<mode>/run_<run>_<mode>_p<planet>.log`
+1. **Report** — `workdir/summary.md`: the human-readable run report (setup,
+   target/TCE tally, avg time per TCE, failure categories, per-job table).
+   The same facts as a machine-readable record live in `workdir/summary.json`
+   (the `run.tally` block: `n_tasks` / `n_ok` / `n_declined` / `n_error`, and
+   each job's `status`: `ok` / `declined` / `error`).
+2. **Per job** — `workdir/targets/<ticket>_S<run>_<mode>/run_<run>_<mode>_p<planet>.log`
    is the driver's captured output; the real reason (a Python traceback, or a
    one-line verdict) is at the **bottom**.
 3. **Classify** each non-ok TCE with the table below — then act.
@@ -162,7 +169,7 @@ The document [failure_modes_additional_info.md](/inhouse/docs/failure_modes_addi
 - **Run it:** `inhouse_page_wrapper.py` (batch driver) → `modshift_tess.py` → `modshift_page.py`
 - **Numerical core:** `smoothn.py` (TEC smoothn, vendored) · `tec_detrend.py` (edge-detrend) · `trpz_fit.py` (trapezoid fit)
 - **Product acquisition:** `tec_products.py` · **config:** `config.py` + `config.yaml`
-- **Stats / CSV:** `modshift_stats_csv.py`
+- **Stats / CSV:** `modshift_stats_csv.py` · **Run report:** `modshift_run_report.py` (the `summary.md` companion)
 - **Porting shim:** `tec_page_wrapper.py` (re-exports the CSV contract also used by the `code/` reference wrapper)
 - One-off analysis/reporting tools (page-index builders, bench sampling, SME-50
   one-shot reports) live in **`tests/agent/`** (organized into folders — see

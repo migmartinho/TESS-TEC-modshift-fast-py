@@ -93,11 +93,12 @@ product per (target, sector, mode) per directory to be unambiguous.
 
 With ``--local-only`` only step 1 (and the cache) is used.
 
- Flux input fallback: if a job's per-sector DV-TCE FITS are unavailable from
- any of the above, the job falls back to the driver's ``--lc`` path -- pages
- from the 2-min SPOC light curves (``_alt`` = the LC, ``_med`` = median-
- conditioned LC) -- and the job summary is flagged ``lc_fallback`` (the flux
- input then differs from the production dvt-based page).
+ Flux input: the job uses ONLY the run's DV-TCE FITS -- the single
+ federated ``...dvt.fits`` paired with the seed DV XML (same dvnum; the
+ ratified DVT input contract).  If that run pair cannot be resolved
+ (user dirs / cache / MAST), the job is a clean, isolated setup ERROR:
+ there is NO light-curve batch fallback (the driver's ``--lc`` route is
+ a manual parity tool only).
 
 Examples
 --------
@@ -149,6 +150,14 @@ PYTHON = sys.executable
 REPO_ROOT = str(Path(CODE_DIR).resolve().parent)
 DEFAULT_CACHE_DIR = str(Path(REPO_ROOT) / "_mastrace_cache")
 
+# Per-target output subfolder inside the run workdir.  Every job folder
+# (<tic16>_S<run>_<mode>/) is nested ONE level deep under it, so the run's
+# own artifacts (summary.json/.md, run.config.yaml, modshift_stats.csv) sit
+# at the workdir root while all target pages/timings live under targets/.
+# This keeps the (potentially many) per-target folders from being lost among
+# the run-level files.
+TARGETS_SUBDIR = "targets"
+
 # Shared product acquisition (also used by the reference-chain wrapper); the
 # script directory is on sys.path when run as a script -- make it explicit so
 # this also works when the module is imported from elsewhere.
@@ -156,6 +165,7 @@ if CODE_DIR not in sys.path:
     sys.path.insert(0, CODE_DIR)
 import tec_products  # noqa: E402
 import modshift_stats_csv  # noqa: E402
+import modshift_run_report  # noqa: E402
 import config  # noqa: E402
 
 
@@ -1269,7 +1279,10 @@ def run_one_page(task: Dict) -> Dict:
     label = task["label"] or "TIC %s TCE p%d (%s)" % (tic, planet, mode)
 
     page_tag = "S%s_%s" % (run_label, mode)
-    out_dir = os.path.join(workdir, "%s_%s" % (tic16, page_tag))
+    # Per-target job folders live one level deep under the run's targets/
+    # (see TARGETS_SUBDIR) so the run-level artifacts (summary.json/.md,
+    # run.config.yaml, modshift_stats.csv) sit unambiguously at the root.
+    out_dir = os.path.join(workdir, TARGETS_SUBDIR, "%s_%s" % (tic16, page_tag))
     os.makedirs(out_dir, exist_ok=True)
     log_file = os.path.join(out_dir, "run_%s_p%d.log" % (page_tag, planet))
 
@@ -1909,9 +1922,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                   % (t["tic"], t["planet"], t["run_label"], t.get("mode", "-"),
                      t["sectors"] or "DV-XML sectorsObserved (run %d-%d)"
                      % (t["run_start"], t["run_end"])))
-            print("      -> %s" % os.path.join(args.workdir,
-                                               "%s_S%s_%s" % (t["tic"].zfill(16),
-                                                              t["run_label"], t["mode"])))
+            print("      -> %s" % os.path.join(args.workdir, TARGETS_SUBDIR,
+                                   "%s_S%s_%s" % (t["tic"].zfill(16),
+                                                 t["run_label"], t["mode"])))
         return 0
 
     os.makedirs(args.workdir, exist_ok=True)
@@ -1957,12 +1970,24 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     run_meta = _run_meta(results, run_start_wall, run_end_wall,
                          started_iso, ended_iso, args)
     _summarise(results, os.path.join(args.workdir, "summary.json"), run_meta)
+    # Human-readable companion to summary.json (setup / tally / timing /
+    # failure categories / per-job table).  Non-fatal: the JSON + pages are
+    # the authoritative record, exactly like the stats CSV below.
+    try:
+        report_path = modshift_run_report.write_run_report(
+            args.workdir, results, run_meta)
+    except Exception as e:      # noqa: BLE001 - report is a convenience output
+        report_path = None
+        print("warning: summary.md report write failed: %s" % e,
+              file=sys.stderr)
     n_ok = sum(1 for r in results if r["status"] == "ok")
     n_declined = sum(1 for r in results if r["status"] == "declined")
     n_error = sum(1 for r in results if r["status"] not in ("ok", "declined"))
     print("\n%d/%d job(s) ok, %d declined, %d error(s). Summary: %s"
           % (n_ok, len(results), n_declined, n_error,
              os.path.join(args.workdir, "summary.json")))
+    if report_path:
+        print("  Human-readable report: %s" % report_path)
     print("  run took %.1f s (started %s, ended %s, host %s)"
           % (run_end_wall - run_start_wall, started_iso, ended_iso,
              run_meta["host"]))
