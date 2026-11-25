@@ -66,6 +66,15 @@ When writing logic or evaluating signals, prioritize the following:
   tally; average wall time per TCE; failure counts per category; one row per
   TCE) via `inhouse/modshift_run_report.py`.  `summary.json` remains the
   authoritative record; pre‑2026‑11‑24 run folders are untouched.
+- **Decline-guard (2026‑11‑25, `fix-decline-empty-oot-detrend-20261125`):** a
+  DVT whose PDCSAP flux is valid *only* in‑transit (empty out‑of‑transit band)
+  previously made `detrend_with_smoothn_edgefix` crash with
+  `IndexError … size 0` (the reference `code/fluxts_conditioning.py`+
+  `code/smoothn.py` do the same).  Now raised as a clean `SmoothnUnderflow`
+  → driver **exit 3** → `status: declined` (reason + `<stem>.declined.json`).
+  No-op for well‑populated inputs (S105's 3 `error` jobs are this class; a
+  re‑run would now yield 3 declined).  See
+  `tests/agent/s105_smoothn_empty/diag_smoothn_empty.py` for the replay.
 - **Known residual deltas (all by policy / latent, no action): remaining
   flip‑cohort deltas are the documented F23 policy class (the port does
   **not** replicate the TEC sesMes / flux‑triage vetoes — ratified

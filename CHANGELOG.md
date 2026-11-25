@@ -12,6 +12,38 @@ disallowed (AGENTS.md).
 
 ## 2026‑11‑25
 
+### Clean decline for a DVT with no usable out‑of‑transit detrend band
+
+*Fixes the 3 `error` jobs in
+`runs/tec-modshift-fast-py_tess-spoc-2min-tces_S105_11-24-2026_1620`
+(`144495867‑p3`, `209405585‑p2`, `61965938‑p2`), which crashed with
+`IndexError: index 2 is out of bounds … size 0` in
+`detrend_with_smoothn_edgefix` (`inhouse/tec_detrend.py:150`).*
+- **Diagnosis (evidence: `tests/agent/s105_smoothn_empty/`):** a faithful
+  replay of each job's exact driver data path
+  (`parse_dvxml` → `dvt_fluxes.make_fluxes`) shows the input handed to
+  `smoothn` — the **in‑transit‑excluded valid PDCSAP band** — has
+  **0 / 0 / 3** points (vs **2366** for a healthy contrast candidate).  A
+  DVT whose flux is valid only in‑transit (or all‑invalid out‑of‑transit)
+  therefore reaches the smoothing‑parameter estimate with an empty band.
+- **Reference latent defect (reported before changing, per AGENTS.md):** the
+  TEC reference `code/fluxts_conditioning.py:195‑201` + `code/smoothn.py:47‑49`
+  have the **same** shape — `smoothn` early‑returns a *bare* array for `< 2`
+  inputs, then the caller indexes `[2]` and raises `IndexError`.  Our port
+  reproduced it faithfully.  This is the first class of the reference we are
+  deliberately *diverging* from with a clean decline (same precedent as the
+  F1/F4 flat‑/no‑solution gates).
+- **Fix (ratified option (b), 2026‑11‑25):** a new `SmoothnUnderflow` domain
+  exception, raised from `detrend_with_smoothn_edgefix` when the trimmed
+  detrend band has `< 2` points (a no‑op for any well‑populated input), and a
+  matching `try/except` in the driver (`modshift_tess.py`, `--dvt`
+  conditioning stage) that routes it to the existing F1/F4 decline contract —
+  a reasoned `DECLINED` print, a `<stem>.declined.json`, and **driver exit 3**
+  (→ wrapper `status: declined`).  No change to any well‑populated statistic.
+- **Gates green:** healthy e2e (contrast candidate) → exit 0 + page (unchanged);
+  degenerate e2e ×3 → exit 3 + `.declined.json`, no traceback; P3 battery
+  (`port_review_battery`) + layout/report battery pass.
+
 ### `summary.md` report: operator note + pre‑decline page accounting
 
 *Follow‑up to the 2026‑11‑24 report (used when backfilling a report for

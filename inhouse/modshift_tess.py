@@ -548,6 +548,45 @@ def _flags_safe(full: dict[str, Any]) -> dict[str, bool]:
         return {}
 
 
+def _decline_on_conditioning(e: Exception, args) -> int:
+    """Exit-3 "declined" for a conditioning-stage underflow (e.g. a DVT whose
+    out-of-transit PDCSAP band is empty, so smoothn cannot estimate a smoothing
+    parameter).  Mirrors the F1/F4 declined contract (reason to stderr + a
+    ``<stem>.declined.json`` provenance record + the batch wrapper's exit-3 ->
+    ``status: declined``), but fires BEFORE any page is built -- hence before
+    the flat/no-usable-solution gates -- so it computes ``stem`` from ``args``.
+    """
+    reason = str(e)
+    print("\nDECLINED (no statistics for this input): %s" % reason,
+          file=sys.stderr)
+    out = getattr(args, "out", "") or ""
+    stem = (out[:-4] if out.lower().endswith(".pdf") else out) or \
+           ("modshift_declined_p%02d" % int(getattr(args, "planet", 0) or 0))
+    out_dir = os.path.dirname(os.path.abspath(stem)) or "."
+    decl_path = os.path.join(out_dir, os.path.basename(stem) + ".declined.json")
+    try:
+        with open(decl_path, "w") as _fh:
+            json.dump({
+                "status": "declined",
+                "reason": reason,
+                "label": (getattr(args, "label", None)
+                          or ("TIC %s TCE p%d" % (getattr(args, "tic", "?"),
+                                                  int(getattr(args, "planet", 0) or 0)))),
+                "tic": str(getattr(args, "tic", "")),
+                "planet": int(getattr(args, "planet", 0) or 0),
+                "config_source": (os.path.abspath(getattr(args, "config", None))
+                                  if getattr(args, "config", None)
+                                  else "built-in defaults"),
+                "timestamp_utc": _time.strftime("%Y-%m-%dT%H:%M:%SZ",
+                                                _time.gmtime()),
+            }, _fh, indent=2)
+        print("  wrote : %s" % decl_path)
+    except OSError as _oe:      # noqa: BLE001
+        print("  warning: could not write declined artifact: %s" % _oe,
+              file=sys.stderr)
+    return 3
+
+
 def main(argv: list[str] | None = None) -> int:
     """CLI entry point: build the modshift page(s) for one TESS target."""
     ap = argparse.ArgumentParser(
@@ -759,6 +798,7 @@ def main(argv: list[str] | None = None) -> int:
         # Only VALID points are kept -- exactly what modshift_test feeds the fit
         # and the C++ tool (altDetrend[idxGd] / time[idxGd]).
         import dvt_fluxes as dvtf
+        import tec_detrend as td     # for SmoothnUnderflow (conditioning decline)
         # dvt TCE TIME is 'BJD - 2457000' (TEC native reference); keep everything
         # in that reference so epochs display the way TEC pages show them
         # (e.g. 2796.457956 for TOI-3530).
@@ -768,15 +808,20 @@ def main(argv: list[str] | None = None) -> int:
         # Conditioning knobs come from the config (conditioning.*), the
         # parity values being the defaults; CLI --resamp still wins when set.
         resamp_eff = args.resamp if args.resamp is not None else resamp_cfg
-        dvt = dvtf.make_fluxes(args.dvt, period,
-                               epoch_anchor,
-                               duration_days * 24.0,
-                               resamp=resamp_eff,
-                               cadPerHr=int(cond_cfg.get("cad_per_hour", 6)),
-                               dvxml=args.dvxml,
-                               planet=args.planet,
-                               pulse_dur_hours=ep.get("pulse_dur_hours"),
-                               cond_cfg=cond_cfg)
+        try:
+            dvt = dvtf.make_fluxes(args.dvt, period,
+                                   epoch_anchor,
+                                   duration_days * 24.0,
+                                   resamp=resamp_eff,
+                                   cadPerHr=int(cond_cfg.get("cad_per_hour", 6)),
+                                   dvxml=args.dvxml,
+                                   planet=args.planet,
+                                   pulse_dur_hours=ep.get("pulse_dur_hours"),
+                                   cond_cfg=cond_cfg)
+        except td.SmoothnUnderflow as _su:
+            # Conditionally-empty detrend band (e.g. all valid PDCSAP points are
+            # in-transit/invalid) -- a clean decline, not a traceback.
+            return _decline_on_conditioning(_su, args)
         TIMING["stages"]["conditioning"] = _time.perf_counter() - _t0
         vd_ = dvt["vd"]
         time = dvt["time"][vd_]
