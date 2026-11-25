@@ -142,7 +142,7 @@ Header row required. Columns:
 | `uid`       | yes      | TCE unique id `<tic_id>-<planet_number>_S<start>[-end]` — the single-sector form `…_S75` means `start=end=75`; e.g. `12345678-1-S2-6` = TIC 12345678, planet 1, run S2–S6. Trailing tokens are ignored. |
 | `target_id` | yes      | TIC id (numeric). Must match the tic in `uid`.                          |
 | `sector_run`| yes      | the sector run `<start>-<end>` (or a single `75`). Identifies *which run* the TCE belongs to (seed-XML selection + range for the default sectors). Must match the `uid` parse. |
-| `mode`      | yes*     | SPOC search mode `2min` or `ffi` — selects the product family (above) for the seed DV XML **and** its paired run DVT. *If the column is absent entirely, a `--mode` CLI value is used instead (one mode for all rows). |
+| `mode`      | yes*     | SPOC search mode `2min` or `ffi` — selects the product family (above) for the seed DV XML **and** its paired run DVT. *If the column is absent entirely, a `--mode` CLI value is used instead (one mode for all TCEs). |
 | `planet`    | no       | planet number; overrides the `uid`-parsed value                        |
 | `sectors`   | no       | explicit FEDERATED sector list (e.g. `"S55,S75,S82"` — quoted, it contains commas). **Overwrites** the DV XML's `sectorsObserved` information (and auto-discovery). |
 
@@ -150,7 +150,8 @@ Example:
 
 ```csv
 uid,target_id,sector_run,mode,sectors
-64214215-1_S55-82,64214215,55-82,2min,
+7151484-1-S105,7151484,105,2min,
+64214215-1-S55-82,64214215,55-82,2min,
 12345678-1-S2-6,12345678,2-6,ffi,"2,3,4,5,6"
 ```
 
@@ -161,26 +162,26 @@ folders (`…_S55-82_2min/`, `…_S55-82_ffi/`).
 ## 3. Usage
 
 ```bash
-# default: DV-XML sectorsObserved, MAST as needed (ExoMiner-style input):
-python inhouse_page_wrapper.py --csv tce_list.csv --workdir /data/tec_out --nproc 4
+# default: DV-XML sectorsObserved, MAST as needed:
+python inhouse/inhouse_page_wrapper.py --csv tce_list.csv --workdir /data/tec_out --nproc 4 --workdir /runs/your-run-name
 
-# user-supplied product directories (no network at all):
-python inhouse_page_wrapper.py --csv tce_list.csv --nproc 4 \
+# user-supplied product directories (no MAST downloads):
+python inhouse/inhouse_page_wrapper.py --csv tce_list.csv --nproc 4 --workdir /runs/your-run-name \
     --xml-dir /data/dvxml --fits-dir /data/tess_phot --local-only
 
-# several dirs per kind (all searched, in order):
-python inhouse_page_wrapper.py --csv tce_list.csv \
+# several dirs per data product type (all searched, in order):
+python inhouse/inhouse_page_wrapper.py --csv tce_list.csv --workdir /runs/your-run-name \
     --fits-dir /data/spoc_r4 --fits-dir /data/spoc_r5 \
     --xml-dir  /data/dvxml   --cache-dir /data/mastrace
 
-# CSV without a mode column -> one mode for every row:
-python inhouse_page_wrapper.py --csv tce_list.csv --mode 2min
+# CSV without a mode column for every TCE:
+python inhouse/inhouse_page_wrapper.py --csv tce_list.csv --mode 2min --workdir /runs/your-run-name
 
 # explicit data sectors for every job (overrides the DV XML):
-python inhouse_page_wrapper.py --csv tce_list.csv --sectors S55,S75,S82
+python inhouse/inhouse_page_wrapper.py --csv tce_list.csv --sectors S55,S75,S82 --workdir /runs/your-run-name
 
 # parse + group + print the plan, run nothing:
-python inhouse_page_wrapper.py --csv tce_list.csv --dry-run
+python inhouse/inhouse_page_wrapper.py --csv tce_list.csv --dry-run
 ```
 
 Key options:
