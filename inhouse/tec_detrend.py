@@ -4,9 +4,13 @@ Detrending exactly as TESS-ExoClass applies between the SPOC PDCSAP light
 curve and the model-shift input.  This is a dependency-light copy of
 code/fluxts_conditioning.py::detrend_with_smoothn_edgefix (byte-for-byte
 the TEC logic), using TEC's smoothn (vendored as ``inhouse/smoothn.py``, a
-copy of ``code/smoothn.py``).  The only change is that
+copy of ``code/smoothn.py``).  The only changes are that
 `statsmodels.robust.mad` calls are replaced by the local `robust_mad`,
-which computes the identical quantity: median(|a - median(a)|).
+which computes the identical quantity: median(|a - median(a)|); and that a
+``SmoothnUnderflow`` is raised (rather than the TEC reference's unguarded
+``smthresult[2]`` IndexError) when the out-of-transit valid band is too small
+for smoothn to estimate a smoothing parameter -- a reasoned decline signal,
+not a numeric change to any well-populated input.
 """
 from __future__ import annotations
 
@@ -29,6 +33,23 @@ import scipy.stats as st  # noqa: E402
 import scipy.signal as sig  # noqa: E402
 # TEC's own smoothn (vendored: inhouse/smoothn.py, copied from code/smoothn.py)
 import smoothn as smth  # noqa: E402
+
+
+class SmoothnUnderflow(ValueError):
+    """The in-transit-excluded valid PDCSAP band is too small for smoothn to
+    estimate a smoothing parameter.
+
+    Raised by ``detrend_with_smoothn_edgefix`` when the array handed to TEC's
+    ``smoothn`` (the out-of-transit valid points, after the median-filter
+    end-trim) has fewer than 2 elements.  The TEC reference itself has no guard
+    here: ``smoothn`` early-returns a *bare* array for ``< 2`` inputs (see
+    ``inhouse/smoothn.py``), and the reference caller ``code/
+    fluxts_conditioning.py`` then indexes ``[2]`` on that bare array and
+    crashes with ``IndexError``.  This is a clean, DECLINE-able domain signal
+    for a DVT product whose flux has no usable out-of-transit span (e.g. every
+    valid PDCSAP point is in-transit or invalid), so the pipeline reports a
+    reasoned decline instead of a traceback.
+    """
 
 
 def robust_mad(a: np.ndarray) -> float:
@@ -146,6 +167,21 @@ def detrend_with_smoothn_edgefix(
     else:
         medfilterlen = int(0.1*len(tmp_medfilt))
         tmp2_medfilt = tmp_medfilt[medfilterlen:-medfilterlen]
+    # In-house DECLINE gate (ratified 2026-11-25, S105): the TEC reference has no
+    # guard here, so a degenerate DVT whose out-of-transit valid PDCSAP band is
+    # empty/near-empty (e.g. every valid point is in-transit) falls through to
+    # smoothn's < 2 early-return (a bare array) and then crashes on
+    # smthresult[2] with IndexError (e.g. 144495867-p3 / 209405585-p2 /
+    # 61965938-p2).  Raise a reasoned, decline-able signal instead.
+    if len(tmp2_medfilt) < 2:
+        raise SmoothnUnderflow(
+            "insufficient out-of-transit PDCSAP points to detrend: %d valid "
+            "out-of-transit point(s), %d remaining after the median-filter "
+            "end-trim (smoothn needs >= 2 to estimate a smoothing parameter). "
+            "This DVT product exposes no usable out-of-transit span for this "
+            "candidate, so the flat/undetrended statistics are not computable; "
+            "declining rather than fabricating a detrend."
+            % (int(len(tmpflux)), int(len(tmp2_medfilt))))
     smthresult = smth.smoothn(tmp2_medfilt, np.ones_like(tmp2_medfilt))
     medsmthparm = smthresult[2]
     # Scale the smoothing parameter by the variance in the median filtered and
