@@ -58,10 +58,13 @@ def find_stats(outdir: str, tic16: str, pn: int, branch: str,
     stem_new = f"modshift_{tic16}_{pn:02d}_S14-86_2min_{branch}"
     stem_old = f"dvt_{tic16}_p{pn}_{branch}"
     for stem in ((stem_new, stem_old) if new_naming else (stem_old, stem_new)):
-        pat = os.path.join(outdir, f"{tic16}_S14-86_2min", stem + ".stats.json")
-        got = glob.glob(pat)
-        if got:
-            return got[0]
+        # post-2026-11-24 runs nest job folders under targets/; earlier run
+        # records have them at the workdir root -- try both.
+        for prefix in (os.path.join(outdir, "targets"), outdir):
+            pat = os.path.join(prefix, f"{tic16}_S14-86_2min", stem + ".stats.json")
+            got = glob.glob(pat)
+            if got:
+                return got[0]
     return None
 
 
