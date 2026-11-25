@@ -10,6 +10,25 @@ disallowed (AGENTS.md).
 
 ---
 
+## 2026‑11‑25
+
+### `summary.md` report: operator note + pre‑decline page accounting
+
+*Follow‑up to the 2026‑11‑24 report (used when backfilling a report for
+`runs/tec-modshift-fast-py_tess-spoc-2min-tces_S105_11-24-2026_1620`, a run
+performed on the pre-`targets/` layout):*
+- `render_run_report` / `write_run_report` gained an optional **`note`**
+  (rendered under the header) for operator provenance lines — e.g. a
+  backfilled report for a copied / reorganised run directory.
+- The page count line now splits **ok‑TCE pages** from **pre‑decline
+  leftover pages** recorded on declined jobs (driver rendered the `_alt`
+  page before the decline fired; the wrapper lists what is on disk).  The
+  S105 run: 1474 ok pages + 9 leftovers, previously lumped as 1483 "2 per ok
+  TCE".
+- Test suite updated for both (35 checks, offline).
+
+---
+
 ## 2026‑11‑24
 
 ### Run layout (`targets/` folder) + human-readable run report (`summary.md`)

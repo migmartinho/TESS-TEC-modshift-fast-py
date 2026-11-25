@@ -78,7 +78,8 @@ def _counts_by(results: Sequence[Mapping[str, Any]],
 
 def render_run_report(results: Sequence[Mapping[str, Any]],
                       run_meta: Optional[Mapping[str, Any]] = None,
-                      workdir: Optional[str] = None) -> str:
+                      workdir: Optional[str] = None,
+                      note: Optional[str] = None) -> str:
     """Render the ``summary.md`` report text.
 
     Parameters
@@ -91,6 +92,10 @@ def render_run_report(results: Sequence[Mapping[str, Any]],
         ``None`` degrades gracefully (the Setup section is shortened).
     workdir : str or None
         The run workdir, used to relativise job output directories.
+    note : str or None
+        Optional operator note rendered directly under the header (used e.g.
+        when backfilling a report for a COPIED run directory: where the batch
+        originally ran, how the folders were reorganised, ...).
 
     Returns
     -------
@@ -107,6 +112,9 @@ def render_run_report(results: Sequence[Mapping[str, Any]],
     n_err = sum(1 for r in results
                 if r.get("status") not in ("ok", "declined"))
     n_pages = sum(len(r.get("pages", []) or []) for r in results)
+    n_pages_ok = sum(len(r.get("pages", []) or []) for r in results
+                     if r.get("status") == "ok")
+    n_pages_other = n_pages - n_pages_ok
     n_targets = len({r.get("tic") for r in results if r.get("tic") is not None})
 
     # per-target outcomes (worst-status priority): a target is failed when
@@ -146,6 +154,9 @@ def render_run_report(results: Sequence[Mapping[str, Any]],
     add("")
     add("Human-readable companion to `summary.json` (which remains the")
     add("machine-readable record).  Every number here is derived from it.")
+    if note:
+        add("")
+        add("> **Note:** %s" % note)
     add("")
 
     # ---------------------------------------------------------------- setup
@@ -202,7 +213,12 @@ def render_run_report(results: Sequence[Mapping[str, Any]],
     add("| **TCEs** (jobs) | %d | %d | %d | %d |"
         % (len(results), n_ok, n_decl, n_err))
     add("")
-    add("Pages produced: **%d** (2 per ok TCE: `_alt` + `_med`)." % n_pages)
+    add("Pages produced: **%d** (%d from ok TCEs at 2 per TCE: `_alt` + `_med`)."
+        % (n_pages, n_pages_ok))
+    if n_pages_other:
+        add("<sub>plus %d pre-decline leftover page(s) on declined jobs "
+        "(rendered before the decline) -- recorded, not paged verdicts.</sub>"
+        % n_pages_other)
     modes: Dict[str, int] = {}
     for r in results:
         m = r.get("mode", "-") or "-"
@@ -294,7 +310,8 @@ def render_run_report(results: Sequence[Mapping[str, Any]],
 
 def write_run_report(workdir: str,
                      results: Sequence[Mapping[str, Any]],
-                     run_meta: Optional[Mapping[str, Any]] = None) -> str:
+                     run_meta: Optional[Mapping[str, Any]] = None,
+                     note: Optional[str] = None) -> str:
     """Render and write the report to ``<workdir>/summary.md``.
 
     Parameters
@@ -305,6 +322,9 @@ def write_run_report(workdir: str,
         The per-job result dicts.
     run_meta : dict or None
         The run-level manifest (``summary.json["run"]``).
+    note : str or None
+        Optional operator note rendered under the header (see
+        :func:`render_run_report`).
 
     Returns
     -------
@@ -314,7 +334,7 @@ def write_run_report(workdir: str,
     os.makedirs(workdir, exist_ok=True)
     abs_wd = os.path.abspath(workdir)
     path = os.path.join(abs_wd, REPORT_NAME)
-    text = render_run_report(results, run_meta, workdir=abs_wd)
+    text = render_run_report(results, run_meta, workdir=abs_wd, note=note)
     with open(path, "w") as fh:
         fh.write(text)
     return path
