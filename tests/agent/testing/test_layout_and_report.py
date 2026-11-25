@@ -137,7 +137,8 @@ check("REPORT: target tally = 2 targets, 1 all-ok, 0 all-declined, 1 failed",
       [l for l in md.splitlines() if "targets" in l])
 check("REPORT: TCE tally = 4 total / 2 ok / 1 declined / 1 failed",
       "| **TCEs** (jobs) | 4 | 2 | 1 | 1 |" in md)
-check("REPORT: page count = 4", "Pages produced: **4**" in md)
+check("REPORT: page count = 4 (all from ok TCEs)",
+      "Pages produced: **4** (4 from ok TCEs at 2 per TCE: `_alt` + `_med`)." in md)
 # average over 10/30/15/15 = 17.5 -> round-half-even -> 18; median 15
 check("REPORT: average wall time per TCE = 18 (median 15, min 10, max 30)",
       "Average wall time per TCE: 18 (median 15, min 10, max 30) s" in md,
@@ -173,6 +174,18 @@ check("REPORT: all-declined target counts as declined, not failed",
       [l for l in md2.splitlines() if "targets" in l])
 check("REPORT: missing run manifest degrades gracefully (setup note)",
       "run manifest unavailable" in md2)
+
+# a declined job that left a pre-decline page behind is called out
+r3 = dict(r2, pages=["/x/targets/88888888_S5_2min/x_alt.pdf"])
+md3 = rr.render_run_report([r3], None)
+check("REPORT: pre-decline leftover pages are surfaced separately",
+      "1 pre-decline leftover page(s)" in md3,
+      [l for l in md3.splitlines() if "Pages" in l])
+
+# operator note (e.g. backfilled report for a copied run dir) renders
+md_note = rr.render_run_report([r2], None, note="backfilled 2026-11-25")
+check("REPORT: optional operator note renders under the header",
+      "> **Note:** backfilled 2026-11-25" in md_note)
 
 # write path
 wd2 = tempfile.mkdtemp(prefix="rpt_")
