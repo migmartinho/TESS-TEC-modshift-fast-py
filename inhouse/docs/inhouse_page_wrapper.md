@@ -214,17 +214,22 @@ For `64214215-1_S55-82 mode=2min` (run S55–S82):
 
 ```
 workdir/
-  0000000064214215_S55-82_2min/      # one folder per (target, run, mode)
-    modshift_0000000064214215_01_S55-82_2min_alt.pdf      # alternate detrend (iteration 2)
-    modshift_0000000064214215_01_S55-82_2min_alt.stats.json
-    modshift_0000000064214215_01_S55-82_2min_med.pdf      # DV median-filtered flux (iteration 1)
-    modshift_0000000064214215_01_S55-82_2min_med.stats.json
-    timing_p01.json                    # per-stage wall times — planet-named (F27): one
-                                     #   per candidate job sharing this out_dir
-    run_S55-82_2min_p1.log             # full driver console output
-  summary.json                       # per-job status (ok/declined/error), sectors,
-                                     #   seed XML + dvnum, run DVT choice, pages
-  0000000064214215_S55-82_ffi/       # separate folder for the same TCE in FFI mode
+  targets/                             # per-target job folders, one per
+                                       #   (target, run, mode)
+    0000000064214215_S55-82_2min/
+      modshift_0000000064214215_01_S55-82_2min_alt.pdf   # alternate detrend (iteration 2)
+      modshift_0000000064214215_01_S55-82_2min_alt.stats.json
+      modshift_0000000064214215_01_S55-82_2min_med.pdf   # DV median-filtered flux (iteration 1)
+      modshift_0000000064214215_01_S55-82_2min_med.stats.json
+      timing_p01.json                   # per-stage wall times -- planet-named (F27)
+      run_S55-82_2min_p1.log            # full driver console output
+    0000000064214215_S55-82_ffi/        # separate folder for the same TCE in FFI mode
+  summary.json                         # per-job status (ok/declined/error), sectors,
+                                       #   seed XML + dvnum, run DVT choice, pages
+  summary.md                           # human-readable companion: setup, target/TCE
+                                       #   tally, avg time per TCE, failure categories,
+                                       #   per-job table (see inhouse/modshift_run_report.py)
+  run.config.yaml                      # this run's effective config (defaults + --config)
 cache-dir/
   tess_phot_0000000064214215/        # MAST-resolved products (single per-TIC layout, F16)
 ```

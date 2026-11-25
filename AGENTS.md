@@ -57,6 +57,15 @@ When writing logic or evaluating signals, prioritize the following:
   **0 TEC agreement‑verdict flips**; the depth≤0 class (342332827‑p2) now
   declines, shrinking the vet‑flip cohort toward TEC‑consistent non‑paging.
   The 1k conclusions stand.
+- **Ops improvements (2026‑11‑24, `feat-run-layout-and-report-20261124`):**
+  per‑target job folders now land under `<workdir>/targets/<tic16>_S<run>_<mode>/`
+  (the run‑level artifacts — `summary.json`, `summary.md`, `run.config.yaml`,
+  `modshift_stats.csv` — sit at the workdir root); the batch also writes a
+  **human‑readable `summary.md`** (setup: run name + path, CSV used, start /
+  wall time, nproc, git commit; target‑ and TCE‑level ok/declined/failed
+  tally; average wall time per TCE; failure counts per category; one row per
+  TCE) via `inhouse/modshift_run_report.py`.  `summary.json` remains the
+  authoritative record; pre‑2026‑11‑24 run folders are untouched.
 - **Known residual deltas (all by policy / latent, no action): remaining
   flip‑cohort deltas are the documented F23 policy class (the port does
   **not** replicate the TEC sesMes / flux‑triage vetoes — ratified

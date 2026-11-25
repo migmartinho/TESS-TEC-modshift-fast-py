@@ -10,6 +10,54 @@ disallowed (AGENTS.md).
 
 ---
 
+## 2026‑11‑24
+
+### Run layout (`targets/` folder) + human-readable run report (`summary.md`)
+
+*Branch `feat-run-layout-and-report-20261124` (owner feedback, 2026‑11‑24:
+(a) "the folders for each target should be inside a targets folder, otherwise
+it is easy to lose the files not in those folders"; (b) the run JSON is not
+easily human-readable — a companion `.md` file with the run setup, totals per
+target/TCE, average time per TCE, failure categories; starting from the run
+name, CSV path, start time, wall time, nproc, git commit, …):*
+- **Layout:** per‑target job folders (`<tic16>_S<run>_<mode>/`) now live one
+  level deep under the run's `targets/` sub-folder
+  (`<workdir>/targets/<tic16>_S<run>_<mode>/`).  The run‑level artifacts —
+  `summary.json`, the new `summary.md`, `run.config.yaml`,
+  `modshift_stats.csv` — sit at the workdir root, unambiguously.  Single
+  source of truth: `TARGETS_SUBDIR` in `inhouse_page_wrapper.py`
+  (applied in `run_one_page`'s `out_dir`; the `--dry-run` plan output shows
+  the same path).  Pre‑2026‑11‑24 run records on disk are untouched; the
+  1k spot‑check comparator now reads both layouts.
+- **Report:** new module `inhouse/modshift_run_report.py` writes
+  **`summary.md`** next to `summary.json` (non‑fatal convenience output,
+  exactly like the stats CSV).  Sections: **Setup** (run dir name + path,
+  the TCE‑list CSV actually used, start/end UTC + wall time, host, python,
+  workers, product‑source policy, engine config + snapshot, git commit +
+  tree‑dirty flag), **Tally** (targets = distinct TICS: all‑ok / all‑declined /
+  with‑a‑failure / mixed, and TCEs = jobs: ok / declined / failed, pages,
+  per‑mode), **Processing time** (average wall time per TCE with
+  median/min/max + the ok‑TCEs‑only average), **Failures** (declined jobs
+  grouped by their `declined.json` reason; errors grouped by setup category
+  — seed‑DV‑XML / run‑DVT resolution, timeout, worker exception (F10),
+  driver failure, other — with the affected TICS), and a **one‑row‑per‑TCE
+  table** (status, wall time, output dir relative to the run, note).
+- **Tests:** `tests/agent/testing/test_layout_and_report.py` (33 checks,
+  offline): the job folder lands under `targets/` (and NOT at the root) for a
+  real setup‑failing `run_one_page`; report content for a synthetic mixed
+  batch (tally/average/failure‑categories/jobs table/dirty‑git/mixed‑target
+  class/missing‑manifest); and an end‑to‑end `main()` batch on a real CSV row
+  (local‑only → setup error) proving the new layout + `summary.md` + exit
+  code.
+- **Docstring fix:** the wrapper's own module docstring still described the
+  removed batch light‑curve fallback (`lc_fallback`) — corrected to the
+  ratified DVT input contract.
+- **Gate set green:** the new test file, `test_product_acquisition_g2.py`,
+  `test_group4_hygiene.py`, `test_name_sectors_f14.py`, and the P3 battery
+  (`port_review_battery/run_battery.py`).
+
+---
+
 ## 2026‑11‑23
 
 ### Docs refresh: ratified G1/G2/G4 behaviour in the user docs + port status
