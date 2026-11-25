@@ -182,6 +182,23 @@ check("REPORT: pre-decline leftover pages are surfaced separately",
       "1 pre-decline leftover page(s)" in md3,
       [l for l in md3.splitlines() if "Pages" in l])
 
+# FULL decline reasons (no 110-char truncation), incl. reasons that
+# differ only AFTER char 110 (must not be merged into one bullet)
+base = ("trapezoid fit produced no usable solution at anchor 4205.62 "
+        "(no valid positive depth seed, or the minimiser did not converge")
+assert len(base) > 110                       # divergence is genuinely past the old cut
+full_a = base + "; see <stem>.declined.json for the full trace)"
+full_b = base + " after two additional retries exhausted)"
+rA = dict(r2, decline_reason=full_a)
+rB = dict(r2, planet=2, run="5-6", decline_reason=full_b)
+md4 = rr.render_run_report([rA, rB], None)
+check("REPORT: full decline reason text is shown (tails present)",
+      "; see <stem>.declined.json for the full trace)" in md4
+      and "after two additional retries exhausted)" in md4)
+check("REPORT: reasons differing past char 110 stay two separate bullets",
+      md4.count("**1** -- " + base) == 2,
+      [l for l in md4.splitlines() if "trapezoid" in l])
+
 # operator note (e.g. backfilled report for a copied run dir) renders
 md_note = rr.render_run_report([r2], None, note="backfilled 2026-11-25")
 check("REPORT: optional operator note renders under the header",

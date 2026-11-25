@@ -253,7 +253,7 @@ def render_run_report(results: Sequence[Mapping[str, Any]],
             add("")
             for reason, count in _counts_by(
                     decl, lambda r: str(r.get("decline_reason")
-                                        or "(no reason recorded)")[:110]):
+                                        or "(no reason recorded)")):
                 add("- **%d** -- %s" % (count, reason))
             add("")
         if errs:

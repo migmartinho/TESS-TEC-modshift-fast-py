@@ -25,6 +25,14 @@ performed on the pre-`targets/` layout):*
   page before the decline fired; the wrapper lists what is on disk).  The
   S105 run: 1474 ok pages + 9 leftovers, previously lumped as 1483 "2 per ok
   TCE".
+- **Truncation fix (owner Q 2026‑11‑25):** the Failures bullets were slicing
+  each decline reason to 110 chars — the displayed text lost the trailing
+  clause, and the 110‑char key could merge genuinely‑different reasons.
+  Reasons now render **in full** and group on the full string (pinned by two
+  new checks: tail text present; near‑identical reasons differing only past
+  char 110 stay two separate bullets).  The Jobs‑table note column keeps a
+  shorter note by design (wide table) — the full reason is one section up /
+  in the `<stem>.declined.json` record.
 - Test suite updated for both (35 checks, offline).
 
 ---
