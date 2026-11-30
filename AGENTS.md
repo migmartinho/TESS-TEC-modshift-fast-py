@@ -66,6 +66,18 @@ When writing logic or evaluating signals, prioritize the following:
   tally; average wall time per TCE; failure counts per category; one row per
   TCE) via `inhouse/modshift_run_report.py`.  `summary.json` remains the
   authoritative record; pre‑2026‑11‑24 run folders are untouched.
+- **Independent med/alt pages (2026‑11‑30, `feat-indep-med-alt-pages-20261130`):**
+  the two modshift iterations (alt = smoothn, med = DV-median) are now
+  generated **independently** — a decline on one page no longer short-circuits
+  its sibling (matching the TEC reference, where the two are separate
+  `modshift_test.py` invocations). Each declined page keeps its own
+  `<stem>.declined.json`; job `status: ok` when ≥1 page was produced,
+  `declined` only when **every** page declined (or conditioning failed).
+  New per-page record fields: `page_status` / `page_reasons`; the report
+  gains a "Pages declined (per-page)" section; Jobs-table notes append
+  "; <det> declined". Statistics unchanged (fits were always independent);
+  forward-looking only (no historical `runs/…` touched — e.g. the 9 S105
+  "alt-only" jobs will now report `ok` + 1 page + a per-page `med` decline).
 - **Decline-guard (2026‑11‑25, `fix-decline-empty-oot-detrend-20261125`):** a
   DVT whose PDCSAP flux is valid *only* in‑transit (empty out‑of‑transit band)
   previously made `detrend_with_smoothn_edgefix` crash with

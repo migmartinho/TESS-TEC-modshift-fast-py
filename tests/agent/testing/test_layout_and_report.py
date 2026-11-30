@@ -138,7 +138,8 @@ check("REPORT: target tally = 2 targets, 1 all-ok, 0 all-declined, 1 failed",
 check("REPORT: TCE tally = 4 total / 2 ok / 1 declined / 1 failed",
       "| **TCEs** (jobs) | 4 | 2 | 1 | 1 |" in md)
 check("REPORT: page count = 4 (all from ok TCEs)",
-      "Pages produced: **4** (4 from ok TCEs at 2 per TCE: `_alt` + `_med`)." in md)
+      "Pages produced: **4** (4 from ok TCEs; each TCE pages up to two "
+      "independent pages, `_alt` + `_med`)." in md)
 # average over 10/30/15/15 = 17.5 -> round-half-even -> 18; median 15
 check("REPORT: average wall time per TCE = 18 (median 15, min 10, max 30)",
       "Average wall time per TCE: 18 (median 15, min 10, max 30) s" in md,
@@ -178,8 +179,9 @@ check("REPORT: missing run manifest degrades gracefully (setup note)",
 # a declined job that left a pre-decline page behind is called out
 r3 = dict(r2, pages=["/x/targets/88888888_S5_2min/x_alt.pdf"])
 md3 = rr.render_run_report([r3], None)
-check("REPORT: pre-decline leftover pages are surfaced separately",
-      "1 pre-decline leftover page(s)" in md3,
+check("REPORT: leftover pages on non-ok jobs are surfaced separately",
+      "1 page(s) on non-ok jobs (landed before the job's " in md3
+      and "final declined/error status) -- recorded for provenance." in md3,
       [l for l in md3.splitlines() if "Pages" in l])
 
 # FULL decline reasons (no 110-char truncation), incl. reasons that

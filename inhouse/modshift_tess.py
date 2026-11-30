@@ -1022,29 +1022,26 @@ def main(argv: list[str] | None = None) -> int:
         return stem + "_med"
 
     sibling = _sibling(stem) + ".pdf"
-    try:
-        if model is None:
-            # iteration 2 -- alternate detrended LC  (the plain TEC page)
-            pages = [("page 1 -- iteration 2: alternate detrend", epoch, args.out,
-                      _one_page(flux_alt, epoch, args.out, True)),
-                     # iteration 1 -- DV median-filtered LC  (the TEC '_med' page)
-                     ("page 2 -- iteration 1: DV median-filtered flux", epoch, sibling,
-                      _one_page(flux_med, epoch, sibling, True))]
-        else:
-            # caller-supplied model: single page, caller's epoch
-            pages = [("page 1 -- given model", epoch, args.out,
-                      _one_page(flux_alt, epoch, args.out, False))]
-    except ms.ModshiftDeclined as _d:
-        # F1/F4: a clean "nothing to report" for this TCE -- report it with a
-        # reason and a DISTINCT status (exit 3), not as a crash, and never
-        # fabricate a substitute model/depth to force a page.
-        reason = str(_d)
-        print("\nDECLINED (no statistics for this input): %s" % reason,
-              file=sys.stderr)
-        decl_path = os.path.join(os.path.dirname(os.path.abspath(stem)) or ".",
-                                 os.path.basename(stem) + ".declined.json")
+
+    # Which pages to build.  Iteration 2 = the alternate/smoothn detrend (the
+    # '_alt' page, args.out); iteration 1 = the DV median-filtered detrend (the
+    # '_med' page, the sibling).  A caller-supplied model (--model) builds the
+    # single '_alt' page only.
+    plan = (
+        [("page 1 -- iteration 2: alternate detrend", epoch, args.out, flux_alt, True),
+         ("page 2 -- iteration 1: DV median-filtered flux", epoch, sibling,
+          flux_med, True)]
+        if model is None else
+        [("page 1 -- given model", epoch, args.out, flux_alt, False)]
+    )
+
+    def _page_decline(out_pdf: str, reason: str) -> str:
+        """Write a page's own ``<stem>.declined.json`` provenance record."""
+        p_stem = out_pdf[:-4] if out_pdf.lower().endswith(".pdf") else out_pdf
+        p_dir = os.path.dirname(os.path.abspath(p_stem)) or "."
+        p_path = os.path.join(p_dir, os.path.basename(p_stem) + ".declined.json")
         try:
-            with open(decl_path, "w") as _fh:
+            with open(p_path, "w") as _fh:
                 json.dump({
                     "status": "declined",
                     "reason": reason,
@@ -1054,10 +1051,33 @@ def main(argv: list[str] | None = None) -> int:
                     "timestamp_utc": _time.strftime("%Y-%m-%dT%H:%M:%SZ",
                                                     _time.gmtime()),
                 }, _fh, indent=2)
-            print("  wrote : %s" % decl_path)
-        except OSError as _e:      # noqa: BLE001
-            print("  warning: could not write declined artifact: %s" % _e,
+        except OSError as _oe:      # noqa: BLE001
+            print("  warning: could not write declined artifact: %s" % _oe,
                   file=sys.stderr)
+        return p_path
+
+    # Build every page INDEPENDENTLY (ratified 2026-11-30).  The two TEC
+    # iterations are independent runs; a decline on one page (flat/zero-depth
+    # model, no in-transit signal, or no usable trapezoid fit) must not
+    # prevent the other from being generated.  Each declined page gets its own
+    # ``<stem>.declined.json``; the sibling still gets fit, plotted and
+    # reported.  No page is ever fabricated.
+    ok_pages = []            # (tag, anchor, out_pdf, (full, fit, ep_page))
+    for tag, anchor, out_pdf, fluxv, do_fit in plan:
+        try:
+            ok_pages.append(
+                (tag, anchor, out_pdf, _one_page(fluxv, anchor, out_pdf, do_fit)))
+        except ms.ModshiftDeclined as _dd:
+            reason = str(_dd)
+            artifact = _page_decline(out_pdf, reason)
+            print("\nDECLINED %s (no statistics for this input): %s"
+                  % (os.path.basename(out_pdf), reason), file=sys.stderr)
+            print("  wrote : %s" % artifact, file=sys.stderr)
+
+    if not ok_pages:
+        # every page declined -> a DISTINCT, expected outcome (exit 3 -> wrapper
+        # status:declined), never a hard error.  Per-page provenance was already
+        # written above.
         return 3
 
     print("Target  :", label)
@@ -1069,7 +1089,7 @@ def main(argv: list[str] | None = None) -> int:
         print("  SPOC fit SNR = %.4g   ntransits = %s" % (ep["snr"], ep.get("ntransits")))
     print("  n pts    = %d   span = %.4g d" % (len(time), float(np.ptp(time))))
 
-    for tag, anchor, outpdf, (full, fit, ep_page) in pages:
+    for tag, anchor, outpdf, (full, fit, ep_page) in ok_pages:
         print()
         print("=" * 74)
         print("  %s (anchor %.9f)" % (tag, anchor))

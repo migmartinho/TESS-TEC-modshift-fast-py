@@ -213,11 +213,11 @@ def render_run_report(results: Sequence[Mapping[str, Any]],
     add("| **TCEs** (jobs) | %d | %d | %d | %d |"
         % (len(results), n_ok, n_decl, n_err))
     add("")
-    add("Pages produced: **%d** (%d from ok TCEs at 2 per TCE: `_alt` + `_med`)."
-        % (n_pages, n_pages_ok))
+    add("Pages produced: **%d** (%d from ok TCEs; each TCE pages up to two "
+        "independent pages, `_alt` + `_med`)." % (n_pages, n_pages_ok))
     if n_pages_other:
-        add("<sub>plus %d pre-decline leftover page(s) on declined jobs "
-        "(rendered before the decline) -- recorded, not paged verdicts.</sub>"
+        add("<sub>plus %d page(s) on non-ok jobs (landed before the job's "
+        "final declined/error status) -- recorded for provenance.</sub>"
         % n_pages_other)
     modes: Dict[str, int] = {}
     for r in results:
@@ -243,7 +243,19 @@ def render_run_report(results: Sequence[Mapping[str, Any]],
     add("")
     decl = [r for r in results if r.get("status") == "declined"]
     errs = [r for r in results if r.get("status") not in ("ok", "declined")]
-    if not decl and not errs:
+    # per-page declines (ratified 2026-11-30): a page that declined while its
+    # sibling page was still generated (independent pages).  These are NOT whole-
+    # job declines -- the job is "ok" (it produced a page) -- so they are listed
+    # alongside, keyed by the detrend tag.
+    pdecl = []
+    for r in results:
+        ps = r.get("page_status") or {}
+        pr = r.get("page_reasons") or {}
+        for det in ("alt", "med"):
+            if ps.get(det) == "declined":
+                pdecl.append(("%s (%s)" % (r.get("tic"), det),
+                              str(pr.get(det) or "(no reason)")))
+    if not decl and not errs and not pdecl:
         add("None -- every job paged (or was a legitimate decline).")
         add("")
     else:
@@ -255,6 +267,21 @@ def render_run_report(results: Sequence[Mapping[str, Any]],
                     decl, lambda r: str(r.get("decline_reason")
                                         or "(no reason recorded)")):
                 add("- **%d** -- %s" % (count, reason))
+            add("")
+        if pdecl:
+            add("### Pages declined (per-page; the sibling page was still generated)")
+            add("")
+            add("<sub>Pages are independent -- a declined page keeps its own "
+                "`<stem>.declined.json` while its sibling still paged. "
+                "%d page(s) declined across the run.</sub>" % len(pdecl))
+            add("")
+            grouped: Dict[str, list] = {}
+            for item, rsn in pdecl:
+                grouped.setdefault(rsn, []).append(item)
+            for rsn, items in sorted(grouped.items(),
+                                     key=lambda kv: (-len(kv[1]), kv[0])):
+                add("- **%d** -- %s -- %s"
+                    % (len(items), rsn, ", ".join(sorted(items))))
             add("")
         if errs:
             add("### Errored (real failures -- triage before trusting the "
@@ -288,8 +315,12 @@ def render_run_report(results: Sequence[Mapping[str, Any]],
                 rel = os.path.relpath(out, workdir)
             except ValueError:
                 rel = out
+        ps = r.get("page_status") or {}
         if r.get("status") == "ok":
             note = "%d page(s)" % len(r.get("pages", []) or [])
+            for det in ("alt", "med"):
+                if ps.get(det) == "declined":
+                    note += "; %s declined" % det
         elif r.get("status") == "declined":
             note = "declined: %s" % str(
                 r.get("decline_reason") or "-")[:90]
