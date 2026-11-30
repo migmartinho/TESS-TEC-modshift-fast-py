@@ -241,6 +241,28 @@ try:
 
     with open(os.path.join(wd3, "summary.json")) as f:
         summ = json.load(f)
+    # run.config.yaml must be self-containable: the _meta block carries the
+    # run-level CLI inputs (mirrors summary.json["run"]["inputs"]) so the
+    # snapshot on hand tells us *how* the run was launched (nproc, mode,
+    # local_only, the CSV, directories...), not just the engine knobs.
+    rcfg_p = os.path.join(wd3, "run.config.yaml")
+    check("E2E: run.config.yaml written at the workdir top level",
+          os.path.isfile(rcfg_p), rcfg_p)
+    if os.path.isfile(rcfg_p):
+        import yaml as _yaml  # noqa: PLR0415 - local import keeps the top clean
+        rcf = _yaml.safe_load(open(rcfg_p))
+        rin = (rcf.get("_meta") or {}).get("inputs") or {}
+        check("E2E: run.config.yaml _meta.inputs records the CLI invocation",
+              int(rin.get("nproc")) == 1
+              and bool(rin.get("local_only"))
+              and os.path.abspath(str(rin.get("csv") or "")) == os.path.abspath(csv_path)
+              and os.path.abspath(str(rin.get("workdir") or "")) == os.path.abspath(wd3)
+              and int(rin.get("retries")) >= 0
+              and rin.get("timeout_s") is not None,
+              json.dumps(rin))
+        check("E2E: run.config.yaml _meta.inputs matches summary.json's run.inputs",
+              rin == summ["run"]["inputs"],
+              "yaml=%s json=%s" % (rin, summ["run"]["inputs"]))
     job = summ["results"][0]
     tic16 = str(int(job["tic"])).zfill(16)
     exp_dir = os.path.join(wd3, "targets",

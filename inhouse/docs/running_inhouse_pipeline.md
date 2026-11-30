@@ -205,6 +205,8 @@ workdir/
                                                                #   target/TCE tally, avg time per TCE,
                                                                #   failure categories, per-job table)
   run.config.yaml                                              # this run's effective config (defaults + any --config)
+                                                               #   + the CLI invocation (_meta.inputs: nproc,
+                                                               #     mode, local_only, csv, dirs, ...)
 ```
 
 - **`summary.md`** — the **human-readable companion** to `summary.json`,
@@ -229,7 +231,10 @@ workdir/
   + the `run.config.yaml` snapshot), and best-effort **git** identity.
 - `run.config.yaml` — a copy of the **effective configuration for the whole
   run** (the resolved engine knobs: defaults + any `--config` overrides), with a
-  `_meta` provenance block (source, git commit, timestamp, override count). It
+  `_meta` provenance block (source, git commit, timestamp, override count, and
+  the **CLI invocation** under `_meta.inputs` — nproc, mode, local_only,
+  retries, timeout, csv, workdir, cache-dir, extra dirs — the same dict the
+  `run.inputs` block of `summary.json` carries). It
   travels with the run so the two main products (`summary.json`,
   `modshift_stats.csv`) are self-documenting: full spec in
   [`configuration.md`](configuration.md).

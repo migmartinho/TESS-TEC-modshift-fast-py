@@ -97,7 +97,8 @@ python inhouse/inhouse_page_wrapper.py --csv tce_list.csv --dry-run
   detrending/conditioning arguments, trapezoid-fit settings and rendering knobs
   all live in **`config.yaml`**. Override a subset with `--config OTHER.yaml`, 
   and **every run ships its resolved
-  config + manifest** — `run.config.yaml` (the run's effective config) at the top
+  config + manifest** — `run.config.yaml` (the run's effective config + its CLI
+   invocation under `_meta.inputs`) at the top
    of the workdir, the per-page `<page>.config.yaml` next to the PDFs, the config
    embedded in each `.stats.json`, and a run manifest (start/end, duration,
    success/failure tally, inputs, git) in `summary.json` — plus the
