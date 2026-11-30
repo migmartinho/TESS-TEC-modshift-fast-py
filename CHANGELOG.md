@@ -12,6 +12,27 @@ disallowed (AGENTS.md).
 
 ## 2026‑11‑30
 
+### `run.config.yaml` now carries the CLI invocation
+
+*The run-level snapshot was missing *how the run was launched* —
+`nproc`, `mode`, `local_only`, `retries`, `timeout_s`, the CSV and the
+source/extra directories existed only in `summary.json`'s `run.inputs`
+(e.g. `runs/…S105…1620/run.config.yaml` had no CLI context at all).*
+- `inhouse/inhouse_page_wrapper.py::_run_meta`: the `inputs` dict is now
+  built once and embedded in the `run.config.yaml` provenance as
+  `_meta.inputs` — the **same dict** that lands in
+  `summary.json["run"]["inputs"]`, so the two artifacts can never drift
+  apart. The snapshot is now self-contained on handoff.
+- Battery (`tests/agent/testing/test_layout_and_report.py`): new e2e checks
+  that `run.config.yaml` exists at the workdir top level, that
+  `_meta.inputs` records `nproc`/`local_only`/`csv`/`workdir`/`retries`/
+  `timeout_s`, and that it equals `summary.json`'s `run.inputs` byte-for-byte
+  (JSON).  ALL OK.
+- Docs updated to match (`inhouse/README.md`,
+  `docs/running_inhouse_pipeline.md`, `docs/inhouse_page_wrapper.md`,
+  `docs/configuration.md`).  Forward-looking: already-shipped `runs/…`
+  folders keep their original `run.config.yaml` untouched.
+
 ### Independent med/alt page generation (no cross-page decline short-circuit)
 
 *Owner-ratified design change (2026‑11‑30): generating the `_med` page must not

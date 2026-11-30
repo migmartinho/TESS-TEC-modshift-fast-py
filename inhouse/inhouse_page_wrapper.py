@@ -1680,6 +1680,24 @@ def _run_meta(results: Sequence[Dict], start_wall: float, end_wall: float,
     """
     workdir = os.path.abspath(args.workdir)
 
+    # -- run-level invocation (CLI inputs) -- one dict, reused both in the
+    # run.config.yaml provenance block (_meta.inputs) and summary.json[run].
+    inputs: Dict[str, Any] = {
+        "csv": os.path.abspath(args.csv),
+        "workdir": workdir,
+        "nproc": args.nproc,
+        "cache_dir": os.path.abspath(args.cache_dir),
+        "mode": args.mode,
+        "sectors_override": args.sectors,
+        "local_only": args.local_only,
+        "retries": args.retries,
+        "timeout_s": args.timeout_s,
+        "fits_dirs": [os.path.abspath(d) for d in args.fits_dir],
+        "xml_dirs": [os.path.abspath(d) for d in args.xml_dir],
+        "label": args.label,
+        "config": os.path.abspath(args.config) if args.config else None,
+    }
+
     # -- the effective configuration (defaults + any --config overrides) --
     cfg_source = os.path.abspath(args.config) if args.config \
         else "bundled defaults (inhouse/config.yaml)"
@@ -1695,7 +1713,8 @@ def _run_meta(results: Sequence[Dict], start_wall: float, end_wall: float,
             resolved, os.path.join(workdir, "run.config.yaml"),
             meta={"generated_utc": started_iso, "source": cfg_source,
                   "overrides_from_defaults": cfg_info["overrides_from_defaults"],
-                  "git": _git_meta()})
+                  "git": _git_meta(),
+                  "inputs": inputs})
     except Exception as e:      # noqa: BLE001 - manifest is still written
         cfg_info["snapshot"] = None
         cfg_info["error"] = "%s: %s" % (type(e).__name__, e)
@@ -1715,21 +1734,7 @@ def _run_meta(results: Sequence[Dict], start_wall: float, end_wall: float,
         "python": sys.version.split()[0],
         "host": socket.gethostname(),
         "cwd": os.getcwd(),
-        "inputs": {
-            "csv": os.path.abspath(args.csv),
-            "workdir": workdir,
-            "nproc": args.nproc,
-            "cache_dir": os.path.abspath(args.cache_dir),
-            "mode": args.mode,
-            "sectors_override": args.sectors,
-            "local_only": args.local_only,
-            "retries": args.retries,
-            "timeout_s": args.timeout_s,
-            "fits_dirs": [os.path.abspath(d) for d in args.fits_dir],
-            "xml_dirs": [os.path.abspath(d) for d in args.xml_dir],
-            "label": args.label,
-            "config": os.path.abspath(args.config) if args.config else None,
-        },
+        "inputs": inputs,
         "config": cfg_info,
         "tally": {
             "n_tasks": len(results),

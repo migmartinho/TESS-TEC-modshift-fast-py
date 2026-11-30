@@ -42,7 +42,10 @@ file and nowhere else as a hidden literal:
     target, timestamp, override count);
   - `run.config.yaml` is written at the **run-directory top level** (next to
     `summary.json`) — the whole run's resolved config for the batch, with a
-    `_meta` provenance block; `summary.json` also carries a run-level
+    `_meta` provenance block that also carries the **CLI invocation** under
+    `_meta.inputs` (nproc, mode, local_only, retries, timeout_s, csv, workdir,
+    cache-dir, extra dirs — the same dict as `summary.json`'s `run.inputs`);
+    `summary.json` also carries a run-level
     `run` block (start/end, duration, tally, inputs, config source, git);
   - each `<page>.stats.json` carries the resolved config under its
     `config` key and the source under `config_source`, so page,

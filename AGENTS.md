@@ -66,6 +66,13 @@ When writing logic or evaluating signals, prioritize the following:
   tally; average wall time per TCE; failure counts per category; one row per
   TCE) via `inhouse/modshift_run_report.py`.  `summary.json` remains the
   authoritative record; pre‑2026‑11‑24 run folders are untouched.
+- **`run.config.yaml` CLI provenance (2026‑11‑30, `fix-runcfg-cli-inputs-20261130`):**
+  the run-level snapshot now embeds the invocation (`nproc`, `mode`,
+  `local_only`, `retries`, `timeout_s`, CSV, workdir/cache-dir/extra dirs) in
+  `_meta.inputs` — the **same dict** as `summary.json["run"]["inputs"]`
+  (single source, built once in `_run_meta`), so the snapshot is
+  self-contained on handoff. Forward-looking (existing `runs/…` untouched);
+  battery check pins `_meta.inputs == run.inputs`.
 - **Independent med/alt pages (2026‑11‑30, `feat-indep-med-alt-pages-20261130`):**
   the two modshift iterations (alt = smoothn, med = DV-median) are now
   generated **independently** — a decline on one page no longer short-circuits

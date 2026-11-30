@@ -230,6 +230,8 @@ workdir/
                                        #   tally, avg time per TCE, failure categories,
                                        #   per-job table (see inhouse/modshift_run_report.py)
   run.config.yaml                      # this run's effective config (defaults + --config)
+                                       #   + the CLI invocation in _meta.inputs (nproc,
+                                       #     mode, local_only, csv, dirs, ...)
 cache-dir/
   tess_phot_0000000064214215/        # MAST-resolved products (single per-TIC layout, F16)
 ```
