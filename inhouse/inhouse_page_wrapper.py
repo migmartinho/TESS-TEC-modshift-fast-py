@@ -1264,7 +1264,9 @@ def run_one_page(task: Dict) -> Dict:
     -------
     dict
         ``{"tic","planet","run","mode","status","out_dir","pages","wall_s",
-        "exit_code","error"}`` with ``status`` ``"ok"`` or ``"error"``.
+        "exit_code","error"}`` with ``status`` ``"ok"`` (>=1 page produced),
+        ``"declined"`` (no page: every page declined / conditioning decline)
+        or ``"error"``; per-page truth in ``page_status`` / ``page_reasons``.
     """
     tic = task["tic"]
     tic16 = _pad_tic(tic)
@@ -1488,26 +1490,48 @@ def run_one_page(task: Dict) -> Dict:
     }
     if task.get("config_path"):
         result["config"] = task["config_path"]
-    pcode = p.returncode
-    if pcode == 3:
-        # F4 (ratified 2026-11-20): a clean, EXPECTED "no statistics for this
-        # input" (flat/zero-depth model, or the fit has no usable solution) --
-        # a distinct outcome class, NOT an infrastructure failure. The driver
-        # writes a <stem>.declined.json provenance record; surface it.
-        result["status"] = "declined"
-        _base = os.path.basename(stem)
-        _decl = (os.path.join(out_dir, _base[:-4] + ".declined.json")
-                 if _base.endswith(".pdf")
-                 else os.path.join(out_dir, _base + ".declined.json"))
-        if os.path.exists(_decl):
-            result["declined_artifact"] = _decl
+    # Per-page outcome (ratified 2026-11-30): the two pages (alt = iteration
+    # 2, med = iteration 1) are INDEPENDENT.  Each is either ok (a .pdf on
+    # disk), declined (its own <stem>.declined.json), or absent (not reached,
+    # e.g. a conditioning-stage decline that bails before any page).  So a TCE
+    # can be "one page ok, one page declined" -- we must no longer key the job
+    # purely off a single whole-job exit code.
+    #   job status = ok      when >=1 page was produced
+    #              = declined when none was (all declined / conditioning decline)
+    #              = error    otherwise (setup / driver crash)
+    page_status = {}
+    page_reasons = {}
+    for det in ("alt", "med"):
+        pdf = os.path.join(out_dir, "modshift_%s_%02d_%s_%s.pdf"
+                           % (tic16, planet, page_tag, det))
+        decl = os.path.join(out_dir, os.path.basename(pdf)[:-4] + ".declined.json")
+        if os.path.exists(pdf):
+            page_status[det] = "ok"
+        elif os.path.exists(decl):
+            page_status[det] = "declined"
             try:
-                with open(_decl) as _df:
-                    result["decline_reason"] = json.load(_df).get("reason")
+                with open(decl) as _df:
+                    page_reasons[det] = json.load(_df).get("reason")
+                # keep the first declined page's record as the job-level pointer
+                result["declined_artifact"] = result.get("declined_artifact") or decl
             except (OSError, ValueError):
                 pass
-    elif pcode == 0 and result["pages"]:
+        else:
+            page_status[det] = "absent"
+    result["page_status"] = page_status
+    if page_reasons:
+        result["page_reasons"] = page_reasons
+
+    pcode = p.returncode
+    ok_dets = [d for d, s in page_status.items() if s == "ok"]
+    if ok_dets:
         result["status"] = "ok"
+    elif pcode == 3 or any(s == "declined" for s in page_status.values()):
+        result["status"] = "declined"
+        for d in ("alt", "med"):
+            if d in page_reasons:
+                result["decline_reason"] = page_reasons[d]
+                break
     else:
         result["status"] = "error"
         result["error"] = (result["error"]

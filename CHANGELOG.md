@@ -10,6 +10,69 @@ disallowed (AGENTS.md).
 
 ---
 
+## 2026‑11‑30
+
+### Independent med/alt page generation (no cross-page decline short-circuit)
+
+*Owner-ratified design change (2026‑11‑30): generating the `_med` page must not
+depend on the `_alt` page's success, and vice versa — matching the TEC
+reference architecture, where the two runs are **two separate
+`modshift_test.py` invocations** (`iteration 1` = DV-median flux,
+`iteration 2` = alternate/smoothn flux), each over all TCEs, each unable to
+block the other.*
+
+*Previously the driver built the pages in one sequentially-evaluated list
+literal (`inhouse/modshift_tess.py`, old L1028‑1032) and propagated a
+`ModshiftDeclined` raise across it — so a decline on the first-built page
+(`alt`) **silently skipped** the second (`med`), discarding a page TEC would
+have kept; a decline on `med` left an `_alt.pdf` orphan (the 9 alt‑only
+jobs in `runs/…S105…1620/summary.json`). A `_med`‑only job was impossible.*
+- **Driver (`inhouse/modshift_tess.py`):** the page plan is now an explicit
+  list and each page is built in its own `try/except ms.ModshiftDeclined`:
+  a declined page writes **its own** `<stem>.declined.json` (same schema as
+  the job-level record), continues, and the job is `declined` (exit 3) **only
+  when every page declined**. The two iterations' fits/statistics were already
+  independent; only the *sequence short-circuit* was removed.
+  No page is ever fabricated.
+- **Wrapper (`inhouse/inhouse_page_wrapper.py`):** status is computed from
+  **per-page disk facts**, not from a single job-level exit code — each of
+  `alt`/`med` is recorded as `ok` (`.pdf` present) / `declined` (its own
+  `.declined.json` present, reason captured into `page_reasons`) / `absent`
+  (e.g. conditioning-stage decline that bails before any page).
+  Job status = `ok` when ≥1 page was produced, `declined` when none was
+  (all declined, or a conditioning decline), `error` otherwise.
+  New record fields: `page_status`, `page_reasons`; the legacy
+  `decline_reason`/`declined_artifact` semantics are preserved so historical
+  `summary.json` files still render.
+- **Report (`inhouse/modshift_run_report.py`):** a new **"Pages declined
+  (per-page)"** failure section lists each declined page (TIC‑detrend,
+  grouped by reason) *independent* of the whole-job `declined` tally;
+  the Jobs table note appends "; <det> declined" on otherwise-ok jobs
+  (e.g. "1 page(s); med declined"); the "Pages produced" wording no longer
+  assumes 2-per-ok-TCE.
+- **Verified (evidence: `/tmp/opencode/s105_indep_e2e`,
+  `/tmp/opencode/s105_indep_wrapper`, `/tmp/opencode/s105_indep_gate`,
+  2026‑11‑30):**
+  * `224285325‑p1` (was `declined` + `_alt` orphan in S105): now
+    **`status=ok`**, `_alt.pdf` produced, `_med` cleanly declined with its
+    own `_med.declined.json` — `page_status={alt:ok, med:declined}`.
+  * `176797766‑p1` (was `declined`, no pages): `status=declined`,
+    **both** `_alt.declined.json` *and* `_med.declined.json` written —
+    proof both pages were actually attempted (the old code would have
+    short‑circuited at `alt`).
+  * healthy control `144495867‑p1`: both pages ok, `status=ok`.
+  * conditioning-decline controls `61965938‑p2`, `144495867‑p3`,
+    `209405585‑p2`: exit 3, clean `SmoothnUnderflow` decline, no traceback,
+    `page_status med=absent` (honest — bailed before any page).
+  * P3 parity battery (`tests/agent/port_review_battery/`): ALL PASS;
+    layout/report battery (`tests/agent/testing/test_layout_and_report.py`):
+    ALL OK (two page-count/leftover assertions reworded to match the new
+    copy, no semantic change).
+- **Behavioural note:** the 9 S105 "alt‑only, med declined" TCEs will now
+  report as job `status=ok` (1 page) with a per-page `med` decline, rather
+  than job `declined` with an orphan `_alt.pdf`. Statistics are unchanged
+  (both fits were always independent); only the *tally semantics* shift.
+
 ## 2026‑11‑25
 
 ### Clean decline for a DVT with no usable out‑of‑transit detrend band
