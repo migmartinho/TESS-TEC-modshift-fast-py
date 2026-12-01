@@ -85,6 +85,25 @@ When writing logic or evaluating signals, prioritize the following:
   "; <det> declined". Statistics unchanged (fits were always independent);
   forward-looking only (no historical `runs/…` touched — e.g. the 9 S105
   "alt-only" jobs will now report `ok` + 1 page + a per-page `med` decline).
+- **`--resume` + `--fits-dir` fix (2026-12-01, `feat-resume-interrupted-batches-20261201`):**
+  added `--resume` to the wrapper for recovering an **interrupted batch**:
+  re-launch the same `--csv` + `--workdir`; a job whose outputs are already
+  complete on disk (each of `alt`/`med` settled into a page `.pdf` **or** its
+  own `<stem>.declined.json`) is re-derived from those disk facts and **not
+  re-run**, while an incomplete job (a page missing with no decline record) is
+  re-run — so the run's `summary.json` / `summary.md` / `run.config.yaml` /
+  `modshift_stats.csv` are then written covering the whole batch. Resumed
+  records carry `resumed_from_disk: true` + `wall_s: null` (nothing to time);
+  their `modshift_stats.csv` statistics are read from the on-disk
+  `.stats.json` (the `dv_xml`/`dvt_fits` provenance columns are left blank, as
+  the products were not re-resolved). The report excludes null-wall jobs from
+  its timing averages and surfaces the resumed count. Also fixed a latent bug:
+  `group_tasks` stored `--fits-dir` under key `fits_dirs2` (read by nothing),
+  so user DVT/FITS dirs were silently dropped before the driver — now
+  `fits_dirs`. Tests: `tests/agent/s105_resume_20261130/` (classification vs
+  the real 762-TCE run + a synthetic offline e2e). Used to complete the
+  interrupted S105 run `runs/tec-modshift-fast-py_tess-spoc-2min-tces_S105_11-30-2026_1435`
+  (761/762 were on disk before the node outage; only 4 jobs re-ran).
 - **Decline-guard (2026‑11‑25, `fix-decline-empty-oot-detrend-20261125`):** a
   DVT whose PDCSAP flux is valid *only* in‑transit (empty out‑of‑transit band)
   previously made `detrend_with_smoothn_edgefix` crash with

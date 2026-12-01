@@ -90,6 +90,14 @@ python inhouse/inhouse_page_wrapper.py --csv tce_list.csv --dry-run
 [running_inhouse_pipeline.md](docs/running_inhouse_pipeline.md).
 
 - **Zero-network run:** add `--xml-dir … --fits-dir … --local-only`.
+- **Resume an interrupted batch:** re-launch the **same `--csv` + `--workdir`**
+  with `--resume`. Jobs whose outputs are already complete on disk (each of the
+  `alt`/`med` detrends settled into a page `.pdf` *or* its own
+  `<stem>.declined.json`) are re-derived from disk and **not re-run**; incomplete
+  jobs (a page missing with no decline record) still run. The final
+  `summary.json` / `summary.md` / `run.config.yaml` / `modshift_stats.csv` then
+  cover the whole batch again. Resumed jobs carry `resumed_from_disk: true` and
+  `wall_s: null` (nothing to time); see `docs/inhouse_page_wrapper.md` §3.
 - **SPOC products** come from local dirs → the MAST cache → a live MAST
   download. The MAST cache is **optional**; point
   `--cache-dir` at a shared location to reuse SPOC downloads across runs/machines.

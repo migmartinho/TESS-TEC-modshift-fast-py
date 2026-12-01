@@ -134,9 +134,17 @@ def render_run_report(results: Sequence[Mapping[str, Any]],
         else:
             tgt_mixed += 1
 
-    walls = [float(r.get("wall_s", 0.0) or 0.0) for r in results]
+    # wall time: resumed jobs (``--resume``) carry ``wall_s: null`` -- the
+    # output pre-existed, so there was no run to time.  They are excluded
+    # from the averages (and surfaced below), not counted as 0 s.
+    walls = [float(r["wall_s"]) for r in results
+             if isinstance(r.get("wall_s"), (int, float))
+             and not isinstance(r.get("wall_s"), bool)]
     ok_walls = [float(r["wall_s"]) for r in results
-                if r.get("status") == "ok" and r.get("wall_s") is not None]
+                if r.get("status") == "ok"
+                and isinstance(r.get("wall_s"), (int, float))
+                and not isinstance(r.get("wall_s"), bool)]
+    n_resumed = sum(1 for r in results if r.get("resumed_from_disk"))
 
     def _dur(vals: Sequence[float]) -> str:
         if not vals:
@@ -236,6 +244,11 @@ def render_run_report(results: Sequence[Mapping[str, Any]],
     if ok_walls:
         add("- Among ok TCEs: average %s s (the realistic per-TCE cost --"
             " errored/declined TCEs often bail early)." % (_dur(ok_walls)))
+    if n_resumed:
+        add("- %d job(s) were **resumed from pre-existing outputs**"
+            " (`--resume`): their pages/decline records were already on"
+            " disk, so they carry no wall time and are excluded from the"
+            " averages above." % n_resumed)
     add("")
 
     # -------------------------------------------------------------- failures
@@ -328,7 +341,8 @@ def render_run_report(results: Sequence[Mapping[str, Any]],
             note = "ERROR: %s" % str(r.get("error") or "-")[:90]
         add("| %s | p%s | %s | %s | %s | %s | `%s` | %s |"
             % (r.get("tic"), r.get("planet"), r.get("run"),
-               r.get("mode", "-"), r.get("status"), r.get("wall_s", 0.0),
+               r.get("mode", "-"), r.get("status"),
+               r.get("wall_s") if r.get("wall_s") is not None else "-",
                rel, note))
     add("")
     add("---")

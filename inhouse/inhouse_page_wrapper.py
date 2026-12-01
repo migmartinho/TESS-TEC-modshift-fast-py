@@ -1243,6 +1243,85 @@ def lc_fallback_product(tic16: str, sectors: Sequence[int],
     return dest, detail
 
 
+def _resume_result_from_disk(result: Dict[str, Any], tic16: str, planet: int,
+                             page_tag: str) -> Optional[Dict[str, Any]]:
+    """Re-derive a completed job's summary record from its on-disk outputs.
+
+    Used by ``--resume`` after an interrupted batch: a job counts as
+    COMPLETE when BOTH detrends are settled -- for each of ``alt`` and
+    ``med`` the job folder holds either a page ``.pdf`` or that page's own
+    ``<stem>.declined.json``.  The record then follows the normal status
+    rules (``ok`` when >=1 page was produced, ``declined`` otherwise), with
+    the per-page reasons read from the decline records.
+
+    Parameters
+    ----------
+    result : dict
+        The pre-initialised result dict (with ``out_dir``); filled in when
+        the job is complete.
+    tic16 / planet / page_tag : job identity (``S<run>_<mode>``).
+
+    Returns
+    -------
+    dict or None
+        The completed record (with ``resumed_from_disk=True`` and
+        ``wall_s=None`` -- the work pre-existed, so there is no wall time
+        to report) when the job is complete on disk; ``None`` when it is
+        incomplete and must be re-run.
+    """
+    out_dir = result["out_dir"]
+    page_status: Dict[str, str] = {}
+    page_reasons: Dict[str, str] = {}
+    for det in ("alt", "med"):
+        pdf = os.path.join(out_dir,
+                           "modshift_%s_%02d_%s_%s.pdf" % (tic16, planet,
+                                                           page_tag, det))
+        decl = os.path.join(out_dir,
+                            "modshift_%s_%02d_%s_%s.declined.json"
+                            % (tic16, planet, page_tag, det))
+        if os.path.exists(pdf):
+            page_status[det] = "ok"
+            result["pages"].append(pdf)
+        elif os.path.exists(decl):
+            page_status[det] = "declined"
+            try:
+                with open(decl) as fh:
+                    page_reasons[det] = json.load(fh).get("reason")
+            except (OSError, ValueError):
+                pass
+        else:
+            page_status[det] = "absent"
+    if any(s == "absent" for s in page_status.values()):
+        return None                       # incomplete -> fall through, re-run
+    if any(s == "ok" for s in page_status.values()):
+        result["status"] = "ok"
+    else:
+        result["status"] = "declined"
+        for det in ("alt", "med"):
+            if det in page_reasons:
+                result["decline_reason"] = page_reasons[det]
+                break
+    result["page_status"] = page_status
+    if page_reasons:
+        result["page_reasons"] = page_reasons
+    # stats-CSV provenance: point the row builder at the on-disk stats JSONs
+    # so modshift_stats.csv carries the resumed jobs' statistics too.
+    stats_paths: Dict[str, str] = {}
+    for det in page_status:
+        cand = os.path.join(out_dir,
+                            "modshift_%s_%02d_%s_%s.stats.json"
+                            % (tic16, planet, page_tag, det))
+        if os.path.exists(cand):
+            stats_paths[det] = cand
+    if stats_paths:
+        result["stats"] = stats_paths
+    result["resumed_from_disk"] = True
+    result["wall_s"] = None              # pre-existing outputs: no run to time
+    result["exit_code"] = None
+    result["error"] = None
+    return result
+
+
 def run_one_page(task: Dict) -> Dict:
     """Worker: resolve products + run the page pair for one job.
 
@@ -1293,6 +1372,15 @@ def run_one_page(task: Dict) -> Dict:
         "mode": mode, "status": "error", "out_dir": out_dir, "pages": [],
         "wall_s": 0.0, "exit_code": None, "error": None, "log": log_file,
     }
+
+    # --resume: if this job's outputs are already COMPLETE on disk (each
+    # detrend settled: a .pdf or its own .declined.json), re-derive the
+    # record from disk facts and skip it entirely (no setup, no driver).
+    # Incomplete jobs (a page missing with no decline record -- e.g. killed
+    # mid-run) fall through and are re-run.
+    if task.get("resume"):
+        if _resume_result_from_disk(result, tic16, planet, page_tag) is not None:
+            return result
 
     try:
         # 1) the run's seed XML (most recent sector in the run range that
@@ -1556,7 +1644,8 @@ def group_tasks(rows: List[TceRow], workdir: str, cache_dir: str, label: str,
                 sectors_override: Optional[Tuple[int, ...]],
                 config_path: Optional[str] = None,
                 use_latest_dv: bool = False,
-                nproc: int = 1) -> List[Dict]:
+                nproc: int = 1,
+                resume: bool = False) -> List[Dict]:
     """Collapse the CSV rows into one task per (target, run, planet, mode).
 
     Parameters
@@ -1592,6 +1681,10 @@ def group_tasks(rows: List[TceRow], workdir: str, cache_dir: str, label: str,
     nproc : int
         Number of pool workers (passed to each task so F9 can size the
         driver's BLAS/OMP thread cap = floor((cores x 0.9) / nproc)).
+    resume : bool
+        When True, a task whose outputs are already complete on disk (both
+        detrends settled: a page or a per-page decline record each) is
+        re-derived from disk and NOT re-run; incomplete tasks still run.
 
     Returns
     -------
@@ -1626,6 +1719,7 @@ def group_tasks(rows: List[TceRow], workdir: str, cache_dir: str, label: str,
             "config_path": config_path,
             "use_latest_dv": bool(use_latest_dv),
             "nproc": max(1, int(nproc)),
+            "resume": bool(resume),
         })
     return tasks
 
@@ -1828,9 +1922,13 @@ def _report_one(i: int, n: int, r: Dict) -> None:
     tag = {"ok": "ok  ", "declined": "DECL"}.get(r["status"], "FAIL")
     pages = ", ".join(os.path.basename(x) for x in r["pages"]) or "-"
     err = (r.get("error") or "")[:80]
-    print("[%d/%d] %s TIC%-16s p%-2s S%-6s %-4s %7.1fs  %s %s"
+    # resumed jobs (--resume) carry wall_s=None: no wall time to print.
+    ws = r.get("wall_s")
+    ws_s = "%-7.1f" % ws if isinstance(ws, (int, float)) and not isinstance(ws, bool) \
+                       else "-       "
+    print("[%d/%d] %s TIC%-16s p%-2s S%-6s %-4s %s  %s %s"
           % (i, n, tag, r["tic"], r["planet"], r["run"], r.get("mode", "-"),
-             r.get("wall_s", 0.0), pages, err))
+             ws_s, pages, err))
 
 
 # ----------------------------------------------------------------------------
@@ -1898,6 +1996,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                          "page render) in the summary.json and a final timing table")
     ap.add_argument("--dry-run", action="store_true",
                     help="parse + group + print the plan; run nothing")
+    ap.add_argument("--resume", action="store_true",
+                    help="resume an (interrupted) batch: a job whose outputs"
+                         " are already complete on disk (both detrends settled:"
+                         " a page or a per-page decline record each) is re-derived"
+                         " and NOT re-run; incomplete jobs still run. Same --csv"
+                         " and --workdir as the original launch.")
     args = ap.parse_args(argv)
 
     # Resolve every root path argument to an ABSOLUTE path.  Rationale: the
@@ -1941,7 +2045,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                         args.local_only, args.retries, args.timeout_s, sectors_override,
                         config_path=args.config,
                         use_latest_dv=args.use_latest_dv,
-                        nproc=args.nproc)
+                        nproc=args.nproc,
+                        resume=args.resume)
 
     if args.dry_run:
         print("PLAN: %d job(s) from %d row(s); nproc=%d" % (len(tasks), len(rows), args.nproc))
