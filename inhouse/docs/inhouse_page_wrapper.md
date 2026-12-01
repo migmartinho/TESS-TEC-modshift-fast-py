@@ -203,6 +203,7 @@ Key options:
 | `--timeout-s`  | 1800             | per-job wall timeout                                       |
 | `--timing`     | off              | report the per-stage wall times (conditioning / trapezoid fit / page render) in `summary.json` and print a cost-centre table across the batch |
 | `--dry-run`    | off              | parse + group + print the plan; run nothing                |
+| `--resume`     | off              | resume an (interrupted) batch: a job whose outputs are already **complete** on disk (both detrends settled — a page `.pdf` *or* its own `<stem>.declined.json`, for each of `alt`/`med`) is re-derived from those on-disk facts and **not re-run**; incomplete jobs (a page missing with no decline record, e.g. killed mid-run) still run.  Use the **same `--csv` and `--workdir`** as the original launch; the final `summary.json` / `summary.md` / `run.config.yaml` / `modshift_stats.csv` then cover the whole batch (resumed + re-run).  Resumed records carry `resumed_from_disk: true` and `wall_s: null` (no run to time), and their `dv_xml` / `dvt_fits` columns in the stats CSV are left blank (the products were not re-resolved) — the 15 per-page statistics are read from the on-disk `.stats.json` and are fully populated. |
 
 Exit code: 0 if every job produced its pages **or was declined** (a
 legitimate no‑page, counted in `n_declined`), 1 if any job failed

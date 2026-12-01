@@ -10,6 +10,60 @@ disallowed (AGENTS.md).
 
 ---
 
+## 2026‑12‑01
+
+### `--resume`: resume an interrupted batch from its on-disk outputs
+
+*After the 2026‑11‑30 S105 run was cut short by a compute-node outage
+(761 of 762 TCEs paged on disk, but the batch died before writing its
+`summary.json` / `summary.md` / `run.config.yaml` / `modshift_stats.csv`),
+there was no way to "finish" the run: a plain re-run would re-execute all 762
+jobs. `--resume` adds that path, and is reusable for any future interrupted
+batch.*
+- **Wrapper (`inhouse/inhouse_page_wrapper.py`):**
+  - New CLI flag `--resume` (threaded `main → group_tasks → task → run_one_page`).
+  - New `_resume_result_from_disk(...)`: a job is **complete on disk** when
+    BOTH detrends are settled — for each of `alt`/`med` the job folder holds a
+    page `.pdf` or that page's own `<stem>.declined.json`.  A complete job is
+    re-derived from those disk facts and **skipped** (no setup, no driver); an
+    incomplete job (a page missing with no decline record, e.g. killed mid-run)
+    falls through and is re-run.  Status follows the usual rules
+    (`ok` when ≥1 page, `declined` otherwise); per-page reasons are read from
+    the decline records.
+  - Resumed records carry `resumed_from_disk: true` and `wall_s: null` (there
+    was no run to time).  Their `stats` map still points at the on-disk
+    `.stats.json` so `modshift_stats.csv` carries the full 15 per-page
+    statistics for them (their `dv_xml` / `dvt_fits` columns are left blank —
+    the products were not re-resolved; an honest provenance gap, consistent
+    with the existing "empty on LC fallback" convention).
+  - `_report_one` no longer formats a `None` wall time.
+- **Report (`inhouse/modshift_run_report.py`):** wall-time averages now exclude
+  `null`-wall (resumed) jobs instead of counting them as `0`; a new line surfaces
+  how many jobs were resumed from pre-existing outputs; the per-job table prints
+  `-` for a null wall time.
+- **Tests (`tests/agent/s105_resume_20261130/`):**
+  - `test_resume_classification.py` — classifies the **real** 762-TCE S105 run
+    (758 complete→skip, exactly the 4 incomplete→re-run; asserts the re-run set
+    and the ok/declined partition).  PASS.
+  - `test_resume_e2e.py` — synthetic offline end-to-end over 5 states
+    (both-ok / one-page-declined / all-declined / incomplete / empty): asserts
+    the re-derivation, the fall-through re-run, the `resumed_from_disk`
+    marker, the null wall time, the resumed-jobs note in `summary.md`, and the
+    full stats-CSV rows from on-disk `.stats.json`.  ALL OK.
+- **Docs:** `--resume` added to `README.md`, `docs/running_inhouse_pipeline.md`,
+  and `docs/inhouse_page_wrapper.md` §3 (options table).
+- Forward-looking: existing `runs/…` folders are untouched; a resumed run writes
+  its combined final artifacts into the same workdir as the interrupted one.
+
+### Fix: `--fits-dir` values were silently dropped by the worker
+
+*While wiring `--resume`, found that `group_tasks` stored the user's
+`--fits-dir` list under the key `fits_dirs2`, but `run_one_page` read
+`task["fits_dirs"]` — so user-supplied DVT/FITS directories were **not
+forwarded to the driver** (only the MAST cache path was used). No code read the
+`fits_dirs2` key, so the extra dirs were dead on arrival. Renamed the key to
+`fits_dirs`; the user dirs are now searched (before MAST) as intended.*
+
 ## 2026‑11‑30
 
 ### `run.config.yaml` now carries the CLI invocation

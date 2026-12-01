@@ -151,7 +151,11 @@ Key options (full table in `inhouse_page_wrapper.md` §3): `--xml-dir` /
 `--sectors`, `--local-only`, `--retries`, `--timeout-s` (per-job wall
 timeout, default 1800 s), `--label`, `--timing` (per-stage wall times in
 `summary.json` + a batch cost-centre table), `--config` (a tunable-parameter
-file — see below), `--dry-run`.
+file — see below), `--dry-run`, and `--resume` (resume an interrupted batch:
+already-complete jobs — each detrend settled into a page or its own decline
+record — are re-derived from disk and not re-run, so the final `summary.json`
+/ `summary.md` / `run.config.yaml` / `modshift_stats.csv` cover the whole batch
+again; incomplete jobs still run; see `inhouse_page_wrapper.md` §3).
 
 **Tunable parameters (`inhouse/config.yaml`).** Every decision the engine makes
 that is **not** forced by the input data — the statistical-test red-flag
