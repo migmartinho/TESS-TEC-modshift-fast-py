@@ -1931,12 +1931,24 @@ def _draw_table(ax: plt.Axes, full: dict[str, Any], label: str) -> None:
                 fontsize=9.5, ha="center", va="center", color=col)
     base_legend = ("red = flagged    \u2020 = not run "
                    "(0.0 shown; stat did not apply here)")
-    deg = _degenerate_difference_note(full)
-    if deg is not None:
-        base_legend += "    " + deg + " (its partner was not found)"
     ax.text(1.0, 1.02, base_legend,
             transform=ax.transAxes, fontsize=8,
             ha="right", va="bottom", color="dimgray")
+    # The degenerate-difference clause is kept on ITS OWN stacked line: the
+    # joined single line is wider than the page and its left end (which would
+    # include "red = flagged") clips off the left page edge (discovered by
+    # span extraction on the TIC 61724376 S105 re-render, 2026-12-02).
+    deg = _degenerate_difference_note(full)
+    if deg is not None:
+        # Offset of one text line of the 8pt font, expressed in axes
+        # fractions (NOT display points -- composing an offset in display
+        # space onto transAxes applies it in axes units and flies off-page).
+        box = ax.get_window_extent()
+        line_px = 1.2 * 8 * ax.figure.dpi / 72.0
+        dy_frac = line_px / box.height if box.height > 0 else 0.3
+        ax.text(1.0, 1.02 + dy_frac, deg,
+                transform=ax.transAxes, fontsize=8,
+                ha="right", va="bottom", color="dimgray")
 
 
 def _draw_full(ax: plt.Axes, kp: np.ndarray, kf: np.ndarray,

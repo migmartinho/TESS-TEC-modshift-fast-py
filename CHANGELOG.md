@@ -41,8 +41,9 @@ all** (`Sig(Ter)=Sig(Pos)=0†`, panels blank), so `Sec−Ter = Sec−Pos ≡ SI
   2026-12-02):**
   - page legend: `modshift_page.py::_degenerate_difference_note` adds the
     exact reduction to the stats-box legend on pages with a daggered
-    partner (state-specific; e.g. alt → "Pri-Ter, Pri-Pos = SIG(pri);
-    Sec-Ter, Sec-Pos = SIG(sec)");
+    partner, on its own line stacked above the base legend (state-specific;
+    e.g. alt → "daggered difference cells equal the found term:
+    Pri-Ter, Pri-Pos = SIG(pri); Sec-Ter, Sec-Pos = SIG(sec)");
   - docs: `modshift_page.md` new §6.1 + `stat_tests.md` Notes bullet;
   - batch report: `modshift_run_report.py` Jobs-table note appends
     "<det>: <cells> flagged (degenerate: partner not found)".
