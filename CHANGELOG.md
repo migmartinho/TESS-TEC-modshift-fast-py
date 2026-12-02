@@ -10,6 +10,37 @@ disallowed (AGENTS.md).
 
 ---
 
+## 2026‑12‑02
+
+### Parity run + case study: TCE 0000000061724376-1 S105 (the "daggered difference-cell" state)
+
+*Owner-requested TEC-pipeline run to compare against the inhouse port for the
+case where Secondary is found but Tertiary and Positive are **not found at
+all** (`Sig(Ter)=Sig(Pos)=0†`, panels blank), so `Sec−Ter = Sec−Pos ≡ SIG(sec)`.*
+- **TEC run (reference):** `code/tec_chain_wrapper.py` on the single row
+  `data/tec_61724376_s105.csv` (products from `_mastrace_cache`, dvnum
+  `01146`) → `runs/tec_61724376_s105_20261202/` (93.4 s, 1/1 ok, flux-triage
+  `p1 PASS`, `p2/p3 AltDetFail` → genuine TEC veto, no page for p2/p3).
+- **Verdict vs the inhouse S105 batch page (11-30-2026 run):** statistics
+  agree (alt page: `Sec` 2.2921 vs 2.3178 = 1.1 %, `Pri` 1316.68 vs 1320.35
+  = 0.28 %, OE/DMM/FA within ≤0.3 %; med page near last-digit; TAT 2.8 % =
+  fit-basin class), **the flagged-cell sets are identical**
+  (`{Sec−Ter, Sec−Pos, Odd-Evn}` on both pages of both engines) and the
+  **blank-panel sets are identical** (alt: Sec only; med: Sec+Ter; Pos blank).
+  The degenerate `Sec−*` red cells are therefore TEC's own behavior, not a
+  port effect. Full tables + commands:
+  `inhouse/docs/iterations/comparison_TIC61724376_S105_20261202.md`.
+- **Note (node artifact, not a parity issue):** this node's gnuplot (5.4.3)
+  default color sequence is ordered differently from the production one, so locally
+  generated TEC pages render **flagged = dark violet (`lt 1`), normal = red
+  (`lt 7`)** — the inverse of the production/inhouse "red = flagged"
+  convention. Same cell sets, same values; display-only.
+- New test aids under `tests/agent/panel_presence/` (panel ink-density
+  presence check; red/violet flagged-cell readers for inhouse and TEC PDFs).
+- Pending owner decision: page-clarity wording for the degenerate `Sec−*`
+  cells (the inhouse legend already says `† = not run`; proposed one-line
+  extension for `Sec−Ter/Sec−Pos` ≡ `SIG(sec)` — see the case-study doc).
+
 ## 2026‑12‑01
 
 ### `--resume`: resume an interrupted batch from its on-disk outputs
