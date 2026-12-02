@@ -478,6 +478,42 @@ secured”; **red on Sec/Ter/Pos** = “there is another significant feature”
 features are (or are not) consistent”; red on Odd‑Evn/DMM/Shape/TAT =
 “the signal is self‑inconsistent”.
 
+### 6.1 Difference cells when a partner event was not found (dagger)
+
+When the shift scan finds **no** point outside the widened Pri/Sec band for
+the tertiary (4×T14) or the positive peak (6×T14) — i.e. the light curve
+has no out‑of‑transit candidate there — that event is **absent**, not merely
+weak: its χ² sentinel is replaced by the χ² median, so `SIG = 0` and the
+zoom panel is omitted (both engines: C++ `modshift.cpp` L849‑855, L1155,
+L1178 ⇔ `_do_shift` in `modshift_page.py`). The port marks such a zero with
+a dagger **`0†`** (“not run — not a measured zero”; TEC prints a plain 0).
+
+The four difference cells are always plain subtractions of the
+noise‑normalised significances (`Sec−Ter = SIG(sec) − SIG(ter)` etc., computed
+*after* the zero‑fill), so in that state they **degenerate to the surviving
+term**:
+
+| daggered partner | degenerate cells |
+|---|---|
+| `Ter = 0†` | `Sec−Ter = SIG(sec)`, `Pri−Ter = SIG(pri)` |
+| `Pos = 0†` | `Sec−Pos = SIG(sec)`, `Pri−Pos = SIG(pri)` |
+| `Sec = 0†` | `Sec−Ter = −SIG(ter)`, `Sec−Pos = −SIG(pos)` |
+
+Consequently a **red** `Sec−Ter` / `Sec−Pos` in that state only restates
+“SIG(sec) clears FA2” (a genuine, but *degenerate* signal of a secondary
+feature) — it is *not* evidence that the secondary is “much stronger than
+the tertiary”.  The inhouse legend under the table carries the exact
+reduction for the page when it applies
+(“daggered difference cells equal the found term: …”), and the batch
+`summary.md` marks such jobs accordingly.
+
+Worked reference (parity‑verified 2026‑12‑02 against a TEC chain run,
+`inhouse/docs/iterations/comparison_TIC61724376_S105_20261202.md`):
+TCE `0000000061724376-1` S105, 2‑min, alt page — `SIG(sec) = 2.3178`
+(unflagged: 2.32/FRed < FA1), `Ter = 0†`, `Pos = 0†`, `FA2 = 1.4636`, so
+`Sec−Ter = Sec−Pos = 2.3178 > FA2` → **both cells red on both engines**,
+identically flagged, with the same (blank) Ter/Pos panels.
+
 For TOI‑3530 (this run, canonical DV‑XML seeds): the primary is strong
 (`Pri 40.8 / 41.4` on alt / med; **not flagged**: `sigpri/FRed` = 36–37 ≫ FA1),
 while a **significant secondary** at phase ≈ 0.50 is flagged on both pages

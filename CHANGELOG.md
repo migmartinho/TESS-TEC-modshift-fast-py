@@ -37,9 +37,17 @@ all** (`Sig(Ter)=Sig(Pos)=0†`, panels blank), so `Sec−Ter = Sec−Pos ≡ SI
   convention. Same cell sets, same values; display-only.
 - New test aids under `tests/agent/panel_presence/` (panel ink-density
   presence check; red/violet flagged-cell readers for inhouse and TEC PDFs).
-- Pending owner decision: page-clarity wording for the degenerate `Sec−*`
-  cells (the inhouse legend already says `† = not run`; proposed one-line
-  extension for `Sec−Ter/Sec−Pos` ≡ `SIG(sec)` — see the case-study doc).
+- **Clarity of the degenerate `Sec−*` cells (owner-requested, implemented
+  2026-12-02):**
+  - page legend: `modshift_page.py::_degenerate_difference_note` adds the
+    exact reduction to the stats-box legend on pages with a daggered
+    partner (state-specific; e.g. alt → "Pri-Ter, Pri-Pos = SIG(pri);
+    Sec-Ter, Sec-Pos = SIG(sec)");
+  - docs: `modshift_page.md` new §6.1 + `stat_tests.md` Notes bullet;
+  - batch report: `modshift_run_report.py` Jobs-table note appends
+    "<det>: <cells> flagged (degenerate: partner not found)".
+  - verification: stats/flags/fit of a one-TCE re-run byte-identical to the
+    11-30 batch outputs (display-only change); P3 battery ALL PASS.
 
 ## 2026‑12‑01
 

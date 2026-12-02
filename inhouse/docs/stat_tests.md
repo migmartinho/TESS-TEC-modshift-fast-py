@@ -60,6 +60,14 @@ Notes:
   difference from a reference feature) that clears the appropriate false‑alarm
   threshold is highlighted (TEC colors labels red/green against FA1/FA2,
   `L984-1006`).
+- **Degenerate difference cells.** When a partner event was *not found at
+  all* (no out‑of‑band candidate point), its chi2 sentinel is zero‑filled
+  against the median (`L849-855`) so `SIG = 0` (not a measured zero — the
+  port marks it `0†`). The difference is then `other − 0` (or `0 − other`),
+  i.e. **the cell equals the surviving term** and its red flag only restates
+  that the found term clears FA2 — it is not a comparison between real
+  features (e.g. `Sec−Ter = Sec−Pos = SIG(sec)` when Ter & Pos are absent).
+  See `inhouse/docs/modshift_page.md` §6.1 for the worked reference case.
 - **Pri is sensitive to the epoch**: `tdepth` samples the model at the data
   point *closest to phase 0* (`L551-560`); if that nearest point is an
   out-of-transit point (possible when the epoch is slightly off, or under a
