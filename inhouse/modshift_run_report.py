@@ -21,13 +21,16 @@ report is the first thing an operator should read after a batch:
    driver failure, other);
 5. **Jobs** — one row per TCE (status, wall time, output directory
    relative to the run dir, and a short note: pages / decline reason /
-   error).
+   error / degenerate red flags — a difference cell flagged although its
+   partner significance was never found (``e.g. Sec-Ter, Sec-Pos flagged
+   (degenerate: partner not found)``).
 
 Standard library only; the inputs are the batch's ``results`` and
 ``run_meta`` dicts exactly as written into ``summary.json``.
 """
 from __future__ import annotations
 
+import json
 import os
 import statistics
 from typing import Any, Dict, List, Mapping, Optional, Sequence
@@ -74,6 +77,44 @@ def _counts_by(results: Sequence[Mapping[str, Any]],
             continue
         acc[k] = acc.get(k, 0) + 1
     return sorted(acc.items(), key=lambda kv: (-kv[1], kv[0]))
+
+
+def _degenerate_flags(stats_json_path: str) -> List[str]:
+    """Degenerate red flags in a page's stats file.
+
+    A difference cell (Pri-Ter, Pri-Pos, Sec-Ter, Sec-Pos) is *degenerate*
+    when it is flagged red although its partner significance was never
+    found (zero-filled, ``na_sig*`` = True — printed ``0†`` on the page):
+    the flag then only restates that the *found* term clears FA2, so the
+    job row gets an explanatory note (e.g.
+    ``Sec-Ter, Sec-Pos flagged (degenerate: partner not found)``).
+
+    Parameters
+    ----------
+    stats_json_path : str
+        The page's ``.stats.json`` (``<tic>_<pn>..._{alt,med}.stats.json``).
+
+    Returns
+    -------
+    list of str
+        Degenerate cell names in the page's own order (``[]`` when the
+        file is unreadable or shows no degenerate flags).
+    """
+    try:
+        with open(stats_json_path, "r") as fh:
+            d = json.load(fh)
+    except Exception:
+        return []
+    fl = d.get("flags") or {}
+    st = d.get("stats") or {}
+    pairs = (("Pri-Ter", "na_sigter"), ("Pri-Pos", "na_sigpos"),
+             ("Sec-Ter", "na_sigter"), ("Sec-Pos", "na_sigpos"),
+             ("Sec-Ter", "na_sigsec"), ("Sec-Pos", "na_sigsec"))
+    out: List[str] = []
+    for cell, nk in pairs:
+        if fl.get(cell) and st.get(nk) and cell not in out:
+            out.append(cell)
+    return out
 
 
 def render_run_report(results: Sequence[Mapping[str, Any]],
@@ -329,11 +370,19 @@ def render_run_report(results: Sequence[Mapping[str, Any]],
             except ValueError:
                 rel = out
         ps = r.get("page_status") or {}
+        stats_by_det = r.get("stats") or {}
         if r.get("status") == "ok":
             note = "%d page(s)" % len(r.get("pages", []) or [])
             for det in ("alt", "med"):
                 if ps.get(det) == "declined":
                     note += "; %s declined" % det
+                    continue
+                deg = _degenerate_flags(
+                    stats_by_det.get(det) or "") if stats_by_det.get(det) \
+                    else []
+                if deg:
+                    note += ("; %s: %s flagged (degenerate: partner not "
+                             "found)" % (det, ", ".join(deg)))
         elif r.get("status") == "declined":
             note = "declined: %s" % str(
                 r.get("decline_reason") or "-")[:90]

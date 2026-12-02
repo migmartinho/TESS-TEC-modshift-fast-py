@@ -1840,6 +1840,53 @@ def _render(full: dict[str, Any], M: dict[str, Any], Tat: dict[str, Any],
     plt.close(fig)
 
 
+def _degenerate_difference_note(full: dict[str, Any]) -> str | None:
+    """Legend clause for difference cells paired with a "not found" (daggered)
+    significance.
+
+    The cells are always plain subtractions of the (noise-normalised)
+    significances, e.g. ``Sec-Ter = SIG(sec) - SIG(ter)``; when the partner
+    was never found (its SIG is the zeroed "0" that carries the dagger, i.e.
+    *not applicable*, not a measured zero) the cell degenerates to the
+    surviving term:
+
+    - ``na_sigter`` -> ``Pri-Ter = SIG(pri)``, ``Sec-Ter = SIG(sec)``
+    - ``na_sigpos`` -> ``Pri-Pos = SIG(pri)``, ``Sec-Pos = SIG(sec)``
+    - ``na_sigsec`` -> ``Sec-Ter = -SIG(ter)``, ``Sec-Pos = -SIG(pos)``
+    - both partners daggered -> ``0 - 0 = 0`` (nothing to explain; skipped)
+
+    A red flag on such a cell therefore just restates that the *found* term
+    clears the FA2 threshold — it is not evidence about a comparison between
+    real features.  Returns the legend clause, or None when no difference
+    cell is degenerate (legend unchanged).
+    """
+    na = {k: bool(full.get(k, False))
+          for k in ("na_sigpri", "na_sigsec", "na_sigter", "na_sigpos")}
+    if not any(na.values()):
+        return None
+    terms = {
+        "Pri-Ter": ("na_sigpri", "na_sigter"),
+        "Pri-Pos": ("na_sigpri", "na_sigpos"),
+        "Sec-Ter": ("na_sigsec", "na_sigter"),
+        "Sec-Pos": ("na_sigsec", "na_sigpos"),
+    }
+    name = {"na_sigpri": "SIG(pri)", "na_sigsec": "SIG(sec)",
+            "na_sigter": "SIG(ter)", "na_sigpos": "SIG(pos)"}
+    groups: dict[str, list[str]] = {}
+    for cell, (a, b) in terms.items():
+        if na[a] and na[b]:
+            continue                              # 0 - 0 = 0: trivial
+        if na[b] and not na[a]:
+            groups.setdefault(name[a], []).append(cell)
+        elif na[a] and not na[b]:
+            groups.setdefault("-" + name[b], []).append(cell)
+    if not groups:
+        return None
+    return ("daggered difference cells equal the found term: " +
+            "; ".join(", ".join(cells) + " = " + rhs
+                      for rhs, cells in groups.items()))
+
+
 def _draw_table(ax: plt.Axes, full: dict[str, Any], label: str) -> None:
     """TEC's statistics box (PLOT L936-1024): outer border, one horizontal
     separator between the statistics NAMES (top row) and their VALUES (bottom
@@ -1882,8 +1929,12 @@ def _draw_table(ax: plt.Axes, full: dict[str, Any], label: str) -> None:
                 ha="center", va="center")
         ax.text(x0 + 0.5 / n, 0.25, txt, transform=ax.transAxes,
                 fontsize=9.5, ha="center", va="center", color=col)
-    ax.text(1.0, 1.02,
-            "red = flagged    \u2020 = not run (0.0 shown; stat did not apply here)",
+    base_legend = ("red = flagged    \u2020 = not run "
+                   "(0.0 shown; stat did not apply here)")
+    deg = _degenerate_difference_note(full)
+    if deg is not None:
+        base_legend += "    " + deg + " (its partner was not found)"
+    ax.text(1.0, 1.02, base_legend,
             transform=ax.transAxes, fontsize=8,
             ha="right", va="bottom", color="dimgray")
 
