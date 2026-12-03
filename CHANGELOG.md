@@ -38,12 +38,23 @@ all** (`Sig(Ter)=Sig(Pos)=0†`, panels blank), so `Sec−Ter = Sec−Pos ≡ SI
 - New test aids under `tests/agent/panel_presence/` (panel ink-density
   presence check; red/violet flagged-cell readers for inhouse and TEC PDFs).
 - **Clarity of the degenerate `Sec−*` cells (owner-requested, implemented
-  2026-12-02):**
-  - page legend: `modshift_page.py::_degenerate_difference_note` adds the
-    exact reduction to the stats-box legend on pages with a daggered
-    partner, on its own line stacked above the base legend (state-specific;
-    e.g. alt → "daggered difference cells equal the found term:
-    Pri-Ter, Pri-Pos = SIG(pri); Sec-Ter, Sec-Pos = SIG(sec)");
+  2026-12-02, revised 2026-12-03):**
+  - page legend: `modshift_page.py::_degenerate_difference_note` +
+    `_draw_table` show TWO stacked lines above the base legend when a page
+    has a daggered partner, state-specific; straightened wording
+    (2026-12-03, "equal the found term" was unclear) — e.g. alt:
+    "Some difference statistics were computed with daggered (0†, not-run)
+    partners, so each equals the other value alone:" +
+    "Pri-Ter = SIG(pri)    Pri-Pos = SIG(pri)    Sec-Ter = SIG(sec)
+    Sec-Pos = SIG(sec)"; non-daggered pages show only the base line
+    (negative test TCE 0000000007151484-1 S105).
+  - table crowding (2026-12-03): the 15 equal columns were wider than
+    "Odd-Evn"/"Sec-Pos" at the base font, so those headers overlapped the
+    dividers; `_fit_font` now auto-fits each cell's font to its column
+    (Odd-Evn → ~7.1 pt, Sec-Pos → ~8.1 pt here; rest unchanged). TEC avoids
+    this with wider right-half columns (`a/b/c/d` geometry). Verified: all
+    30 table cells fit strictly within their columns on both re-rendered
+    pages.
   - docs: `modshift_page.md` new §6.1 + `stat_tests.md` Notes bullet;
   - batch report: `modshift_run_report.py` Jobs-table note appends
     "<det>: <cells> flagged (degenerate: partner not found)".

@@ -1840,25 +1840,22 @@ def _render(full: dict[str, Any], M: dict[str, Any], Tat: dict[str, Any],
     plt.close(fig)
 
 
-def _degenerate_difference_note(full: dict[str, Any]) -> str | None:
-    """Legend clause for difference cells paired with a "not found" (daggered)
-    significance.
+def _degenerate_difference_note(full: dict[str, Any]) -> tuple[str, str] | None:
+    """Two-line legend note for difference cells computed with a "not found"
+    (daggered) partner, or None when no difference cell is in that state.
 
-    The cells are always plain subtractions of the (noise-normalised)
-    significances, e.g. ``Sec-Ter = SIG(sec) - SIG(ter)``; when the partner
-    was never found (its SIG is the zeroed "0" that carries the dagger, i.e.
-    *not applicable*, not a measured zero) the cell degenerates to the
-    surviving term:
+    The difference cells are plain subtractions of the noise-normalised
+    significances, e.g. ``Sec-Ter = SIG(sec) - SIG(ter)``.  When a partner
+    was never found, its SIG is the zero that carries the dagger (not a
+    measured zero), so the cell is just the other value alone:
 
     - ``na_sigter`` -> ``Pri-Ter = SIG(pri)``, ``Sec-Ter = SIG(sec)``
     - ``na_sigpos`` -> ``Pri-Pos = SIG(pri)``, ``Sec-Pos = SIG(sec)``
     - ``na_sigsec`` -> ``Sec-Ter = -SIG(ter)``, ``Sec-Pos = -SIG(pos)``
     - both partners daggered -> ``0 - 0 = 0`` (nothing to explain; skipped)
 
-    A red flag on such a cell therefore just restates that the *found* term
-    clears the FA2 threshold — it is not evidence about a comparison between
-    real features.  Returns the legend clause, or None when no difference
-    cell is degenerate (legend unchanged).
+    Returns ``(explanation, reduction)`` as two separate legend lines
+    (kept short so neither line overruns the page width).
     """
     na = {k: bool(full.get(k, False))
           for k in ("na_sigpri", "na_sigsec", "na_sigter", "na_sigpos")}
@@ -1872,19 +1869,46 @@ def _degenerate_difference_note(full: dict[str, Any]) -> str | None:
     }
     name = {"na_sigpri": "SIG(pri)", "na_sigsec": "SIG(sec)",
             "na_sigter": "SIG(ter)", "na_sigpos": "SIG(pos)"}
-    groups: dict[str, list[str]] = {}
+    cells: list[tuple[str, str]] = []
     for cell, (a, b) in terms.items():
         if na[a] and na[b]:
             continue                              # 0 - 0 = 0: trivial
-        if na[b] and not na[a]:
-            groups.setdefault(name[a], []).append(cell)
-        elif na[a] and not na[b]:
-            groups.setdefault("-" + name[b], []).append(cell)
-    if not groups:
+        if na[a] and not na[b]:
+            cells.append((cell, "-" + name[b]))
+        elif na[b]:
+            cells.append((cell, name[a]))
+    if not cells:
         return None
-    return ("daggered difference cells equal the found term: " +
-            "; ".join(", ".join(cells) + " = " + rhs
-                      for rhs, cells in groups.items()))
+    explanation = ("Some difference statistics were computed with daggered "
+                   "(0\u2020, not-run) partners, so each equals the other "
+                   "value alone:")
+    return explanation, "    ".join("%s = %s" % cl for cl in cells)
+
+
+def _fit_font(fig: plt.Figure, text: str, base: float,
+              maxw: float, floor: float = 5.0) -> float:
+    """Largest font size (at most ``base``) at which ``text`` fits within
+    ``maxw`` display pixels.
+
+    Text width scales linearly with font size, so the answer is
+    ``base * maxw / width_at_base`` (clamped to ``floor`` when even the floor
+    is wider -- in practice unreachable for the short table cells).
+    Used so no table label can spill into the neighbouring column and touch
+    the dividers (the tight 15-column layout, e.g. "Odd-Evn" is wider
+    than its column at the base font size; TEC avoids it with wider
+    right-half columns, modshift.cpp a/b/c/d geometry).
+
+    Measured with the Agg canvas's (cached) renderer directly -- NOT via
+    ``draw_idle`` (a full canvas draw) and NOT with ``visible=False``
+    (invisible text reports a degenerate ~1px extent in this matplotlib).
+    """
+    renderer = fig.canvas.get_renderer()
+    t = fig.text(0.0, 0.0, text, fontsize=base)
+    w = t.get_window_extent(renderer).width
+    t.remove()
+    if w <= maxw:
+        return base
+    return max(base * maxw / w, floor)
 
 
 def _draw_table(ax: plt.Axes, full: dict[str, Any], label: str) -> None:
@@ -1917,6 +1941,11 @@ def _draw_table(ax: plt.Axes, full: dict[str, Any], label: str) -> None:
                 color="k", lw=LW, clip_on=False)
     ax.plot([0.0, 1.0], [0.5, 0.5], transform=ax.transAxes,
             color="k", lw=LW, clip_on=False)    # name/value separator
+    box = ax.get_window_extent()
+    col_w = box.width / n
+    margin = max(1.5, 0.04 * col_w)       # clearance from the column dividers
+    maxw = col_w - 2.0 * margin
+    fig = ax.figure
     for c in range(n):
         x0 = c / n
         col = "red" if flags.get(cols[c], False) else "k"
@@ -1925,28 +1954,39 @@ def _draw_table(ax: plt.Axes, full: dict[str, Any], label: str) -> None:
         # 0.0 means "not applicable", not a measured zero (value unchanged).
         if vals[c] == 0 and full.get(na_by_col.get(cols[c], ""), False):
             txt = txt + " \u2020"
-        ax.text(x0 + 0.5 / n, 0.75, cols[c], transform=ax.transAxes, fontsize=8.5,
+        # auto-fit the cell font so no label spills into the neighbouring
+        # column (the 15 equal columns are tight -- e.g. "Odd-Evn" is wider
+        # than its column at the base font size; TEC avoids it with wider
+        # right-half columns, modshift.cpp a/b/c/d geometry).
+        ax.text(x0 + 0.5 / n, 0.75, cols[c], transform=ax.transAxes,
+                fontsize=_fit_font(fig, cols[c], 8.5, maxw),
                 ha="center", va="center")
         ax.text(x0 + 0.5 / n, 0.25, txt, transform=ax.transAxes,
-                fontsize=9.5, ha="center", va="center", color=col)
+                fontsize=_fit_font(fig, txt, 9.5, maxw),
+                ha="center", va="center", color=col)
     base_legend = ("red = flagged    \u2020 = not run "
                    "(0.0 shown; stat did not apply here)")
     ax.text(1.0, 1.02, base_legend,
             transform=ax.transAxes, fontsize=8,
             ha="right", va="bottom", color="dimgray")
-    # The degenerate-difference clause is kept on ITS OWN stacked line: the
-    # joined single line is wider than the page and its left end (which would
-    # include "red = flagged") clips off the left page edge (discovered by
-    # span extraction on the TIC 61724376 S105 re-render, 2026-12-02).
+    # The degenerate-difference note sits on ITS OWN two lines above the base
+    # legend: a joined single line is wider than the page and its left end
+    # (which would include "red = flagged") clips off the left page edge
+    # (discovered by span extraction on the TIC 61724376 S105 re-renders,
+    # 2026-12-02).
     deg = _degenerate_difference_note(full)
     if deg is not None:
+        explanation, reduction = deg
         # Offset of one text line of the 8pt font, expressed in axes
         # fractions (NOT display points -- composing an offset in display
         # space onto transAxes applies it in axes units and flies off-page).
-        box = ax.get_window_extent()
         line_px = 1.2 * 8 * ax.figure.dpi / 72.0
         dy_frac = line_px / box.height if box.height > 0 else 0.3
-        ax.text(1.0, 1.02 + dy_frac, deg,
+        # Reading order top -> bottom: explanation, its reduction, base legend.
+        ax.text(1.0, 1.02 + 2.0 * dy_frac, explanation,
+                transform=ax.transAxes, fontsize=8,
+                ha="right", va="bottom", color="dimgray")
+        ax.text(1.0, 1.02 + dy_frac, reduction,
                 transform=ax.transAxes, fontsize=8,
                 ha="right", va="bottom", color="dimgray")
 
