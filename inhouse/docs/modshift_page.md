@@ -502,9 +502,10 @@ term**:
 Consequently a **red** `Sec−Ter` / `Sec−Pos` in that state only restates
 “SIG(sec) clears FA2” (a genuine, but *degenerate* signal of a secondary
 feature) — it is *not* evidence that the secondary is “much stronger than
-the tertiary”.  The inhouse legend under the table carries the exact
-reduction for the page when it applies
-(“daggered difference cells equal the found term: …”), and the batch
+the tertiary”.  When the state applies, the inhouse legend above the table
+carries a plain-English note plus the exact per-cell reduction, e.g. the two
+lines “Some difference statistics were computed with daggered (0†, not-run)
+partners, so each equals the other value alone:” / “Pri-Ter = SIG(pri)   Sec-Ter = SIG(sec) …”, and the batch
 `summary.md` marks such jobs accordingly.
 
 Worked reference (parity‑verified 2026‑12‑02 against a TEC chain run,
