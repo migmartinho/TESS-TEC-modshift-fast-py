@@ -1840,49 +1840,29 @@ def _render(full: dict[str, Any], M: dict[str, Any], Tat: dict[str, Any],
     plt.close(fig)
 
 
-def _degenerate_difference_note(full: dict[str, Any]) -> tuple[str, str] | None:
-    """Two-line legend note for difference cells computed with a "not found"
-    (daggered) partner, or None when no difference cell is in that state.
+DIFF_CELL_PARTNERS = {
+    "Pri-Ter": ("na_sigpri", "na_sigter"),
+    "Pri-Pos": ("na_sigpri", "na_sigpos"),
+    "Sec-Ter": ("na_sigsec", "na_sigter"),
+    "Sec-Pos": ("na_sigsec", "na_sigpos"),
+}
+
+
+def _degenerate_difference_cells(full: dict[str, Any]) -> list[str]:
+    """Difference cells computed with a "not run" (daggered) partner.
 
     The difference cells are plain subtractions of the noise-normalised
-    significances, e.g. ``Sec-Ter = SIG(sec) - SIG(ter)``.  When a partner
-    was never found, its SIG is the zero that carries the dagger (not a
-    measured zero), so the cell is just the other value alone:
-
-    - ``na_sigter`` -> ``Pri-Ter = SIG(pri)``, ``Sec-Ter = SIG(sec)``
-    - ``na_sigpos`` -> ``Pri-Pos = SIG(pri)``, ``Sec-Pos = SIG(sec)``
-    - ``na_sigsec`` -> ``Sec-Ter = -SIG(ter)``, ``Sec-Pos = -SIG(pos)``
-    - both partners daggered -> ``0 - 0 = 0`` (nothing to explain; skipped)
-
-    Returns ``(explanation, reduction)`` as two separate legend lines
-    (kept short so neither line overruns the page width).
+    significances, e.g. ``Sec-Ter = SIG(sec) - SIG(ter)``.  A partner that
+    was never found contributes the sentinel zero shown as ``0\u2020``
+    ("not applicable", not a measured zero), so its cell is computed with a
+    daggered partner even though the arithmetic itself is well defined
+    (e.g. ``Sec-Ter = SIG(sec) - 0``).  The page marks those cells with a
+    ``*`` (a symbol distinct from the partner's ``\u2020``) and the legend
+    defines it; a cell with BOTH partners daggered is ``0 - 0 = 0`` and is
+    marked too (it still was computed with not-run partners).
     """
-    na = {k: bool(full.get(k, False))
-          for k in ("na_sigpri", "na_sigsec", "na_sigter", "na_sigpos")}
-    if not any(na.values()):
-        return None
-    terms = {
-        "Pri-Ter": ("na_sigpri", "na_sigter"),
-        "Pri-Pos": ("na_sigpri", "na_sigpos"),
-        "Sec-Ter": ("na_sigsec", "na_sigter"),
-        "Sec-Pos": ("na_sigsec", "na_sigpos"),
-    }
-    name = {"na_sigpri": "SIG(pri)", "na_sigsec": "SIG(sec)",
-            "na_sigter": "SIG(ter)", "na_sigpos": "SIG(pos)"}
-    cells: list[tuple[str, str]] = []
-    for cell, (a, b) in terms.items():
-        if na[a] and na[b]:
-            continue                              # 0 - 0 = 0: trivial
-        if na[a] and not na[b]:
-            cells.append((cell, "-" + name[b]))
-        elif na[b]:
-            cells.append((cell, name[a]))
-    if not cells:
-        return None
-    explanation = ("Some difference statistics were computed with daggered "
-                   "(0\u2020, not-run) partners, so each equals the other "
-                   "value alone:")
-    return explanation, "    ".join("%s = %s" % cl for cl in cells)
+    return [cell for cell, (a, b) in DIFF_CELL_PARTNERS.items()
+            if full.get(a, False) or full.get(b, False)]
 
 
 def _fit_font(fig: plt.Figure, text: str, base: float,
@@ -1920,6 +1900,9 @@ def _draw_table(ax: plt.Axes, full: dict[str, Any], label: str) -> None:
     measured zero) is rendered as ``0`` with a dagger ``†``; the meaning of the
     dagger is a second legend entry alongside ``red = flagged`` (the value is
     left unchanged -- the dagger only overlays a meaning, like the red colour).
+    A difference cell computed with a daggered (not-run) partner is marked
+    with an asterisk ``*`` (``Sec-Ter -> "2.32*"``, value unchanged); the
+    legend defines it on the single line above the base one.
     """
     ax.axis("off")
     cols = ["Pri", "Sec", "Ter", "Pos", "FA1", "FA2", "FRed",
@@ -1932,6 +1915,7 @@ def _draw_table(ax: plt.Axes, full: dict[str, Any], label: str) -> None:
             full["sigpri_sigter"], full["sigpri_sigpos"], full["sigsec_sigter"],
             full["sigsec_sigpos"], full["sigoe"], full["dmm"], full["shape"], full["siglr"]]
     flags = _flags(full)
+    degen = set(_degenerate_difference_cells(full))
     n = len(cols)
     LW = 1.1                                    # TEC draws the borders lw 2
     ax.add_patch(plt.Rectangle((0.0, 0.0), 1.0, 1.0, transform=ax.transAxes,
@@ -1954,6 +1938,11 @@ def _draw_table(ax: plt.Axes, full: dict[str, Any], label: str) -> None:
         # 0.0 means "not applicable", not a measured zero (value unchanged).
         if vals[c] == 0 and full.get(na_by_col.get(cols[c], ""), False):
             txt = txt + " \u2020"
+        # asterisk: this difference cell was computed with a daggered
+        # (not-run) partner's sentinel zero (value unchanged -- "Sec-Ter"
+        # here means SIG(sec) - 0); distinct from the partner's own dagger.
+        if cols[c] in degen:
+            txt = txt + "*"
         # auto-fit the cell font so no label spills into the neighbouring
         # column (the 15 equal columns are tight -- e.g. "Odd-Evn" is wider
         # than its column at the base font size; TEC avoids it with wider
@@ -1966,29 +1955,22 @@ def _draw_table(ax: plt.Axes, full: dict[str, Any], label: str) -> None:
                 ha="center", va="center", color=col)
     base_legend = ("red = flagged    \u2020 = not run "
                    "(0.0 shown; stat did not apply here)")
+    if degen:
+        # One more legend line only when the page actually carries such
+        # cells (a joined clause would exceed the page width and clip off
+        # the left edge -- discovered by span extraction, 2026-12-02).
+        # Offset of one text line of the 8pt font, in axes fractions (NOT
+        # display points -- a transAxes offset composed from display
+        # points lands in axes units and flies off-page).
+        line_px = 1.2 * 8 * ax.figure.dpi / 72.0
+        dy_frac = line_px / box.height if box.height > 0 else 0.3
+        ax.text(1.0, 1.02 + dy_frac,
+                "* = computed with a \u2020 (not-run) partner",
+                transform=ax.transAxes, fontsize=8,
+                ha="right", va="bottom", color="dimgray")
     ax.text(1.0, 1.02, base_legend,
             transform=ax.transAxes, fontsize=8,
             ha="right", va="bottom", color="dimgray")
-    # The degenerate-difference note sits on ITS OWN two lines above the base
-    # legend: a joined single line is wider than the page and its left end
-    # (which would include "red = flagged") clips off the left page edge
-    # (discovered by span extraction on the TIC 61724376 S105 re-renders,
-    # 2026-12-02).
-    deg = _degenerate_difference_note(full)
-    if deg is not None:
-        explanation, reduction = deg
-        # Offset of one text line of the 8pt font, expressed in axes
-        # fractions (NOT display points -- composing an offset in display
-        # space onto transAxes applies it in axes units and flies off-page).
-        line_px = 1.2 * 8 * ax.figure.dpi / 72.0
-        dy_frac = line_px / box.height if box.height > 0 else 0.3
-        # Reading order top -> bottom: explanation, its reduction, base legend.
-        ax.text(1.0, 1.02 + 2.0 * dy_frac, explanation,
-                transform=ax.transAxes, fontsize=8,
-                ha="right", va="bottom", color="dimgray")
-        ax.text(1.0, 1.02 + dy_frac, reduction,
-                transform=ax.transAxes, fontsize=8,
-                ha="right", va="bottom", color="dimgray")
 
 
 def _draw_full(ax: plt.Axes, kp: np.ndarray, kf: np.ndarray,

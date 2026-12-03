@@ -67,7 +67,11 @@ Notes:
   i.e. **the cell equals the surviving term** and its red flag only restates
   that the found term clears FA2 — it is not a comparison between real
   features (e.g. `Sec−Ter = Sec−Pos = SIG(sec)` when Ter & Pos are absent).
-  See `inhouse/docs/modshift_page.md` §6.1 for the worked reference case.
+  On the inhouse page such a cell carries an asterisk on its value
+  (`Sec−Ter → 2.32*`), defined in the legend as
+  `* = computed with a † (not-run) partner` (display-only; TEC marks
+  neither).  See `inhouse/docs/modshift_page.md` §6.1 for the worked
+  reference case.
 - **Pri is sensitive to the epoch**: `tdepth` samples the model at the data
   point *closest to phase 0* (`L551-560`); if that nearest point is an
   out-of-transit point (possible when the epoch is slightly off, or under a

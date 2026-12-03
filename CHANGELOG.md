@@ -10,6 +10,42 @@ disallowed (AGENTS.md).
 
 ---
 
+## 2026‑12‑03
+
+### Degenerate difference cells: per-cell `*` marker replaces the prose legend
+
+*Owner feedback: the two-line degenerate-cell wording (v2, 2026-12-02) was
+still "weird" — and the cells themselves should carry a symbol **different
+from the dagger**.*
+- `inhouse/modshift_page.py`: each difference cell computed with a not-run
+  (daggered) partner now carries an asterisk on its value — `Sec−Ter →
+  "2.32*"`, `Pri−Ter → "1320.3*"` (values unchanged; display-only, the
+  dagger stays on the not-run cell itself).  The legend gains ONE line
+  above the base, shown only when ≥1 cell is marked:
+  `* = computed with a † (not-run) partner`.  The two prose note lines were
+  dropped (`_degenerate_difference_note` → `_degenerate_difference_cells`).
+- Evidence (`runs/inhouse_recheck_61724376_s105_20261203/`): alt page →
+  `*` on all four difference cells (`Pri−Ter/Pri−Pos 1320.3*`,
+  `Sec−Ter/Sec−Pos 2.32*`) with `0†` on Ter/Pos/TAT; med page → `*` on
+  `Pri−Pos 201.3*`, `Sec−Pos 21.84*` with `0†` on Pos.  Negative test TCE
+  0000000007151484-1 S105 → `runs/negtest_7151484_s105_20261203/`: no
+  markers, no star legend line, base legend only.
+- New checker `tests/agent/panel_presence/degenerate_marker_check.py`
+  (span extraction: markers exactly on the expected cells, star legend
+  line above the base line and within the page bounds) — PASS on all four
+  pages; `table_colfit.py` ALL PASS (the `*` cells still fit,
+  `Pri−Ter/Pri−Pos` auto-fit to 8.1 pt); stats/flags/fit byte-identical to
+  both the 2026-12-02 re-check and the 11-30 batch
+  (`label/period/epoch/fit/stats/flags/flags_red`); P3 battery ALL PASS.
+- Stats JSON and `modshift_stats.csv` unchanged (the state is carried by
+  the pre-existing `na_sig*` fields; the batch-report note
+  "(degenerate: partner not found)" already says the same thing).
+- Docs: `inhouse/docs/modshift_page.md` §6.1 (marker + single legend line;
+  worked case now shows `2.3178*`), `inhouse/docs/stat_tests.md` Notes
+  bullet, case-study doc revision history
+  (`inhouse/docs/iterations/comparison_TIC61724376_S105_20261202.md`).
+- Branch: `feat-degenerate-cell-star-20261203` (merged, retained).
+
 ## 2026‑12‑02
 
 ### Parity run + case study: TCE 0000000061724376-1 S105 (the "daggered difference-cell" state)

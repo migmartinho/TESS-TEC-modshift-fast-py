@@ -502,18 +502,21 @@ term**:
 Consequently a **red** `Sec−Ter` / `Sec−Pos` in that state only restates
 “SIG(sec) clears FA2” (a genuine, but *degenerate* signal of a secondary
 feature) — it is *not* evidence that the secondary is “much stronger than
-the tertiary”.  When the state applies, the inhouse legend above the table
-carries a plain-English note plus the exact per-cell reduction, e.g. the two
-lines “Some difference statistics were computed with daggered (0†, not-run)
-partners, so each equals the other value alone:” / “Pri-Ter = SIG(pri)   Sec-Ter = SIG(sec) …”, and the batch
-`summary.md` marks such jobs accordingly.
+the tertiary”.  On the inhouse page each such difference cell is marked with
+an asterisk directly on its value — `Sec−Ter → 2.32*` (value unchanged; a
+symbol *distinct from* the partner’s `†`) — and the legend above the table
+carries the matching line `* = computed with a † (not-run) partner`, shown
+only when at least one cell is marked (TEC pages have neither marker; this
+is a display-only port extension — parity holds on numbers, flags and
+panels).  The batch `summary.md` marks such jobs accordingly.
 
 Worked reference (parity‑verified 2026‑12‑02 against a TEC chain run,
 `inhouse/docs/iterations/comparison_TIC61724376_S105_20261202.md`):
 TCE `0000000061724376-1` S105, 2‑min, alt page — `SIG(sec) = 2.3178`
 (unflagged: 2.32/FRed < FA1), `Ter = 0†`, `Pos = 0†`, `FA2 = 1.4636`, so
-`Sec−Ter = Sec−Pos = 2.3178 > FA2` → **both cells red on both engines**,
-identically flagged, with the same (blank) Ter/Pos panels.
+`Sec−Ter = Sec−Pos = 2.3178* > FA2` → **both red cells on both engines**
+(inhouse cells starred, `Pri−Ter/Pri−Pos` starred too), identically
+flagged, with the same (blank) Ter/Pos panels.
 
 For TOI‑3530 (this run, canonical DV‑XML seeds): the primary is strong
 (`Pri 40.8 / 41.4` on alt / med; **not flagged**: `sigpri/FRed` = 36–37 ≫ FA1),
