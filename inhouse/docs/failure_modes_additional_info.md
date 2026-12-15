@@ -80,8 +80,8 @@ page cache); 32 GiB fits **~8–10**. This is the memory-side complement to the
 CPU rule above ("don't saturate the box") — the two together are the real
 operating envelope for 16–32 GiB machines.
 
-*Evidence:* `inhouse/docs/iterations/reproduce_evidence.md` §12,
-`tests/agent/probes/band_outlier_keep_check.py` (keep-sets bit-identical for band=1
+*Evidence:* [`inhouse/docs/iterations/reproduce_evidence.md`](iterations/reproduce_evidence.md) §12,
+[`tests/agent/probes/band_outlier_keep_check.py`](../../tests/agent/probes/band_outlier_keep_check.py) (keep-sets bit-identical for band=1
 through the default and for concurrency K=1 through the K=4 cap; big case
 old 94 s / serial 64 s / K=2 52 s / K=4 26 s with identical rejected sets),
 CHANGELOG 2026-11-06.
@@ -93,9 +93,9 @@ no in-transit signal and every statistic is undefined. The port refuses to
 render a page for it and raises a clean, explicit `ValueError`. (The C++
 reference instead writes all-zero statistics plus a NaN convolved profile, which
 breaks its own gnuplot script — the Python error is strictly better.) The gate
-is `flat_model_gate` in `inhouse/config.yaml` (default `1e-10`); the code comment
-and evidence live at `inhouse/modshift_page.py` near the `raise`, with the
-sweep in `tests/agent/probes/degenerate_sweep.py`.
+is `flat_model_gate` in [`inhouse/config.yaml`](../config.yaml) (default `1e-10`); the code comment
+and evidence live at [`inhouse/modshift_page.py`](../modshift_page.py) near the `raise`, with the
+sweep in [`tests/agent/probes/degenerate_sweep.py`](../../tests/agent/probes/degenerate_sweep.py).
 
 **How to confirm a cluster of failures is *this* class (and not a bug):** the
 last non-warning line in each affected job's log is the same
@@ -125,7 +125,7 @@ The port separates them **without changing any number** (parity preserved):
 
 Invariant: `not_applicable ⇒ value == 0.0` and `value != 0.0 ⇒
 not_applicable is False`. Verified by
-`tests/agent/probes/na_flag_and_page_overlay_check.py` (page + data + a
+[`tests/agent/probes/na_flag_and_page_overlay_check.py`](../../tests/agent/probes/na_flag_and_page_overlay_check.py) (page + data + a
 single-transit case where `Odd-Evn`/`TAT` are `0 †` while `Pri/Sec/Ter/Pos`
 ran).
 
@@ -141,5 +141,5 @@ ran).
   auto-skip TCEs that already have pages (completed pages are harmlessly
   overwritten). To retry only the rows that did not page, feed it a **filtered
   CSV** of those rows. (A separate TEC-side runner,
-  `scripts/run_tec_750_robust.py`, *does* skip pages already on disk — those are
+  [`scripts/run_tec_750_robust.py`](../../scripts/run_tec_750_robust.py), *does* skip pages already on disk — those are
   two different tools; don't mix them up.)

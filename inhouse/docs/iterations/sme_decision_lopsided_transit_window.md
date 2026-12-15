@@ -1,7 +1,7 @@
 # SME decision needed: transit-window on lopsided transits
 
 **Date:** 2026-11-03 · **Status:** open (pending SME decision)
-**Related:** `decision_inhouse_vs_tec.md`, `sme50_modshift_parity_report.md`
+**Related:** [`decision_inhouse_vs_tec.md`](decision_inhouse_vs_tec.md), [`sme50_modshift_parity_report.md`](sme50_modshift_parity_report.md)
 **Blocked:** nothing in-house has been changed — this is a policy call on
 which window to adopt before any code moves.
 

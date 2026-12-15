@@ -18,9 +18,15 @@ level up [README.md](../README.md).
 ## Quick start (from a fresh clone)
 
 **Run every command below from the repository root** (the clone's top level).
-The environment setup script is at **[setup_env.sh](scripts/setup_env.sh)** — one level **above**
-[inhouse](inhouse/), at the repo root. It creates `.venv` there. So the 
+The environment setup script is at **[setup_env.sh](../scripts/setup_env.sh)** — one level **above**
+[inhouse](.), at the repo root. It creates `.venv` there. So the 
 `scripts/…`, `./.venv/…`, and `inhouse/…` paths below are all relative to the repo root.
+
+**New here? Look at a real output first:** the committed showcase pages for
+TIC 64214215 (TOI‑3530) live in [`pages/`](pages/) (`_alt`/`_med`, plus the `_cli`
+seed diagnostics, each with its `.stats.json` provenance sidecar) — the page is
+defined and walked through, numbers included, in
+[`docs/modshift_page.md`](docs/modshift_page.md) §9.
 
 ```bash
 # 0) set up the Python environment (Python >= 3.12, no build step)
@@ -97,13 +103,13 @@ python inhouse/inhouse_page_wrapper.py --csv tce_list.csv --dry-run
   jobs (a page missing with no decline record) still run. The final
   `summary.json` / `summary.md` / `run.config.yaml` / `modshift_stats.csv` then
   cover the whole batch again. Resumed jobs carry `resumed_from_disk: true` and
-  `wall_s: null` (nothing to time); see `docs/inhouse_page_wrapper.md` §3.
+  `wall_s: null` (nothing to time); see [`docs/inhouse_page_wrapper.md`](docs/inhouse_page_wrapper.md) §3.
 - **SPOC products** come from local dirs → the MAST cache → a live MAST
   download. The MAST cache is **optional**; point
   `--cache-dir` at a shared location to reuse SPOC downloads across runs/machines.
 - **Tunable parameters** — the red-flag thresholds, window/search parameters,
   detrending/conditioning arguments, trapezoid-fit settings and rendering knobs
-  all live in **`config.yaml`**. Override a subset with `--config OTHER.yaml`, 
+  all live in **[`config.yaml`](config.yaml)**. Override a subset with `--config OTHER.yaml`, 
   and **every run ships its resolved
   config + manifest** — `run.config.yaml` (the run's effective config + its CLI
    invocation under `_meta.inputs`) at the top
@@ -149,38 +155,38 @@ python inhouse/inhouse_page_wrapper.py --csv tce_list.csv --dry-run
 | `status: declined` (driver exit 3) — final line **"flat/zero-depth model: no in-transit signal"** | **Correct, expected.** That TCE has no in-transit signal, so all 15 statistics are undefined. The C++ ground truth emits all-zeros + a NaN convolved profile here (it even breaks its own gnuplot); the port **declines** (writes `<stem>.declined.json`) rather than emitting a fabricated zero TCE. | **Count it as a no-page TCE. Do not "fix" it into a page** — that would diverge from TEC. See the note in §"right answer" below. |
 | `status: declined` (driver exit 3) — final line **"model-shift failed: no in-transit points for the fitted trapezoid"** | **Correct, expected (rare).** The trapezoid fit wandered into a spurious solution (measured once: a ≈2927-day period on a 1979-day span, `Bounded Vals Bad`) with zero in-transit points. The C++ ground truth returns early with an all-zero stat TCE here, so "undefined statistics" is the faithful answer; the port declines. | **Count it as a no-page TCE** (same treatment as the flat TCE). Seen on 1 of 1000 TCEs (TIC 428251130, S14–86 1k sample, 2026‑11‑07). |
 | `status: declined` (driver exit 3) — final line **"trapezoid fit produced no usable solution … (no valid positive depth seed, or the minimiser did not converge)"** | **Correct, expected.** Either the DV-XML depth seed is ≤ 0 (the fabricated dip/2e-3 seed was removed by the ratified F19 policy — TEC does **not** page these), or the minimiser failed. No depth-0/fabricated-depth pages are emitted. | **Count it as a no-page TCE.** Provenance: `<stem>.declined.json` in the job's out_dir (TIC 342332827 S14–86 p2 class). |
-| `status: error` — *some other* traceback (driver exit 1) | A real issue (an in-house bug, or a bad input TCE). | Read that job's log; reproduce the single TCE with `--nproc 1 --timeout-s <bigger>`; triage against `docs/`. |
+| `status: error` — *some other* traceback (driver exit 1) | A real issue (an in-house bug, or a bad input TCE). | Read that job's log; reproduce the single TCE with `--nproc 1 --timeout-s <bigger>`; triage against [`docs/`](docs/). |
 | `driver exit=-9` | The **OS killed** the worker (Linux OOM killer / cgroup memory limit). | It is resource exhaustion — go to the next section. |
 | **"timed out after Ns"** | The job hit the per-job wall cap (`--timeout-s`, default **1800 s**). | Either genuinely slow, or thrashing. Rule out thrashing in the next section. |
 
-The document [failure_modes_additional_info.md](/inhouse/docs/failure_modes_additional_info.md) contains more detail information on failure modes.
+The document [failure_modes_additional_info.md](docs/failure_modes_additional_info.md) contains more detail information on failure modes.
 
 ## Documentation map
 
 | file | role |
 |---|---|
-| **`inhouse/README.md` (this)** | **front door** — what the port is, quick start, **when-things-go-wrong (diagnose / fix / prevent)**, repo map, self-containment |
-| **`docs/running_inhouse_pipeline.md`** | **the how-to (authoritative)** — inputs, per-job steps, all flags, outputs, known deviations |
-| **`docs/inhouse_page_wrapper.md`** | detailed CLI reference + mode / SPOC-family rules |
-| **`docs/README.md`** | table of contents of `docs/` |
-| **`docs/modshift_page.md`** | the two pages defined (plots, the 15-statistics table, binning) |
-| **`pages/`** | **the showcase pages** — TOI‑3530 / TIC 64214215 p1 S75, `_alt`/`_med` (plus the `_cli` seed diagnostics), re-rendered 2026‑12‑15 on the current engine with their `<stem>.stats.json` / `.config.yaml` sidecars; the worked example is defined in `docs/modshift_page.md` §9 |
-| **`docs/stat_tests.md`** | the 15 statistics defined |
-| **`docs/configuration.md`** | the **tunable parameters** — `config.yaml` knob set, `--config`, `(parity)` markers |
-| **`docs/iterations/`, `docs/tec_issues/`** | the parity worklog + the TEC-defect reports |
-| **`docs/failure_modes_additional_info.md/`** | additional information on failure modes |
+| **[`inhouse/README.md`](README.md) (this)** | **front door** — what the port is, quick start, **when-things-go-wrong (diagnose / fix / prevent)**, repo map, self-containment |
+| **[`docs/running_inhouse_pipeline.md`](docs/running_inhouse_pipeline.md)** | **the how-to (authoritative)** — inputs, per-job steps, all flags, outputs, known deviations |
+| **[`docs/inhouse_page_wrapper.md`](docs/inhouse_page_wrapper.md)** | detailed CLI reference + mode / SPOC-family rules |
+| **[`docs/README.md`](docs/README.md)** | table of contents of [`docs/`](docs/) |
+| **[`docs/modshift_page.md`](docs/modshift_page.md)** | the two pages defined (plots, the 15-statistics table, binning) |
+| **[`pages/`](pages/)** | **the showcase pages** — TOI‑3530 / TIC 64214215 p1 S75, `_alt`/`_med` (plus the `_cli` seed diagnostics), re-rendered 2026‑12‑15 on the current engine with their `<stem>.stats.json` / `.config.yaml` sidecars; the worked example is defined in [`docs/modshift_page.md`](docs/modshift_page.md) §9 |
+| **[`docs/stat_tests.md`](docs/stat_tests.md)** | the 15 statistics defined |
+| **[`docs/configuration.md`](docs/configuration.md)** | the **tunable parameters** — [`config.yaml`](config.yaml) knob set, `--config`, `(parity)` markers |
+| **[`docs/iterations/`](docs/iterations/), [`docs/tec_issues/`](docs/tec_issues/)** | the parity worklog + the TEC-defect reports |
+| **[`docs/failure_modes_additional_info.md/`](docs/failure_modes_additional_info.md/)** | additional information on failure modes |
 
 ## What you need
 - **CPython ≥ 3.12** only — plain Python, **no build step / no system packages**.
   Deps (numpy, scipy, matplotlib, astropy, astroquery, lightkurve, h5py, …) are
-  pinned in [pyproject.toml](../pyproject.toml) + the committed [uv.lock](uv.lock).
+  pinned in [pyproject.toml](../pyproject.toml) + the committed [uv.lock](../uv.lock).
 
 ## Layout (top level)
-- **Run it:** `inhouse_page_wrapper.py` (batch driver) → `modshift_tess.py` → `modshift_page.py`
-- **Numerical core:** `smoothn.py` (TEC smoothn, vendored) · `tec_detrend.py` (edge-detrend) · `trpz_fit.py` (trapezoid fit)
-- **Product acquisition:** `tec_products.py` · **config:** `config.py` + `config.yaml`
-- **Stats / CSV:** `modshift_stats_csv.py` · **Run report:** `modshift_run_report.py` (the `summary.md` companion)
-- **Porting shim:** `tec_page_wrapper.py` (re-exports the CSV contract also used by the `code/` reference wrapper)
+- **Run it:** [`inhouse_page_wrapper.py`](inhouse_page_wrapper.py) (batch driver) → [`modshift_tess.py`](modshift_tess.py) → [`modshift_page.py`](modshift_page.py)
+- **Numerical core:** [`smoothn.py`](smoothn.py) (TEC smoothn, vendored) · [`tec_detrend.py`](tec_detrend.py) (edge-detrend) · [`trpz_fit.py`](trpz_fit.py) (trapezoid fit)
+- **Product acquisition:** [`tec_products.py`](tec_products.py) · **config:** [`config.py`](config.py) + [`config.yaml`](config.yaml)
+- **Stats / CSV:** [`modshift_stats_csv.py`](modshift_stats_csv.py) · **Run report:** [`modshift_run_report.py`](modshift_run_report.py) (the `summary.md` companion)
+- **Porting shim:** [`tec_page_wrapper.py`](tec_page_wrapper.py) (re-exports the CSV contract also used by the [`code/`](../code/) reference wrapper)
 - One-off analysis/reporting tools (page-index builders, bench sampling, SME-50
-  one-shot reports) live in **`tests/agent/`** (organized into folders — see
-  `tests/agent/README.md`), not here.
+  one-shot reports) live in **[`tests/agent/`](../tests/agent/)** (organized into folders — see
+  [`tests/agent/README.md`](../tests/agent/README.md)), not here.

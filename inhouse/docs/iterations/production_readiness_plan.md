@@ -1,9 +1,9 @@
 # Production Readiness Plan — In-House Modshift as the Production Replacement for TEC
 
 Date: 2026-11-02 (status: **planning**; Phase 0–1 active)
-Companion docs: `sme50_modshift_parity_report.md` (baseline evidence),
-`decision_inhouse_vs_tec.md` (decision record), `../tec_issues/` (report of TEC-side
-issues, never ported), `../running_inhouse_pipeline.md` / `../running_tec_pipeline.md`
+Companion docs: [`sme50_modshift_parity_report.md`](sme50_modshift_parity_report.md) (baseline evidence),
+[`decision_inhouse_vs_tec.md`](decision_inhouse_vs_tec.md) (decision record), [`../tec_issues/`](../tec_issues/) (report of TEC-side
+issues, never ported), [`../running_inhouse_pipeline.md`](../running_inhouse_pipeline.md) / [`../running_tec_pipeline.md`](../running_tec_pipeline.md)
 (execution runbooks).
 
 ## 1. Goal and scope
@@ -18,8 +18,8 @@ root-caused, and signed off.
 
 **Scope.** SPOC TCEs, 2-min and FFI, single- and multi-sector runs. The in-house
 engine runs strictly *faster* (already demonstrated, ~128×, §2.4). Out of scope:
-changing any TEC behavior in `code/`/`doc/` (read-only ground truth), and the
-upstream fix of documented TEC defects (SME report, `../tec_issues/`).
+changing any TEC behavior in [`code/`](../../../code/)/[`doc/`](../../../doc/) (read-only ground truth), and the
+upstream fix of documented TEC defects (SME report, [`../tec_issues/`](../tec_issues/)).
 
 **Non-goal.** This plan is not about fixing remaining statistical differences —
 it is about *proving the population behavior* of whatever differences remain after
@@ -122,23 +122,23 @@ Consolidated for the SMEs in `tec_issues_summary_report.md`.
   strata/metadata CSV, and a report (catalog sha256, seed, per-cell allocation,
   catalog-vs-sample coverage) are written under `data/` (git-ignored on disk,
   like the other batch inputs); the meta CSV carries the standard `#` provenance
-  block; the builder script lives in `tests/agent/batches/build_bench_sample.py`.
+  block; the builder script lives in [`tests/agent/batches/build_bench_sample.py`](../../../tests/agent/batches/build_bench_sample.py).
 * **Contract:** the run-ready file is plain CSV with exactly
   `uid,target_id,sector_run,mode` (planet is embedded in the `uid`; the
   wrapper's optional `planet` column is allowed but unnecessary — and the
   wrapper's `parse_csv` rejects comment lines, so the run file carries no `#`
-  block; the meta CSV does). Both `inhouse/inhouse_page_wrapper.py` and (via
-  the shim) `code/tec_chain_wrapper.py` consume the identical row list, in the
+  block; the meta CSV does). Both [`inhouse/inhouse_page_wrapper.py`](../../inhouse_page_wrapper.py) and (via
+  the shim) [`code/tec_chain_wrapper.py`](../../../code/tec_chain_wrapper.py) consume the identical row list, in the
   same shape as the official SME-50 input.
 
 ### 4.2 Execution protocol (both pipelines, identical input)
 
 | Step | In-house | TEC |
 |---|---|---|
-| Driver | `inhouse/inhouse_page_wrapper.py` batch (`--nproc 8 --retries 3 --timeout-s 3600`) | `code/tec_chain_wrapper.py` — one heavy chain replay at a time on the 72-core node |
+| Driver | [`inhouse/inhouse_page_wrapper.py`](../../inhouse_page_wrapper.py) batch (`--nproc 8 --retries 3 --timeout-s 3600`) | [`code/tec_chain_wrapper.py`](../../../code/tec_chain_wrapper.py) — one heavy chain replay at a time on the 72-core node |
 | Outputs | `runs/bench_s1s98_2min_<date>/inhouse/` job dirs + `summary.json` | `runs/bench_s1s98_2min_<date>/tec/` job dirs + `summary_*.json` |
-| Tables | `inhouse/batch_stats_csv.py` → `inhouse_…_stats.csv` | `inhouse/tec_stats_table.py` → `tec_…_stats.csv` |
-| Compare | `tests/agent/parity/compare_inhouse_tec_stats.py` (canonical) + §4.3 classifier | same |
+| Tables | [`inhouse/batch_stats_csv.py`](../../batch_stats_csv.py) → `inhouse_…_stats.csv` | [`inhouse/tec_stats_table.py`](../../tec_stats_table.py) → `tec_…_stats.csv` |
+| Compare | [`tests/agent/parity/compare_inhouse_tec_stats.py`](../../../tests/agent/parity/compare_inhouse_tec_stats.py) (canonical) + §4.3 classifier | same |
 
 Cost estimate for 600 rows: in-house ≈ 600 × 7.3 s ≈ ~75 min on 8 workers;
 TEC side ≈ 600 × 1529 s (median) up to ~7200 s per long row — **hours to a couple
@@ -209,7 +209,7 @@ port). Once the SME decisions land (Phase 0), classes 1–4 become whitelistable
    needing explicit SME sign-off; the comparator must treat it as class 3, not FAIL.
 3. **Intentional-diff budget:** gate (90 cells in SME-50), clause (17), stale-state
    OE (7) differ from historical TEC output **by policy choice**, each documented in
-   `../tec_issues/` — after Phase 0 they are annotated expected diffs, not defects.
+   [`../tec_issues/`](../tec_issues/) — after Phase 0 they are annotated expected diffs, not defects.
 4. **MAST product availability** for old single-sector runs must be screened before
    the dual run; unavailable rows are dropped from the batch and recorded in the
    report (never silently).
@@ -229,10 +229,10 @@ port). Once the SME decisions land (Phase 0), classes 1–4 become whitelistable
 4. Shadow window (Phase 4) with zero UNCLASSIFIED divergences, plus a rollback drill
    (TEC chain re-run on the same rows, pages byte-identical to the last TEC publish).
 5. Updated SME page annotation text for the intentional-diff classes, merged into
-   `inhouse/docs/modshift_page.md`.
+   [`inhouse/docs/modshift_page.md`](../modshift_page.md).
 
 ---
 
 *All `runs/…`, `data/…`, `inhouse/…` paths are relative to the repository root.
-Evidence anchors: `sme50_modshift_parity_report.md`, `reproduce_evidence.md`,
-`../tec_issues/`, `CHANGELOG.md`.*
+Evidence anchors: [`sme50_modshift_parity_report.md`](sme50_modshift_parity_report.md), [`reproduce_evidence.md`](reproduce_evidence.md),
+[`../tec_issues/`](../tec_issues/), [`CHANGELOG.md`](../../../CHANGELOG.md).*

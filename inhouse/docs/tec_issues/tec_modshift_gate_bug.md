@@ -3,7 +3,7 @@
 **Status:** reported to the TEC team per project policy (TEC statistics are the
 reference, but suspected TEC bugs are reported, not replicated, in our code).
 
-**Affected code:** `code/modshift.cpp`, the transit-window scan at
+**Affected code:** [`code/modshift.cpp`](../../../code/modshift.cpp), the transit-window scan at
 L196–L215 ("Record width in phase space") and the mirror fallback at
 L219–L222. The window `(tstart, tend)` feeds `nintrans` (L739), therefore
 `depsig = rmsmin/√nintrans` (L875), therefore `pri`, `sec`, `ter`, `pos`,
@@ -64,7 +64,7 @@ change happens because whether a dev point is "seen" depends on how many
 
 Repro: `modshift tess_trpzdfit_0000000347538174_01_2.txt <base> <obj>
 6.802646186 2698.971860576 0` on the original and the 7907-line variant
-(variant file: `tests/agent/probes/c_gate_sim.py` regenerates it; the transit region
+(variant file: [`tests/agent/probes/c_gate_sim.py`](../../../tests/agent/probes/c_gate_sim.py) regenerates it; the transit region
 is byte-identical).
 
 ## Evidence B — early stop + mirror contradict the model (38680052, both pages)
@@ -99,7 +99,7 @@ dependent, as shown by Evidence A/B.
 
 On the flag‑ship residual row, all *other* in‑house deviations were fixed
 (midti compaction + 6‑decimal syscall constants; see the SME parity report
-§6.1 and `tests/agent/probes/s1_flux_parity_427240420.py`), and the only remaining
+§6.1 and [`tests/agent/probes/s1_flux_parity_427240420.py`](../../../tests/agent/probes/s1_flux_parity_427240420.py)), and the only remaining
 carrier is the gate rule itself:
 
 * C++ gate (stride‑2 + mirror): `tstart/tend = ±0.031252` → nintrans 561 →
@@ -148,8 +148,8 @@ pure scan-rule behavior, not epoch provenance.
 Full same-input oracle diff (in-house vs C++ vs production, Test A/B/C):
 `runs/relerror_1k_tevmit_20261109/SUMMARY.md` §4.5 +
 `runs/cpp_oracle_2tce_20261112/cpp_oracle_0000000102161004_p1_med.csv`;
-driver `tests/agent/parity/cpp_oracle_2tce.py`; instrumented engine
-`tests/agent/modshift_dbg.cpp` (diff-clean vs `code/modshift.cpp`).
+driver [`tests/agent/parity/cpp_oracle_2tce.py`](../../../tests/agent/parity/cpp_oracle_2tce.py); instrumented engine
+[`tests/agent/modshift_dbg.cpp`](../../../tests/agent/modshift_dbg.cpp) (diff-clean vs [`code/modshift.cpp`](../../../code/modshift.cpp)).
 
 ## Suggested fix
 
@@ -160,6 +160,6 @@ driver `tests/agent/parity/cpp_oracle_2tce.py`; instrumented engine
 3. Reconsider the mirror fallback: it asserts left/right symmetry of the
    transit even when the pipeline's own model is asymmetric.
 
-*Reproduction/verification scripts: `tests/agent/probes/c_gate_sim.py` (exact scan
+*Reproduction/verification scripts: [`tests/agent/probes/c_gate_sim.py`](../../../tests/agent/probes/c_gate_sim.py) (exact scan
 simulation, verified to reproduce the binary's gates 1:1),
-`tests/agent/probes/d_gate_inventory.py` (per-page gate comparison).*
+[`tests/agent/probes/d_gate_inventory.py`](../../../tests/agent/probes/d_gate_inventory.py) (per-page gate comparison).*

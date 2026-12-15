@@ -2,8 +2,8 @@
 
 Reference definitions for the 15 numbers on the TESS SPOC modshift summary
 page, as implemented by the TEC C++ engine
-(`code/modshift.cpp`, line references below) and mirrored by the in-house
-port (`inhouse/modshift_page.py`). The TEC output is the ground truth.
+([`code/modshift.cpp`](../../code/modshift.cpp), line references below) and mirrored by the in-house
+port ([`inhouse/modshift_page.py`](../modshift_page.py)). The TEC output is the ground truth.
 
 ## Common machinery
 
@@ -17,7 +17,7 @@ candidate shift of the flux curve relative to the trapezoid model, the total
  - `nintrans` = number of in‑transit points, i.e. the points whose phase lies
    in the transit window `(tstart, tend)` (`L729-741`); the window itself is
    set by the deviation‑blob scan at `L193-228` — see
-   `inhouse/docs/tec_issues/tec_modshift_gate_bug.md` for the identified defect in that
+   [`inhouse/docs/tec_issues/tec_modshift_gate_bug.md`](tec_issues/tec_modshift_gate_bug.md) for the identified defect in that
    scan (index‑parity stride + first‑base stop + mirror) and the fact that
    the in‑house engine instead uses the model‑faithful window (outermost
    deviant extent of the blob crossing phase 0);
@@ -70,13 +70,13 @@ Notes:
   On the inhouse page such a cell carries an asterisk on its value
   (`Sec−Ter → 2.32*`), defined in the legend as
   `* = computed with a † (not-run) partner` (display-only; TEC marks
-  neither).  See `inhouse/docs/modshift_page.md` §6.1 for the worked
+  neither).  See [`inhouse/docs/modshift_page.md`](modshift_page.md) §6.1 for the worked
   reference case.
 - **Pri is sensitive to the epoch**: `tdepth` samples the model at the data
   point *closest to phase 0* (`L551-560`); if that nearest point is an
   out-of-transit point (possible when the epoch is slightly off, or under a
   halved folding), `tdepth = 0` and Pri reports 0 (`L870` zeroes |Pri| < 1e‑2).
-  The in-house engine mirrors this exactly (`modshift_page.py` L252-270), so
+  The in-house engine mirrors this exactly ([`modshift_page.py`](../modshift_page.py) L252-270), so
   both engines must be compared at the chain's actual (period, epoch), i.e.
   the trapezoid-center epoch of the page's own file.
 - DMM, Odd-Evn, and TAT (per-event / left-right depths) are computed on

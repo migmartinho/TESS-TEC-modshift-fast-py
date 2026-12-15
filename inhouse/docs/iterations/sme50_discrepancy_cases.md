@@ -5,7 +5,7 @@ Date: 2026-11-02 (initial digest) · updated 2026-11-03 (Case‑5 per‑row A/B 
 demoted as closed)
 Scope: official 50-row SME batch (TCE × sector-run), TESS SPOC 2-min, sectors 14–86 federate.
 Official pass: 2026-11-02 round (after the trapezoid-fit, DMM-sign, midti/constants fixes).
-Companion to `sme50_modshift_parity_report.md` (full evidence chain, A/B replays,
+Companion to [`sme50_modshift_parity_report.md`](sme50_modshift_parity_report.md) (full evidence chain, A/B replays,
 instrumented-C++ runs); this file is the short *case-level* digest: what each class of
 difference is, one or two concrete TCE examples per case, and what still needs doing.
 
@@ -62,7 +62,7 @@ not ours — those are annotated, not matched.
 **What it is.** The trapezoid fit is a best-of-6 Nelder–Mead over a 510-point window,
 seeded `20261026`. On shallow, few-transit landscapes the *basin* picked depends on the
 exact random starts — i.e. on how much RNG was consumed *between* seed and minimizer.
-The chain's `pgmcmc_setup` consumes RNG in a "test mcmc step" (`pgmcmc.py` L65–120,
+The chain's `pgmcmc_setup` consumes RNG in a "test mcmc step" ([`pgmcmc.py`](../../../code/pgmcmc.py) L65–120,
 called at L560) that our first port had trimmed, so every one of our 6 starts shifted
 and we selected a different basin. This is the only legitimate place where "Python vs C++"
 can change results — and it was **our** bug, not the language.
@@ -101,10 +101,10 @@ intended three-copy exclusion.
 **Proof it is the carrier.** A/B replay at the chain's own 6-decimal syscall constants
 with only the clause semantics changed: C++-actual semantics reproduce TEC's published
 values (≤ 0.3%), our three-copy ours (≤ 3.6%) — and nothing else in between
-(`tests/agent/probes/secband_clause_ab_sweep.py`, parity report §6.5). 17 of the 179 official
+([`tests/agent/probes/secband_clause_ab_sweep.py`](../../../tests/agent/probes/secband_clause_ab_sweep.py), parity report §6.5). 17 of the 179 official
 diff cells; `137205922 p2` explicitly ruled *out* (replay identical → that row is Case 5/4).
 
-**Report:** `inhouse/docs/tec_issues/tec_modshift_secplus_clause_bug.md`.
+**Report:** [`inhouse/docs/tec_issues/tec_modshift_secplus_clause_bug.md`](../tec_issues/tec_modshift_secplus_clause_bug.md).
 **Disposition:** SME decision (i) adopt the C++-actual exclusion in our engine (localized
 change to four band masks → closes all 17 cells) or (ii) keep the intended semantics and
 annotate. Not yet ported — it is a defect report, per policy.
@@ -120,12 +120,12 @@ feature passes on one side and not the other (one-sided presence/absence — see
 - `427240420 p1`: after *all* of our fixes (Case 3), Pri is 953.81 alt / 784.04 med vs
   TEC 927.09 / 772.73 (+2.9% / +1.5%). A C++-faithful replay at the true syscall constants
   reproduces TEC's 927.0887 / depsig 56.8493 **exactly** — the residue is the gate's point
-  selection, not our data path (parity report §6.1, provenance `tests/agent/probes/s1_flux_parity_427240420.py`).
+  selection, not our data path (parity report §6.1, provenance [`tests/agent/probes/s1_flux_parity_427240420.py`](../../../tests/agent/probes/s1_flux_parity_427240420.py)).
 - Gate *policy* rows: `24059530`, `89281405` (DV `at_effflux = 0`) and `428735978`
   (`at_valid = 0`, `at_snr = −1`; 41.6% depth, DV-flagged non-planetary; twin of `427240420`)
   — TEC withholds the page; we report it by design (no such gate).
 
-**Report:** `inhouse/docs/tec_issues/tec_modshift_gate_bug.md`. **Disposition:** reported,
+**Report:** [`inhouse/docs/tec_issues/tec_modshift_gate_bug.md`](../tec_issues/tec_modshift_gate_bug.md). **Disposition:** reported,
 not ported; SME decides whether parity on those cells is wanted (that is a re-disposition
 of a reported defect, not a silent port).
 
@@ -156,7 +156,7 @@ early return writes a *well-posed* 0 (no in-transit odd class → no signal).
   anchor); after the Case-3 compaction fix we produce **0.0 == TEC 0.0** on those cells.
   The finite, well-posed alternative remains on record for the SME page.
 
-**Reports:** `inhouse/docs/tec_issues/` (stale-state + TAT OOB docs). **Disposition:**
+**Reports:** [`inhouse/docs/tec_issues/`](../tec_issues/) (stale-state + TAT OOB docs). **Disposition:**
 reported, not ported — **here it is TEC's published number that is the unreliable
 artifact**; the SME page should annotate these cells, not treat our 0 as the mismatch.
 
@@ -170,7 +170,7 @@ artifact**; the SME page should annotate these cells, not treat our 0 as the mis
 |---|---|---|
 | DMM took the **absolute** per-event scale; C++ keeps the **sign** (`modshift.cpp` L316) | C++ binary run on our files | `3462120 p1`: 1.22794 → 0.93009/0.83127 vs TEC 0.93003/0.83102 (was 24% off on alt); batch DMM diffs 25 → 2 (survivors are Case 2c/5 rows) |
 | `midti` anchor: we re-argmin'd over the *kept* array; C++ **compacts** the pre-rejection anchor index | `427240420` DO_SHIFT decomposition (§6.1) | Pri was 49% off (1386.66 vs 927.09 alt) → +2.9% (inside the reported gate class); also closed the TAT zero-side cells |
-| Stats-stage constants: chain passes period/epoch to the C++ tool at **6 decimals** (`modshift_test.py` L528–529); we phased at full precision | same decomposition | folded into the Pri fix above |
+| Stats-stage constants: chain passes period/epoch to the C++ tool at **6 decimals** ([`modshift_test.py`](../../../code/modshift_test.py) L528–529); we phased at full precision | same decomposition | folded into the Pri fix above |
 | RNG step + seed placement (Case 1) | bit-for-bit 6-start match | `198281011` 11 divergent → 0.42% |
 
 All four fixes were re-verified on the full 50-row batch (statistics CSV re-runs +
@@ -208,7 +208,7 @@ documented TEC defects (Case 2). On 2026-11-03 the per-row A/B vs the published
 single-dip targets" framing is **retired**: these targets are multi-dip / long-period, and
 the residual decomposes into four sub-buckets below. Every number comes from stored,
 reproducible artifacts in `runs/tec_chain_sme50_20261029/comparison/case5/` (scripts in
-`tests/agent/`): `case5_fit_equivalence.csv`, `case5_whydiverge.txt`,
+[`tests/agent/`](../../../tests/agent/)): `case5_fit_equivalence.csv`, `case5_whydiverge.txt`,
 `case5_ab_chainfit.txt`.
 
 **Evidence chain (three steps):**
@@ -292,7 +292,7 @@ reproducible artifacts in `runs/tec_chain_sme50_20261029/comparison/case5/` (scr
    in-house-at-saved-constants run (its own fit's 6-decimal frame coincides: own To6
    2053.997864 = E_save + 1·P6) — so no unexplained in-house cell remains on this row:
    everything sits in documented, decision-gated classes. Provenance:
-   `tests/agent/probes/tat_replay_saved_constants.py`, evidence
+   [`tests/agent/probes/tat_replay_saved_constants.py`](../../../tests/agent/probes/tat_replay_saved_constants.py), evidence
    `runs/tec_chain_sme50_20261029/comparison/tat_replay/tat_replay_20261103.txt`.
 - **(d) TAT rows — RESOLVED (2026‑11‑03): mechanism bit-faithful; residuals = saved
    6-decimal face + depsig denominator (documented family).** All TAT-diff
@@ -335,7 +335,7 @@ value recomputes from stored inputs on either engine.
 
 ## Case 6 — > 1% relative but officially in parity (the 89 extra cells)
 
-The official comparator (`tests/agent/parity/compare_inhouse_tec_stats.py`) accepts a cell if
+The official comparator ([`tests/agent/parity/compare_inhouse_tec_stats.py`](../../../tests/agent/parity/compare_inhouse_tec_stats.py)) accepts a cell if
 **either** leg holds: `|d| ≤ 0.05` (absolute, in stat units; default `--abs-tol 0.05`)
 **or** `|d| ≤ 0.01 × max(|ih|,|tec|)` (relative). The stats (Pri, Sec, OE, TAT, …)
 are *already depth/σ quantities*, so the absolute leg is a "0.05σ gate" — and for any

@@ -7,15 +7,15 @@ flavors, incl. 230086768 p1 via the 16-core 2026‑11‑09 retry);
 the same class (81/1000 sampled rows, incl. all locally-reproduced rows)
 **Severity:** high (tier-ladder coverage hole that is invisible in all
 persistent production artifacts; affects at least one *known* planet)
-**Source of truth checked:** `code/modshift_test.py` L542–555, L633–643
-(read-only ground truth; no changes made here or in `code/`)
+**Source of truth checked:** [`code/modshift_test.py`](../../../code/modshift_test.py) L542–555, L633–643
+(read-only ground truth; no changes made here or in [`code/`](../../../code/))
 
 ---
 
 ## What happens (observed, local TEC chain runs)
 
 For a set of TCEs **that pass flux triage**, the chain's stat stage
-(`modshift_test.py` calling the C++ `modshift` binary) returns no valid stat
+([`modshift_test.py`](../../../code/modshift_test.py) calling the C++ `modshift` binary) returns no valid stat
 row **on both flux flavors** (DV-median and alt-detrended). The driver's
 built-in "hail-mary" retry at half the period also fails. The row is then
 dropped entirely:
@@ -73,8 +73,8 @@ nothing.
 The C++ `modshift` binary derives the OE/DMM machinery from per-parity
 sub-samples and its internal bookkeeping (6-decimal syscall constants,
 mirror/stride gating — the same class implicated in the documented
-`tec_modshift_gate_bug.md`, `tec_modshift_secplus_clause_bug.md`,
-`tec_tat_oob_bug.md`) may hit an unguarded division/empty set when one
+[`tec_modshift_gate_bug.md`](tec_modshift_gate_bug.md), [`tec_modshift_secplus_clause_bug.md`](tec_modshift_secplus_clause_bug.md),
+[`tec_tat_oob_bug.md`](tec_tat_oob_bug.md)) may hit an unguarded division/empty set when one
 sub-sample is degenerate (≈0 points, depth ≈ 0, or negative). **Not yet
 proven for these rows** — the discriminating check is replaying the local
 `modshift` binary with stderr visible (queued).
@@ -87,7 +87,7 @@ proven for these rows** — the discriminating check is replaying the local
 - **We distinguish "did not run" from a measured 0.**  Each significance
   generator carries a `not_applicable` flag (`na_sig*`, `na_sigoe`,
   `na_siglr`); the page renders a not-applicable cell as `0 †` (the number is
-  still `0`, value-faithful to the reference; see `inhouse/README.md`
+  still `0`, value-faithful to the reference; see [`inhouse/README.md`](../../README.md)
   "A `0.0` that means 'did not run' vs a measured 0") and the page's
   `*.stats.json` carries the boolean flags.  This is the in-house analogue of
   the *"void bit"* suggested to TEC below — the mechanism that makes
@@ -114,7 +114,7 @@ proven for these rows** — the discriminating check is replaying the local
 TEV/MIT shared their own per-planet report PDFs for the 1k S14-S86 sample
 (963 files, `data/tev-mit-tec_1k-tces_s14s86_11-9-2026/`).  Extracting the
 modshift page (or its absence) from every report —
-`tests/agent/parity/tevmit_1k_extract_15stats.py` — finds the same class
+[`tests/agent/parity/tevmit_1k_extract_15stats.py`](../../../tests/agent/parity/tevmit_1k_extract_15stats.py) — finds the same class
 **in production itself**:
 
 - **107 of 963 reported planets (81 of the 1000 sampled 1k rows) have no
@@ -145,15 +145,15 @@ modshift page (or its absence) from every report —
   exactly this class: our engine computes where TEC computes nothing.
 - The 22 production-silent rows among the 34 Tier-1 gate "conflicts"
   therefore dissolve: the production tier-1 label IS the silent-void
-  default (bad-news-only ladder, `code/rank_tces.py` L539-553), exactly as
+  default (bad-news-only ladder, [`code/rank_tces.py`](../../../code/rank_tces.py) L539-553), exactly as
   argued for the local chain.
 
 Full adjudication record: `runs/tevmit_1k_20261109/SUMMARY.md`.
 
 ## Related
 
-- `inhouse/docs/tec_issues/tec_modshift_gate_bug.md`,
-  `tec_modshift_secplus_clause_bug.md`, `tec_tat_oob_bug.md` (defect class of
+- [`inhouse/docs/tec_issues/tec_modshift_gate_bug.md`](tec_modshift_gate_bug.md),
+  [`tec_modshift_secplus_clause_bug.md`](tec_modshift_secplus_clause_bug.md), [`tec_tat_oob_bug.md`](tec_tat_oob_bug.md) (defect class of
   the same C++ stage).
 - Adjudication of the 8-row reference run:
   `runs/tier1_gate_tecref_20261109/ADJUDICATION_20261109.md`.

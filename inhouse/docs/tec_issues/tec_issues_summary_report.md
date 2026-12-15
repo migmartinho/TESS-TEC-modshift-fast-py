@@ -1,12 +1,12 @@
 # TEC Modshift: the issues that prevent full parity
 
 **Date:** 2026‑11‑02 · **Status:** each issue verified against the production
-`code/modshift.cpp` source, with measured TCE examples attached.
+[`code/modshift.cpp`](../../../code/modshift.cpp) source, with measured TCE examples attached.
 
 **Framing.** TEC statistics are the reference for our port. Where we can show that a
-published TEC number is a by‑product of a defect in `code/modshift.cpp`, project policy
+published TEC number is a by‑product of a defect in [`code/modshift.cpp`](../../../code/modshift.cpp), project policy
 is to **report it and not replicate it in our engine** (we compute the well‑posed value
-on those cells) — `inhouse/docs/iterations/decision_inhouse_vs_tec.md`. This document consolidates
+on those cells) — [`inhouse/docs/iterations/decision_inhouse_vs_tec.md`](../iterations/decision_inhouse_vs_tec.md). This document consolidates
 all four confirmed TEC‑side issues plus one under‑specified interface, in order of
 impact (and one candidate, Issue 5, the silent stat‑row void — see below). Each entry gives: the code (line‑cited), what it does vs. what it should do,
 1–2 measured examples, and where the reproduction lives.
@@ -38,7 +38,7 @@ the noise estimate `depsig = rmsmin/√nintrans` (L863) that scales Pri/Sec/Ter/
 every "outside the transit" band used to locate the secondary, tertiary, and positive
 events (`widthfac × window`, L754, L789, L803, L818, L834).
 
-**The code** (`code/modshift.cpp` L196‑L222):
+**The code** ([`code/modshift.cpp`](../../../code/modshift.cpp) L196‑L222):
 
 ```cpp
   sw1=0;
@@ -96,10 +96,10 @@ the published **Pri 927.0887 / depsig 56.8493 ppm exactly**; the model‑faithfu
 (min/max of the deviant extent) gives Pri 953.81. The window is the entire remaining
 gap on that row.
 
-**Reproduce:** `tests/agent/probes/c_gate_sim.py` (exact scan simulation; reproduces the
-binary's gates 1:1), `tests/agent/probes/d_gate_inventory.py` (per‑page table: 22 of 30 pages
-disagree, 19 by exactly one in‑transit point), `tests/agent/probes/s1_flux_parity_427240420.py`.
-Full detail + suggested fix: `inhouse/docs/tec_issues/tec_modshift_gate_bug.md`.
+**Reproduce:** [`tests/agent/probes/c_gate_sim.py`](../../../tests/agent/probes/c_gate_sim.py) (exact scan simulation; reproduces the
+binary's gates 1:1), [`tests/agent/probes/d_gate_inventory.py`](../../../tests/agent/probes/d_gate_inventory.py) (per‑page table: 22 of 30 pages
+disagree, 19 by exactly one in‑transit point), [`tests/agent/probes/s1_flux_parity_427240420.py`](../../../tests/agent/probes/s1_flux_parity_427240420.py).
+Full detail + suggested fix: [`inhouse/docs/tec_issues/tec_modshift_gate_bug.md`](tec_modshift_gate_bug.md).
 
 ---
 
@@ -117,7 +117,7 @@ the statistic's own quantization noise) but formally undefined behavior, and pre
 **every** TCE's right half (30/30 pages) — the one‑sided geometry of the right subset
 guarantees the path, no data quirk required.
 
-**The code** (`code/modshift.cpp`):
+**The code** ([`code/modshift.cpp`](../../../code/modshift.cpp)):
 
 ```cpp
 L46   datastruct data[2*N], dataorig[2*N];        // the global array
@@ -141,13 +141,13 @@ term (a ±1‑point boundary change alone moves TAT by ~0.04–0.06). A controll
 perturbation of the right in‑transit points makes the C++ binary and our engine
 co‑move within 0.08 — no other surface mismatch is visible at batch parity precision.
 Note: our in‑house engine implements the *same effective zero deterministically*
-(documented `PARITY CRITICAL` block in `inhouse/modshift_page.py`), so this defect
+(documented `PARITY CRITICAL` block in [`inhouse/modshift_page.py`](../../modshift_page.py)), so this defect
 produces no TEC-vs‑in‑house gap on SME‑50 — it is a defect in both and should be fixed
 upstream, with a TAT re‑baseline, since published values inherit the term.
 
-**Reproduce:** `tests/agent/probes/gate_branch_probe.py` (shows `startti = −1` on all 30
-pages), `tests/agent/probes/tat_sminus1_perturb.py`. Full detail + suggested fixes:
-`inhouse/docs/tec_issues/tec_tat_oob_bug.md` (status "ready to forward", 2026‑10‑26).
+**Reproduce:** [`tests/agent/probes/gate_branch_probe.py`](../../../tests/agent/probes/gate_branch_probe.py) (shows `startti = −1` on all 30
+pages), [`tests/agent/probes/tat_sminus1_perturb.py`](../../../tests/agent/probes/tat_sminus1_perturb.py). Full detail + suggested fixes:
+[`inhouse/docs/tec_issues/tec_tat_oob_bug.md`](tec_tat_oob_bug.md) (status "ready to forward", 2026‑10‑26).
 
 ---
 
@@ -160,7 +160,7 @@ checked in three copies (base, +1 period, −1 period), and the eight well‑for
 clauses all have the shape `x < A+period || x > B+period`. Only the secondary band's
 **+period** clause — at all four sites — has `+period` *outside* the parenthesis:
 
-**The code** (`code/modshift.cpp` L789; identical malformed clause at L803, L818,
+**The code** ([`code/modshift.cpp`](../../../code/modshift.cpp) L789; identical malformed clause at L803, L818,
 L834; shown trimmed to the secondary clauses):
 
 ```cpp
@@ -200,10 +200,10 @@ the two variants give identical results — that row's residual is not this issu
 **Suggested fix (one parenthesis, four sites):** move `+period` inside the second
 comparison — `… || data[i+midti].phase > results.seclowtime+widthfac*tend+period)`.
 
-**Reproduce:** `tests/agent/probes/secband_clause_ab_sweep.py` (the table above),
-`tests/agent/probes/secband_clause_probe_219777401.py` (single‑row mechanism),
-`tests/agent/probes/secband_plus_copy_sweep.py` (signature screen across the 27 residual
-rows). Full detail: `inhouse/docs/tec_issues/tec_modshift_secplus_clause_bug.md`.
+**Reproduce:** [`tests/agent/probes/secband_clause_ab_sweep.py`](../../../tests/agent/probes/secband_clause_ab_sweep.py) (the table above),
+[`tests/agent/probes/secband_clause_probe_219777401.py`](../../../tests/agent/probes/secband_clause_probe_219777401.py) (single‑row mechanism),
+[`tests/agent/probes/secband_plus_copy_sweep.py`](../../../tests/agent/probes/secband_plus_copy_sweep.py) (signature screen across the 27 residual
+rows). Full detail: [`inhouse/docs/tec_issues/tec_modshift_secplus_clause_bug.md`](tec_modshift_secplus_clause_bug.md).
 
 ---
 
@@ -220,7 +220,7 @@ non‑zero value passes the "non‑zero" guard, and a finite Odd‑Even (0.03–
 published that superficially reads as "odd and even transits have nearly equal depth"
 — when in fact the odd side was never measured.
 
-**The code** (`code/modshift.cpp`):
+**The code** ([`code/modshift.cpp`](../../../code/modshift.cpp)):
 
 ```cpp
 // main() order (L236-L252):  TAT();  ->  OE();  ->  DMM();  ->  DO_SHIFT();
@@ -257,9 +257,9 @@ published finite Odd‑Even on this row (and on `298290403`, `389765689`, `63126
 parity class") — and records the finite TEC numbers as the stale‑state by‑product.
 All other statistics on these rows are within ~2 %.
 
-**Where it lives:** instrumented build source `tests/agent/modshift_dbg.cpp` (built
+**Where it lives:** instrumented build source [`tests/agent/modshift_dbg.cpp`](../../../tests/agent/modshift_dbg.cpp) (built
 binary kept under `/tmp/opencode/dbg/`); measured evidence:
-`inhouse/docs/iterations/sme50_modshift_parity_report.md` §§ 5.3 and 6.2.
+[`inhouse/docs/iterations/sme50_modshift_parity_report.md`](../iterations/sme50_modshift_parity_report.md) §§ 5.3 and 6.2.
 
 ---
 
@@ -294,8 +294,8 @@ follow; or (c) accept and document the swaps — the swapped pairs are mostly be
 FA1 threshold and no verdict‑level statistic (Pri, DMM, feature existence) ever
 changes.
 
-**Reproduce:** `tests/agent/sme50/sme50_residual_rootcause.py` (per‑row dip‑structure
-classification); context: `inhouse/docs/iterations/sme50_modshift_parity_report.md` § 6.1.
+**Reproduce:** [`tests/agent/sme50/sme50_residual_rootcause.py`](../../../tests/agent/sme50/sme50_residual_rootcause.py) (per‑row dip‑structure
+classification); context: [`inhouse/docs/iterations/sme50_modshift_parity_report.md`](../iterations/sme50_modshift_parity_report.md) § 6.1.
 
 ---
 
@@ -331,7 +331,7 @@ carry **no modshift page at all**, 47 of them Tier‑1 with zero catalog flags a
 and the hole is invisible in the TCE catalog on both sides. Unlike Issues 1–4
 this one is about **absence of output**: rows that
 pass flux triage enter the stat stage, the C++ stage returns no numbers at
-all (`Bad modshift return values`), and `code/modshift_test.py` drops the row
+all (`Bad modshift return values`), and [`code/modshift_test.py`](../../../code/modshift_test.py) drops the row
 into a `badTic` array that is **printed to stdout only** (L642–643) — no stat
 row, no page, no flag, no artifact. In production's tier vocabulary this is
 indistinguishable from "clean" (Tier 1, no adverse findings), so the hole is
@@ -339,17 +339,17 @@ invisible in the TCE catalog; the in‑house port computes a full, guarded,
 internally consistent stat set on the same flux. Filed per report‑first
 policy; no in‑house or TEC code changed.
 
-Full detail + suggestions: `inhouse/docs/tec_issues/tec_silent_statrow_void.md`;
+Full detail + suggestions: [`inhouse/docs/tec_issues/tec_silent_statrow_void.md`](tec_silent_statrow_void.md);
 adjudication context: `runs/tier1_gate_tecref_20261109/ADJUDICATION_20261109.md`.
 
 ## Evidence index
 
-- Per‑issue docs (all in `inhouse/docs/`): `tec_modshift_gate_bug.md`,
-  `tec_tat_oob_bug.md`, `tec_modshift_secplus_clause_bug.md`,
-  `tec_silent_statrow_void.md` (Issue 5, candidate).
+- Per‑issue docs (all in [`inhouse/docs/`](../)): [`tec_modshift_gate_bug.md`](tec_modshift_gate_bug.md),
+  [`tec_tat_oob_bug.md`](tec_tat_oob_bug.md), [`tec_modshift_secplus_clause_bug.md`](tec_modshift_secplus_clause_bug.md),
+  [`tec_silent_statrow_void.md`](tec_silent_statrow_void.md) (Issue 5, candidate).
 - Master context and per‑row attribution: `sme50_modshift_parity_report.md`.
-- Reproduction scripts: `tests/agent/` (per section above; `tests/agent/README.md`
+- Reproduction scripts: [`tests/agent/`](../../../tests/agent/) (per section above; [`tests/agent/README.md`](../../../tests/agent/README.md)
   carries the provenance list). The instrumented OE‑stale build source:
-  `tests/agent/modshift_dbg.cpp`.
+  [`tests/agent/modshift_dbg.cpp`](../../../tests/agent/modshift_dbg.cpp).
 - Canonical 50‑row numbers: `runs/tec_chain_sme50_20261029/comparison/`
   (`tec_stats_50.csv`, `inhouse_50_stats.csv`, `sme50_full_comparison.txt`).

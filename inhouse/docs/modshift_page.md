@@ -1,7 +1,7 @@
 # TEC modshift page — what the code produces
 
 This document describes, panel by panel, the page(s) produced by
-`inhouse/modshift_tess.py` (driver) + `inhouse/modshift_page.py` (page engine).
+[`inhouse/modshift_tess.py`](../modshift_tess.py) (driver) + [`inhouse/modshift_page.py`](../modshift_page.py) (page engine).
 The pages are a **standalone reproduction of the TEC modshift pages** for a
 SPOC Threshold Crossing Event (TCE) using public SPOC products — no TEC
 binary or TEC flux product is needed.
@@ -14,7 +14,7 @@ For a SPOC TCE the run produces **two** pages:
 | `_med` | `<out>_med.pdf` | iteration 1 | `tess_dvts` **`1 + LC_DETREND`** (the DV median‑filtered detrended column) |
 
 **What “iteration 1 / iteration 2” means.** That is the pipeline’s own
-numbering (`modshift_test.py`: `Iteration #  1=DV median filtered LC;
+numbering ([`modshift_test.py`](../../code/modshift_test.py): `Iteration #  1=DV median filtered LC;
 2=alternate detrended LC`): the pipeline re-runs the trapezoid fit and the
 modshift statistics **twice** per target, each time on a different flux
 conditioning of the same photometry — iteration 1 on the DV-median (
@@ -109,13 +109,13 @@ Mapping to the TEC chain it mirrors:
 
 | in-house module | TEC chain stage mirrored |
 |---|---|
-| `inhouse_page_wrapper.py` | batch/staging layer (`parallel -n 20`) + `code/tec_chain_wrapper.py` for the reference run |
-| `tec_products.py` | product staging: DV XML + federated DVT (one per TCE per run) |
-| `dvt_fluxes.py` (resample, masks) | `dvts_bulk_resamp.py` |
-| `dvt_fluxes.py` `1 + LC_DETREND` conditioning | iteration 1 flux of `modshift_test.py 1` |
-| `tec_detrend.py` + `dvt_fluxes.py` `altDetrend` | `ses_mes_stats.py` (smoothn edge‑detrend of PDCSAP) |
-| `trpz_fit.py` | `pgmcmc_run_minimizer` (6‑start Nelder‑Mead) inside `modshift_test.py` — ported to be **deterministic/seeding‑capable**, unlike the unseeded TEC original (see `inhouse/docs/tec_issues/tec_pipeline_issues.md` §1) |
-| `modshift_page.py` (stats + render) | the C++ `modshift` binary (chi‑square battery + gnuplot page) |
+| [`inhouse_page_wrapper.py`](../inhouse_page_wrapper.py) | batch/staging layer (`parallel -n 20`) + [`code/tec_chain_wrapper.py`](../../code/tec_chain_wrapper.py) for the reference run |
+| [`tec_products.py`](../tec_products.py) | product staging: DV XML + federated DVT (one per TCE per run) |
+| [`dvt_fluxes.py`](../dvt_fluxes.py) (resample, masks) | [`dvts_bulk_resamp.py`](../../code/dvts_bulk_resamp.py) |
+| [`dvt_fluxes.py`](../dvt_fluxes.py) `1 + LC_DETREND` conditioning | iteration 1 flux of `modshift_test.py 1` |
+| [`tec_detrend.py`](../tec_detrend.py) + [`dvt_fluxes.py`](../dvt_fluxes.py) `altDetrend` | [`ses_mes_stats.py`](../../code/ses_mes_stats.py) (smoothn edge‑detrend of PDCSAP) |
+| [`trpz_fit.py`](../trpz_fit.py) | `pgmcmc_run_minimizer` (6‑start Nelder‑Mead) inside [`modshift_test.py`](../../code/modshift_test.py) — ported to be **deterministic/seeding‑capable**, unlike the unseeded TEC original (see [`inhouse/docs/tec_issues/tec_pipeline_issues.md`](tec_issues/tec_pipeline_issues.md) §1) |
+| [`modshift_page.py`](../modshift_page.py) (stats + render) | the C++ `modshift` binary (chi‑square battery + gnuplot page) |
 
 What the engine deliberately does **not** do: run the upstream vetting
 context steps (skyline, federation, TPF, Sweet, ranking) — none of them feed
@@ -130,13 +130,13 @@ the modshift statistics (see
 |---|---|---|
 | SPOC **DV time‑series** `tess...-sNNNN-<TIC>_NNNNdvt.fits` (one or more **sectors**; the pipeline code calls a single sector's observation of the target a “visit”) | MAST, the SPOC `_dvt.fits` release | **all** photometry. Both flux variants are reproduced from this product: `TCE_{pn}/LC_DETREND` (candidate-specific extension; the chain reads one extension per candidate) (+ `LC_INIT`, `CADENCENO`) feed iteration 1; `Statistics/PDCSAP_FLUX` feeds iteration 2. Must contain the `TCE_1` and `Statistics` extensions. **No ephemeris lives in this file** — it carries the photometry (plus a `PHASE` column already folded at the TCE period); the ephemeris comes from the DV XML (or the CLI). |
 | SPOC **DV XML** (`...dvr.xml`) | MAST | **the ephemeris / seeds only**: period, transit epoch `E`, transit duration (→ T14 seed), depth, plus shape parameters `b`, `rp`, limb‑darkening coefficients. Note the CLI wins: `--period/--epoch/--duration/--depth`, when given, override the XML values (the epoch is then taken in the light‑curve's time reference). |
-| nothing else | — | Python ≥3 with `numpy`, `scipy`, `matplotlib`, `astropy`. The pipeline stages are ported in `inhouse/dvt_fluxes.py` (dvts bulk resample + ses_mes smoothn detrend; see `code/dvts_bulk_resamp.py`, `code/ses_mes_stats.py` L404‑559), `inhouse/tec_detrend.py` (smoothn detrend, `robust_mad = 1.4826·MAD`). |
+| nothing else | — | Python ≥3 with `numpy`, `scipy`, `matplotlib`, `astropy`. The pipeline stages are ported in [`inhouse/dvt_fluxes.py`](../dvt_fluxes.py) (dvts bulk resample + ses_mes smoothn detrend; see [`code/dvts_bulk_resamp.py`](../../code/dvts_bulk_resamp.py), [`code/ses_mes_stats.py`](../../code/ses_mes_stats.py) L404‑559), [`inhouse/tec_detrend.py`](../tec_detrend.py) (smoothn detrend, `robust_mad = 1.4826·MAD`). |
 
 Example (TOI‑3530 / TIC 64214215, s55+s75+s82 federation).  Page file naming
 convention (see §10): `modshift_<tic_id>_<planet>_<sector_run>_<detrend>.pdf`.
 The **canonical** pages use the DV‑XML seeds (the seeds the TEC pipeline uses):
 
-| page (files in `inhouse/pages/`) | detrend |
+| page (files in [`inhouse/pages/`](../pages/)) | detrend |
 |---|---|
 | `modshift_0000000064214215_01_S75_med.pdf`  | iteration 1 (DV median) |
 | `modshift_0000000064214215_01_S75_alt.pdf`  | iteration 2 (alternate) |
@@ -202,7 +202,7 @@ units are true relative ppm.
 ## 3. The transit model (drawn in every panel)
 
 A **flat‑bottom trapezoid** — the exact model shape the SPOC/TEC pipeline
-runs (`modshift_test.py` L421‑488), fit to the detrended flux with:
+runs ([`modshift_test.py`](../../code/modshift_test.py) L421‑488), fit to the detrended flux with:
 
 - **period fixed** (the DV‑XML period),
 - fitted parameters: **`To`** (transit centre), **depth** (relative),
@@ -217,8 +217,8 @@ runs (`modshift_test.py` L421‑488), fit to the detrended flux with:
 - **fit: a 6 random‑start Nelder–Mead** over the free parameters `(To,
   depth, BigT, littleT/BigT)` in the pipeline's bounded (logistic) space,
   period fixed — a **verbatim in‑house port of the TEC chain's own trapezoid
-  minimiser** (`inhouse/trpz_fit.py`, the minimiser path of `modshift_test.py`
-  L48–284 + `pgmcmc.py` L816–890). The chain's MCMC / parallel‑tempering /
+  minimiser** ([`inhouse/trpz_fit.py`](../trpz_fit.py), the minimiser path of [`modshift_test.py`](../../code/modshift_test.py)
+  L48–284 + [`pgmcmc.py`](../../code/pgmcmc.py) L816–890). The chain's MCMC / parallel‑tempering /
   state‑save side‑effects of `pgmcmc_setup` are **not** exercised.
 
 The plotted model is that fitted trapezoid: **flat at ~0 ppm out of transit,
@@ -301,7 +301,7 @@ box.
   gutters shrank (hspace 0.62→0.50, wspace 0.90→0.60).
 - Display‑only: none of this touches the statistics (verified: a baseline
   render and a re‑render with the new layout are identical in every stats
-  JSON field — `tests/agent/testing/test_sme_page_layout.py`).
+  JSON field — [`tests/agent/testing/test_sme_page_layout.py`](../../tests/agent/testing/test_sme_page_layout.py)).
 
 ---
 
@@ -484,7 +484,7 @@ the tertiary (4×T14) or the positive peak (6×T14) — i.e. the light curve
 has no out‑of‑transit candidate there — that event is **absent**, not merely
 weak: its χ² sentinel is replaced by the χ² median, so `SIG = 0` and the
 zoom panel is omitted (both engines: C++ `modshift.cpp` L849‑855, L1155,
-L1178 ⇔ `_do_shift` in `modshift_page.py`). The port marks such a zero with
+L1178 ⇔ `_do_shift` in [`modshift_page.py`](../modshift_page.py)). The port marks such a zero with
 a dagger **`0†`** (“not run — not a measured zero”; TEC prints a plain 0).
 
 The four difference cells are always plain subtractions of the
@@ -510,7 +510,7 @@ is a display-only port extension — parity holds on numbers, flags and
 panels).  The batch `summary.md` marks such jobs accordingly.
 
 Worked reference (parity‑verified 2026‑12‑02 against a TEC chain run,
-`inhouse/docs/iterations/comparison_TIC61724376_S105_20261202.md`):
+[`inhouse/docs/iterations/comparison_TIC61724376_S105_20261202.md`](iterations/comparison_TIC61724376_S105_20261202.md)):
 TCE `0000000061724376-1` S105, 2‑min, alt page — `SIG(sec) = 2.3178`
 (unflagged: 2.32/FRed < FA1), `Ter = 0†`, `Pos = 0†`, `FA2 = 1.4636`, so
 `Sec−Ter = Sec−Pos = 2.3178* > FA2` → **both red cells on both engines**
@@ -606,7 +606,7 @@ only pos moves, ≈0.191–0.192 → ≈0.199–0.205), with the identical flag 
 pipeline's albedo/dayside candidate, `calbedo` ≈ 183–420 ppm) is seed-robust.
 
 **Agreement with the real TEC output for this TCE** (full tables, timing and
-verdict in `inhouse/docs/iterations/comparison_TIC64214215.md`):
+verdict in [`inhouse/docs/iterations/comparison_TIC64214215.md`](iterations/comparison_TIC64214215.md)):
 
 | | mine (this page) | TEC pipeline | engine vs C++ *with TEC's own model/To* |
 |---|---|---|---|
@@ -669,7 +669,7 @@ pipeline modshift stage: **4.32 s (it1) + 4.65 s (it2) = 8.97 s** for fit +
 C++ + gnuplot per iteration, *excluding* the flux-conditioning stage that the
 engine includes. So the standalone path is ≈1.6× faster than the pipeline's
 modshift stage alone for one TCE — a modest gain, not an order of magnitude
-(see `inhouse/docs/iterations/comparison_TIC64214215.md` §8–9 for the measured breakdown and the
+(see [`inhouse/docs/iterations/comparison_TIC64214215.md`](iterations/comparison_TIC64214215.md) §8–9 for the measured breakdown and the
 run-TEC-vs-use-page verdict at scale).
 
 **Fair batch comparison — “up to the modshift page” only (2026-10-27).**
@@ -707,7 +707,7 @@ splits each page into the five DO_SHIFT passes (main / TAT halves / OE
 parity) with the outlier-keep vs correlation split, plus fit internals
 (setup / minimizer / model) and the med detrend — enough to locate the cost
 centre of a demanding TCE without an external profiler
-(`inhouse/docs/inhouse_page_wrapper.md` §3–4). And `inhouse_page_wrapper.py --timing` prints a
+([`inhouse/docs/inhouse_page_wrapper.md`](inhouse_page_wrapper.md) §3–4). And `inhouse_page_wrapper.py --timing` prints a
 cost‑centre table across the batch. The heavy-tail cost centre itself (the
 in-window MAD rejection, `_outlier_keep`) is memory-bounded (≤32 M-element
 bands, ~0.8 GiB scratch each) and worked with bounded concurrency (2 bands
@@ -725,13 +725,13 @@ largest single stage (≈1.8 s/job), the two trapezoid fits together are
 batch: `runs/archive/inhouse_15tce_2026-10-25_ticksfix/`).
 
 **Model-builder = the chain's own minimiser (a self-contained port).**
-`trpz_fit` (`modshift_page.py` L710) was originally an independent
+`trpz_fit` ([`modshift_page.py`](../modshift_page.py) L710) was originally an independent
 least‑squares objective; it is now a **verbatim port of the TEC chain's
 trapezoid minimiser** — the 6 random‑start Nelder–Mead in the bounded
 (logistic) space over `(To, depth, BigT, littleT/BigT)` (period fixed) in
-`inhouse/trpz_fit.py`, with the chain's subsampled trapezoid model and its
-`1.4826·MAD`-weighted χ² likelihood, copied from `modshift_test.py` L48–284
-+ `pgmcmc.py` L816–890. Seeds and bounds mirror the chain's ioblk exactly,
+[`inhouse/trpz_fit.py`](../trpz_fit.py), with the chain's subsampled trapezoid model and its
+`1.4826·MAD`-weighted χ² likelihood, copied from [`modshift_test.py`](../../code/modshift_test.py) L48–284
++ [`pgmcmc.py`](../../code/pgmcmc.py) L816–890. Seeds and bounds mirror the chain's ioblk exactly,
 and because this is the *same* algorithm the pipeline uses, the fitted
 trapezoid is the chain's — the "two independent multi-start fits" delta the
 pre‑port engine showed is closed. On the production grid the in-house page
@@ -752,9 +752,9 @@ not a regression).
 - **Environment.** Plain Python (no build step). Dependencies are `numpy`,
   `scipy`, `matplotlib`, `astropy` and `statsmodels` (the engine uses
   `statsmodels.robust.mad` as the robust σ — the pipeline's `1.4826·MAD`).
-  `pyproject.toml` + the committed `uv.lock` pin the full environment;
+  [`pyproject.toml`](../../pyproject.toml) + the committed `uv.lock` pin the full environment;
   `bash scripts/setup_env.sh` bootstraps `.venv` and installs everything
-  (see `README.md`), then run with `.venv/bin/python …`.
+  (see [`README.md`](README.md)), then run with `.venv/bin/python …`.
 - **Deterministic fit.** `trpz_fit` seeds `np.random` (a fixed constant)
   before the 6 random‑start Nelder–Mead, so a given (input, code) pair
   reproduces the same trapezoid and the same page on every run. The TEC
@@ -764,20 +764,20 @@ not a regression).
 - **Reference parity.** With TEC's own fitted model + To, the engine
   reproduces the C++ `modshift` outputs to 0.01–1 % on the core statistics,
   10⁻⁵ % on the FA thresholds and <0.0015 % on the odd/even class depths
-  (`inhouse/docs/iterations/comparison_TIC64214215.md` §5). End‑to‑end (own fit, same seeds) the
+  ([`inhouse/docs/iterations/comparison_TIC64214215.md`](iterations/comparison_TIC64214215.md) §5). End‑to‑end (own fit, same seeds) the
   self‑contained model‑builder now closes the independent‑fit delta — the page
   matches the chain to ≤ 0.01 on the core stats on the production grid (§11).
-- **Batch repro & timing.** `inhouse_page_wrapper.py` folds the driver's
+- **Batch repro & timing.** [`inhouse_page_wrapper.py`](../inhouse_page_wrapper.py) folds the driver's
   per‑stage timing into each job's `summary.json` (and prints a cost‑centre
-  table with `--timing`; `inhouse/docs/inhouse_page_wrapper.md` §3–4). A complete 15‑TCE
+  table with `--timing`; [`inhouse/docs/inhouse_page_wrapper.md`](inhouse_page_wrapper.md) §3–4). A complete 15‑TCE
   2min batch run with per‐stage timings lives under
   `runs/archive/inhouse_15tce_2026-10-16/` (`summary.json` + `TIMING_REPORT.md`; the
   latest parity batch is `runs/archive/inhouse_15tce_2026-10-25_ticksfix/`).
 
 ## 13. Batch statistics CSV (`modshift_stats.csv`)
 
-`inhouse_page_wrapper.py` writes, right after `summary.json`, a machine-readable
-CSV of the page statistics (module spec: `inhouse/modshift_stats_csv.py`):
+[`inhouse_page_wrapper.py`](../inhouse_page_wrapper.py) writes, right after `summary.json`, a machine-readable
+CSV of the page statistics (module spec: [`inhouse/modshift_stats_csv.py`](../modshift_stats_csv.py)):
 
 - **One data row per TCE (per job)** — both pages are collapsed onto the
   same row: identity `tic` (16-digit), `planet` (TCE planet number),
@@ -797,7 +797,7 @@ CSV of the page statistics (module spec: `inhouse/modshift_stats_csv.py`):
 The header is a `#`-comment block carrying the run timestamp, the git
 commit (versioning), a description of every column, and the fail
 thresholds — the reading that flags a statistic (rules mirrored from TEC,
-`code/modshift.cpp` PLOT L984-L1024, identical to `modshift_page._flags`).
+[`code/modshift.cpp`](../../code/modshift.cpp) PLOT L984-L1024, identical to `modshift_page._flags`).
 `git_dirty` is `yes` only when the working tree had uncommitted changes
 to **tracked** files at write time (untracked/scratch files are ignored),
 so `no` means the recorded commit exactly reproduces the run.
@@ -822,12 +822,12 @@ An existing batch can be re-emitted without re-running the pages:
 .venv/bin/python inhouse/modshift_stats_csv.py <workdir-or-summary.json> [-o OUT.csv]
 ```
 
-Regression tests: `tests/agent/testing/test_stats_csv.py` (rules vs. the engine's
+Regression tests: [`tests/agent/testing/test_stats_csv.py`](../../tests/agent/testing/test_stats_csv.py) (rules vs. the engine's
 recorded `flags` on the 15‑TCE batch, boundary semantics, CSV structure).
 
 ## 14. Configuration (tunable parameters) — see [`configuration.md`](configuration.md)
 
-The engine's tunable parameters (`inhouse/config.yaml`) — the full knob
+The engine's tunable parameters ([`inhouse/config.yaml`](../config.yaml)) — the full knob
 table, the `--config OTHER.yaml` override semantics, the `(parity)` markers,
 and the "every run ships its resolved config" rule — live in their own file,
 [`configuration.md`](configuration.md). It drives the page/statistics defined

@@ -1,6 +1,6 @@
 # How a TCE moves through the TEC pipeline into Tier 1 / Tier 2 / Tier 3
 
-*(2026-11-08; written from the TEC reference code in `code/` — line numbers cite
+*(2026-11-08; written from the TEC reference code in [`code/`](../../code/) — line numbers cite
 that tree — to document the tiering logic and to frame the Tier-1 flat-row audit
 of the S14–86 1k sample.)*
 
@@ -50,7 +50,7 @@ TIER WATERFALL (rank_tces.py L436-554) — every pool TCE lands in EXACTLY one s
 3. The 1k sample's fourth set, "Flux Triage (no pass)", is the *rejected side*
    of the first gate — those TCEs never reached modshift.
 
-## 1. Stage: flux vetting (`code/flux_triage.py`)
+## 1. Stage: flux vetting ([`code/flux_triage.py`](../../code/flux_triage.py))
 
 Per-TCE flux-significance checks derived from the SPOC TCE statistics — the
 failure-reason vocabulary matches the sample table's `tec_fluxtriage_comment`
@@ -61,7 +61,7 @@ session-to-message consistency, the alternate-detrending depth, and consistency
 of newer MCMC draws); otherwise it is written to the rejection side with its
 reason. This is the first hard gate: **no pass → no modshift, no tier.**
 
-## 2. Stage: ranking pool (`code/rank_tces.py` L178-199)
+## 2. Stage: ranking pool ([`code/rank_tces.py`](../../code/rank_tces.py) L178-199)
 
 The pool is the flux-vetting pass set **intersected with** the TCE table's own
 quality bits:
@@ -81,7 +81,7 @@ rank, mes rank, TESS-mag rank, duration-expectation rank, solar-flux rank,
 SNR/mes rank, depth-similarity rank; L330-379) — the rank orders the list, it
 does **not** gate anything.
 
-## 3. Stage: modshift, twice (`code/modshift_test.py`)
+## 3. Stage: modshift, twice ([`code/modshift_test.py`](../../code/modshift_test.py))
 
 For **every** pool TCE the chain runs iterations 1 and 2 (L287-305):
 
@@ -98,7 +98,7 @@ Per TCE per iteration (L402-635):
    duration; best-of-6 Nelder–Mead. (The TEC copy carries a 2026-10-26
    user-approved fixed seed `np.random.seed(20261026)` at L428 for
    reproducibility.)
-2. **C++ `modshift` tool** (`code/modshift.cpp`) on the fit model → statistics:
+2. **C++ `modshift` tool** ([`code/modshift.cpp`](../../code/modshift.cpp)) on the fit model → statistics:
    `sigpri sigsec sigter sigpos sigoe DMM shape … FA1 FA2 fred` phases,
    secondary depth/err (L258 of the cpp; the exact column order matters — see
    §6 observation (a)).
@@ -130,7 +130,7 @@ dropped to a `badTic` list; the pool member then has **no row** in the
 modshift files, and `rank_tces`'s joins would mis-index. In practice the
 pool is filtered so this does not bite.)
 
-## 4. Stage: the tier waterfall (`code/rank_tces.py` L436-554)
+## 4. Stage: the tier waterfall ([`code/rank_tces.py`](../../code/rank_tces.py) L436-554)
 
 Each pool TCE carries its **two** modshift rows (alt & med) plus the other
 products. Tier 1 starts as `True` and is knocked down condition by condition
@@ -182,15 +182,15 @@ Neither tier stage *requires* a positive modshift result; what they require is
 that the modshift **run produced a usable row**. The C++ tool's own no-signal
 exit (flat/zero-depth model or zero in-transit points) writes a zeros row; the
 in-house port instead raises a clean error (documented in
-`inhouse/README.md`, classify table). In the 1k sample the sample-set labels
+[`inhouse/README.md`](../README.md), classify table). In the 1k sample the sample-set labels
 came from the **2025-05-20 production run's** tier files (see
-`scripts/create_sample_S14-S86.py`), so a "Tier 1" label means *that run's*
+[`scripts/create_sample_S14-S86.py`](../../scripts/create_sample_S14-S86.py)), so a "Tier 1" label means *that run's*
 draw passed the §4 waterfall on *that run's* conditioning.
 
 ## 6. Observations / quirks in the TEC reference (flagged, NOT fixed — per
 AGENTS.md, report before changing)
 
-1. **stdout schema drift.** `modshift_test.py` reads positions 7-9 of the C++
+1. **stdout schema drift.** [`modshift_test.py`](../../code/modshift_test.py) reads positions 7-9 of the C++
    stdout as `asymtest`, `threshany`, `threshdiff` (L565-567), but this repo's
    `modshift.cpp` L258 prints `siglr`, `FA1`, `FA2` at those positions (and no
    threshold at all; "threshany" appears nowhere in the cpp). Either the
@@ -198,7 +198,7 @@ AGENTS.md, report before changing)
    way, `primaryGd`'s thresholds are effectively the FA1/FA2 values in the
    source pair as shipped. Worth confirming against the binary that produced
    the 2025-05-20 tier files.
-2. **Typo swallows a reason bit.** `modshift_test.py` L604:
+2. **Typo swallows a reason bit.** [`modshift_test.py`](../../code/modshift_test.py) L604:
    `seconaryBdRsn = secondaryBdRsn + 4` assigns a *new* variable, so the
    pos-significance reason bit is never recorded for secondaryGd (the
    pass/fail itself is unaffected).
@@ -217,7 +217,7 @@ so why did those rows go flat in our replay, and do Tiers 2/3 and the
 flux-triage rejection side also show a divergence that needs a deeper
 fit-level audit?
 
-**Method.** `tests/agent/batches/tier_nopage_audit_all.py` audits every no-page row
+**Method.** [`tests/agent/batches/tier_nopage_audit_all.py`](../../tests/agent/batches/tier_nopage_audit_all.py) audits every no-page row
 (deterministic, no fitting — the fits' depth-0 settlement is already
 established as the cause of the verdict).  Per row, using exactly the batch's
 inputs (saved `lc_*.npy` + the SPOC DV XML): normalize the flux (median divisor,
@@ -306,7 +306,7 @@ parity engine change indicated.*
 
 ### 7.4 Root-cause analysis of the five Tier‑1 rows (E1, 2026-11-08)
 
-`tests/agent/probes/e1_basin_profile.py` (and a per-transit decomposition) probes
+[`tests/agent/probes/e1_basin_profile.py`](../../tests/agent/probes/e1_basin_profile.py) (and a per-transit decomposition) probes
 why the engine settles at depth 0 on 417646390 p1, using the engine's own
 ioblk/likelihood machinery (seeded 20261026, batch-equivalent):
 
@@ -344,7 +344,7 @@ session-conditioned (altDetrend / DV median detrending), which removes
 exactly these offsets, leaving the same transit cleanly resolvable — the
 consistent dips at 82–90 % of SPOC depth confirm the features are the same,
 real transits.  This is the documented flux-sensitivity mode
-(`modshift_tess.py` L662-671) in its extreme form.
+([`modshift_tess.py`](../modshift_tess.py) L662-671) in its extreme form.
 
 **Parity closure — confirmed on the canonical inputs (2026-11-08, follow-up).**
 The 2026-11-05 batch ran `local_only`; 957/968 TCEs therefore ran on the LC
@@ -373,14 +373,14 @@ the run XML's `TCE_2`), and 428251130 has no S59 per-sector DVT.
 batch's substitute LC input; on parity-grade inputs the port pages all five
 with sigpri 59–226.**  Extending the same re-run to the *remaining 55*
 Tier-1 no-page rows of the batch (4 MARGINAL + 51 NO-SIGNAL,
-`tests/agent/batches/tier1_dvt_rerun.py`, `runs/inhouse_1k_s14_86_2026-11-05/
+[`tests/agent/batches/tier1_dvt_rerun.py`](../../tests/agent/batches/tier1_dvt_rerun.py), `runs/inhouse_1k_s14_86_2026-11-05/
 tier1_dvt_rerun_20261108.csv`) → **all 55 also page on both fluxes
 (sigpri 10–226, depths 10–14 kppm consistent with SPOC) — i.e. 60/60 of
 the batch's no-page Tier-1 rows, and hence 250/250 of the entire Tier-1
 sample, produce pages on parity-grade inputs.**  Artifacts:
 `runs/inhouse_1k_s14_86_2026-11-05/<tic>_S14-86_2min/dvt_run_*.{pdf,
 stats.json}`; scripts `tests/agent/batches/dvt_retest_anomaly_rows.py` (per-sector
-DVTs) and `tests/agent/batches/dvt_retest_runlevel.py` (canonical run products).
+DVTs) and [`tests/agent/batches/dvt_retest_runlevel.py`](../../tests/agent/batches/dvt_retest_runlevel.py) (canonical run products).
 
 
 ## 8. Bottom line
@@ -409,4 +409,4 @@ DVTs) and `tests/agent/batches/dvt_retest_runlevel.py` (canonical run products).
    regressions.  Wall time 2.48 h (10 workers × 6 threads = 60 of 72 cores);
    968/968 DVT products fetched (50.6 min of download effort in aggregate,
    ≤10 concurrent); total work 83 926 s (23.3 job-h ≈ CPU-h — the per-job pipeline is near-serial: a 1-thread vs 6-thread probe on one mid-size job (356199330 p1) showed only ~4 % speedup, so actual usage ≈1 core per job, ≈10 of 72 cores on average).  Cross-check:
-   `tests/agent/audits/onek_tier_crosscheck.py`.
+   [`tests/agent/audits/onek_tier_crosscheck.py`](../../tests/agent/audits/onek_tier_crosscheck.py).

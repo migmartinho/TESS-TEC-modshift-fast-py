@@ -3,7 +3,7 @@
 **Status:** finding, ready to forward to the TEC team (2026-10-26).
 Project policy: TEC statistics are the reference for our port, but suspected
 TEC bugs are **reported upstream, not replicated in our code**
-(`inhouse/docs/iterations/decision_inhouse_vs_tec.md`).
+([`inhouse/docs/iterations/decision_inhouse_vs_tec.md`](../iterations/decision_inhouse_vs_tec.md)).
 
 **One paragraph:** the transit-asymmetry statistic (TAT / `siglr`) measures
 the ingress side of a transit against the egress side, each with its own noise
@@ -65,7 +65,7 @@ first iteration touches `data[−1]`. No data quirk is involved — the
 one-sided geometry of the right subset alone guarantees it.
 Measured: all 30/30 pages of the 15-TCE anchored batch (each med and alt
 page) hit this path on the right half, with `end` = 58…1811
-(`tests/agent/probes/gate_branch_probe.py`).
+([`tests/agent/probes/gate_branch_probe.py`](../../../tests/agent/probes/gate_branch_probe.py)).
 
 ## Exact locations
 
@@ -113,15 +113,15 @@ The out-of-bounds access is L717 executed with `j = −1`:
 ## What our in-house port does (for transparency)
 
 - It computes the **same effective zero deterministically** — the j=−1 term
-  as a constant, with no out-of-bounds access (`modshift_page.py`,
+  as a constant, with no out-of-bounds access ([`modshift_page.py`](../../modshift_page.py),
   `s < e` branch: `S2 = [0, flux[0]² … flux[n−2]²]`).
 - It takes that term *only* in this branch and intentionally omits the
   genuine in-transit terms there; measured impact ≤ ~0.1 in TAT (above),
   inside the batch parity band (TAT gaps ≤ 0.065). This is documented in
   the code (`PARITY CRITICAL` block) and in
-  `inhouse/docs/iterations/decision_inhouse_vs_tec.md` ("Edge-behavior audit").
+  [`inhouse/docs/iterations/decision_inhouse_vs_tec.md`](../iterations/decision_inhouse_vs_tec.md) ("Edge-behavior audit").
 - Reproducer scripts (run the as-is C++ binary + our engine; read-only):
-  `tests/agent/probes/gate_branch_probe.py`, `tests/agent/probes/tat_sminus1_perturb.py`.
+  [`tests/agent/probes/gate_branch_probe.py`](../../../tests/agent/probes/gate_branch_probe.py), [`tests/agent/probes/tat_sminus1_perturb.py`](../../../tests/agent/probes/tat_sminus1_perturb.py).
 
 ## Suggested fixes (either removes the UB; both shift TAT values)
 

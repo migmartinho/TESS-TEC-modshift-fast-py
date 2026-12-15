@@ -1,4 +1,4 @@
-# Configuration — tunable parameters (`inhouse/config.yaml`)
+# Configuration — tunable parameters ([`inhouse/config.yaml`](../config.yaml))
 
 One job per file (see the TOC, [`README.md`](README.md)): **this is the
 reference for the engine's tunable parameters.** Related: the page/stat spec
@@ -13,7 +13,7 @@ detrending/conditioning arguments, the trapezoid-fit settings and the
 fallback-model / page-rendering settings — is **explicit** in one documented
 file and nowhere else as a hidden literal:
 
-- **`inhouse/config.yaml`** — the user-visible knob set, one commented
+- **[`inhouse/config.yaml`](../config.yaml)** — the user-visible knob set, one commented
   section per stage (processing order):
 
   | section | what it controls |
@@ -25,8 +25,8 @@ file and nowhere else as a hidden literal:
   | `model` | fallback models (limb-darkened fit: window, points, ranges, starts; analytic trapezoid ingress) |
   | `page` | rendering (bins/transit, figsize, dpi) |
 
-- **Semantics.** The driver (`modshift_tess.py`) loads the bundled
-  `inhouse/config.yaml` by default; `--config OTHER.yaml` points it at an
+- **Semantics.** The driver ([`modshift_tess.py`](../modshift_tess.py)) loads the bundled
+  [`inhouse/config.yaml`](../config.yaml) by default; `--config OTHER.yaml` points it at an
   override file (any **subset** of the keys — absent keys fall back). The
   values in the bundled file are **identical** to the engine's built-in
   defaults (`inhouse/config.py: DEFAULTS`), so the default behaviour is
@@ -54,7 +54,7 @@ file and nowhere else as a hidden literal:
     config file to every job and records it in the job summary; the
     stats-CSV flag rules read each page's own `flag_dmm_max` /
     `flag_shape_max` when embedded (parity defaults otherwise).
-- **Verification.** `tests/agent/testing/test_config_parity.py`: the bundled file
+- **Verification.** [`tests/agent/testing/test_config_parity.py`](../../tests/agent/testing/test_config_parity.py): the bundled file
   validates and equals the engine defaults; bad keys/types are rejected;
   partial overrides merge; **cfg=None vs bundled config give identical
   statistics** on a synthetic light curve; and liveness — a threshold
@@ -76,8 +76,8 @@ YAML
 ```
 
 ## Where else it appears
-- **Engine defaults (source of truth for parity):** `inhouse/config.py` (`DEFAULTS`).
-- **Bundled file:** `inhouse/config.yaml` (what `--config` overrides; every run
+- **Engine defaults (source of truth for parity):** [`inhouse/config.py`](../config.py) (`DEFAULTS`).
+- **Bundled file:** [`inhouse/config.yaml`](../config.yaml) (what `--config` overrides; every run
   copies its *resolved* result to `<page-stem>.config.yaml`).
 - **How to run / `--config` flag:** [`running_inhouse_pipeline.md`](running_inhouse_pipeline.md) §3.
 - **The page/statistics the knobs drive:** [`modshift_page.md`](modshift_page.md).

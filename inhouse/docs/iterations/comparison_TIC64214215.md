@@ -2,7 +2,7 @@
 
 Comparison of the standalone page engine (`code/modshift_page.py` +
 `code/modshift_tess.py`) against the real TEC modshift stage of the
-TESS-ExoClass pipeline (`modshift_test.py` + `modshift.cpp` + gnuplot), for the
+TESS-ExoClass pipeline ([`modshift_test.py`](../../../code/modshift_test.py) + `modshift.cpp` + gnuplot), for the
 SPOC TCE **TIC 64214215 p1 (TOI-3530)**, sector run S75 (federation of S55 + S75
 + S82). Same input photometry in both paths. Measured on the same workstation,
 2026-10-14 (the end-to-end "mine" column was re-rendered **2026-12-15** on
@@ -12,16 +12,16 @@ the ported engine — see the note below).
 > originally recorded the engine *before* the trapezoid model-builder was
 > made self-contained. The in-house `trpz_fit` was then an independent
 > L‑BFGS‑B least‑squares objective; it is now a **verbatim port of the TEC
-> chain's own 6 random‑start Nelder–Mead minimiser** (`inhouse/trpz_fit.py`,
+> chain's own 6 random‑start Nelder–Mead minimiser** ([`inhouse/trpz_fit.py`](../../trpz_fit.py),
 > commit `504d71a`) — the same algorithm the pipeline uses (the chain's copy
 > is unseeded; on 2026‑10‑26 it received a user‑approved per‑TCE seed, see
-> `inhouse/docs/tec_issues/tec_pipeline_issues.md` §1), so the in‑house
+> [`inhouse/docs/tec_issues/tec_pipeline_issues.md`](../tec_issues/tec_pipeline_issues.md) §1), so the in‑house
 > deterministic fit is the chain's fit. With that in place the
 > independent-fit deltas this doc once attributed to "two independent
 > multi‑start fits" are closed, so **on 2026‑12‑15 the "mine" column of
 > §3–§4, the flag ratios of §6, and the CLI-seed sensitivity table were
 > re-recorded on the current engine** (byte-deterministic, `rng_seed 20261026`;
-> pages + `<stem>.stats.json` now committed under `inhouse/pages/`, with the
+> pages + `<stem>.stats.json` now committed under [`inhouse/pages/`](../../pages/), with the
 > `..._cli_{alt,med}` diagnostics re-rendered alongside): the engine's fit
 > now lands within 0.05 s (To) / 0.02 % (depth) of the pipeline's, core
 > significances ≤ 0.5 % (TAT ≤ 10 %), vs 2–6 % pre-port. The pre-port numbers
@@ -44,9 +44,9 @@ Outputs produced by this comparison:
 
 | page | file |
 |---|---|
-| **mine, iteration 1 (DV median)** | `inhouse/pages/modshift_0000000064214215_01_S75_med.pdf` |
-| **mine, iteration 2 (alternate)** | `inhouse/pages/modshift_0000000064214215_01_S75_alt.pdf` |
-| mine, CLI-seed variants (diagnostic) | `inhouse/pages/modshift_0000000064214215_01_S75_cli_med.pdf`, `…_cli_alt.pdf` |
+| **mine, iteration 1 (DV median)** | [`inhouse/pages/modshift_0000000064214215_01_S75_med.pdf`](../../pages/modshift_0000000064214215_01_S75_med.pdf) |
+| **mine, iteration 2 (alternate)** | [`inhouse/pages/modshift_0000000064214215_01_S75_alt.pdf`](../../pages/modshift_0000000064214215_01_S75_alt.pdf) |
+| mine, CLI-seed variants (diagnostic) | [`inhouse/pages/modshift_0000000064214215_01_S75_cli_med.pdf`](../../pages/modshift_0000000064214215_01_S75_cli_med.pdf), `…_cli_alt.pdf` |
 | TEC pipeline, iteration 1 | `tess_0000000064214215_01_med-modshift.pdf` (in the pipeline's `spocvet/sector75/S75/64214/`) |
 | TEC pipeline, iteration 2 | `tess_0000000064214215_01-modshift.pdf` (ditto) |
 

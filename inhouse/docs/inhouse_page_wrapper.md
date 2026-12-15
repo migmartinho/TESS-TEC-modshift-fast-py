@@ -1,20 +1,20 @@
-# `inhouse_page_wrapper.py` — batch TEC modshift **pages** over a list of TCEs
+# [`inhouse_page_wrapper.py`](../inhouse_page_wrapper.py) — batch TEC modshift **pages** over a list of TCEs
 
 > **Which wrapper runs what?**
 >
 > | script | what it runs | output |
 > |---|---|---|
-> | `inhouse/inhouse_page_wrapper.py` (this doc) | the in-house **page stage only**: ephemeris + flux -> the two modshift pages, no upstream chain (no gather/resamp/SES/flux-triage/federation) | `_med` / `_alt` PDFs + `.stats.json` per job |
-> | `code/tec_chain_wrapper.py` | the **reference TEC production chain** (C++ `modshift`) through `modshift_test.py 2`, including flux-triage vetting | TEC pages (**PDF**, under `spocvet/<tecdir>/S-1/<epic>/`) + all chain artifacts; jobs whose TCE is vetoed by flux-triage complete as `ok-vetted-out` with no page |
+> | [`inhouse/inhouse_page_wrapper.py`](../inhouse_page_wrapper.py) (this doc) | the in-house **page stage only**: ephemeris + flux -> the two modshift pages, no upstream chain (no gather/resamp/SES/flux-triage/federation) | `_med` / `_alt` PDFs + `.stats.json` per job |
+> | [`code/tec_chain_wrapper.py`](../../code/tec_chain_wrapper.py) | the **reference TEC production chain** (C++ `modshift`) through `modshift_test.py 2`, including flux-triage vetting | TEC pages (**PDF**, under `spocvet/<tecdir>/S-1/<epic>/`) + all chain artifacts; jobs whose TCE is vetoed by flux-triage complete as `ok-vetted-out` with no page |
 >
 > Both share the identical CLI/CSV contract and the same product-acquisition
-> path (`inhouse/tec_products.py`: user dirs -> cache -> MAST), so they can be
+> path ([`inhouse/tec_products.py`](../tec_products.py): user dirs -> cache -> MAST), so they can be
 > pointed at the same TCE list and products and compared head to head.
 >
 > Reference condition for the chain wrapper: `--no-skyline`, and a
 > required-step wall cap (`--req-timeout`) set **above** the per-TCE
 > `ses_mes` wall time (2026-10-26: 7/15 TCEs exceeded 600 s) — see
-> `inhouse/docs/tec_issues/tec_pipeline_issues.md` §5.8 and §6.
+> [`inhouse/docs/tec_issues/tec_pipeline_issues.md`](tec_issues/tec_pipeline_issues.md) §5.8 and §6.
 >
 > Page suffixes (both wrappers, both iterations): `_med` = median detrend
 > (iteration 1), `_alt` = altDetrend (iteration 2).
@@ -24,8 +24,8 @@
 > engine — [`modshift_page.md` §0](modshift_page.md).
 
 Runs the in-house TEC modshift page engine
-(`modshift_tess.py` -> `modshift_page.py`, see
-`inhouse/docs/modshift_page.md`) over a **CSV list of TCEs** (e.g. the output of the
+([`modshift_tess.py`](../modshift_tess.py) -> [`modshift_page.py`](../modshift_page.py), see
+[`inhouse/docs/modshift_page.md`](modshift_page.md)) over a **CSV list of TCEs** (e.g. the output of the
 ExoMiner SPOC TCE vetter: one row per TCE + prediction), and writes **all
 per-run products into one folder per (target, sector-run, mode)**.
 
@@ -75,8 +75,8 @@ For a row `<tic>-<planet> run=NN[-MM] mode=2min|ffi`:
    non‑positive depth seed) is **declined**: driver exit 3, `<stem>.declined.json`
    provenance, `status: declined` in `summary.json` — an expected no‑page, not
    an error. The trapezoid model‑builder is the self‑contained
-   `inhouse/trpz_fit.py` (a verbatim port of the TEC chain's minimiser —
-   `modshift_page.py` `trpz_fit`; §11 of `inhouse/docs/modshift_page.md`).
+   [`inhouse/trpz_fit.py`](../trpz_fit.py) (a verbatim port of the TEC chain's minimiser —
+   [`modshift_page.py`](../modshift_page.py) `trpz_fit`; §11 of [`inhouse/docs/modshift_page.md`](modshift_page.md)).
 
 Product resolution order (per file): **user directories → MAST cache →
 MAST live**.  A job whose products cannot be resolved fails *that job only*;
@@ -237,7 +237,7 @@ cache-dir/
   tess_phot_0000000064214215/        # MAST-resolved products (single per-TIC layout, F16)
 ```
 
-The `<page>.stats.json` files (machine-written by `modshift_tess.py`)
+The `<page>.stats.json` files (machine-written by [`modshift_tess.py`](../modshift_tess.py))
 carry: ephemeris, the `fit` block (To, depth, T14, T23, sigma, chi2), the
 full stat vector (sig\*, FA1/FA2, FRed, DMM, Shape, TAT, odd/even and
 left/right class depths, pool stats, feature phases) and the red-flag set.
@@ -303,7 +303,7 @@ each job's `timing` block in and the wrapper prints a batch cost‑centre table
     `tess…s0055…vt.fits` + the two (non-SPOC-named) S75/S82 products —
     **bit-identical** page statistics (fit block, full stat vector,
     flags) to the single-page reference runs
-    (`inhouse/docs/iterations/comparison_TIC64214215.md`) for the identical configuration;
+    ([`inhouse/docs/iterations/comparison_TIC64214215.md`](iterations/comparison_TIC64214215.md)) for the identical configuration;
   - `mode=ffi`, run S55: seed XML = the FFI S55 `hlsp…dvr.xml`
     (`pipelineTaskId` 3870) + FFI S55 `hlsp…vt.fits`, valid separate
     product set in its own folder;

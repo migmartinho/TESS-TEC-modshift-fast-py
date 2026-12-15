@@ -5,7 +5,7 @@ TCEs and SPOC products, it produces, per TCE, the two modshift pages
 (`_med` / `_alt`) plus all page statistics — with **no** TEC production
 chain (no gather / resample / SES / flux triage / federation, no C++
 `modshift`), using the self-contained in-house engine
-(`inhouse/modshift_tess.py` → `inhouse/modshift_page.py`).
+([`inhouse/modshift_tess.py`](../modshift_tess.py) → [`inhouse/modshift_page.py`](../modshift_page.py)).
 
 > **Official reference path (2026-11-02 pass).** The official SME-50
 > in-house pass ran this one batch command
@@ -23,35 +23,35 @@ chain (no gather / resample / SES / flux triage / federation, no C++
 > `workdir_midtifix_pending1.log` / `pending5.log`). Durable in-house
 > artifacts live at `runs/tec_chain_sme50_20261029/inhouse/` (see that
 > directory's README); full reproduction steps in
-> `inhouse/docs/iterations/sme50_modshift_parity_report.md` §9.
+> [`inhouse/docs/iterations/sme50_modshift_parity_report.md`](iterations/sme50_modshift_parity_report.md) §9.
 
 ## What runs what — two wrappers, one contract
 
 | script | what it runs |
 |---|---|
-| `inhouse/inhouse_page_wrapper.py` | **the in-house pipeline** — page stage only: ephemeris + flux → the two modshift pages + statistics |
-| `code/tec_chain_wrapper.py` | the **reference TEC production chain** (C++ `modshift`), incl. flux-triage vetting; it *reuses* the in-house CSV contract and product-acquisition layer by design (it imports `TceRow`, `parse_csv`, `resolve_seed_xml` from the `inhouse/tec_page_wrapper.py` compatibility shim, which re-exports them from `inhouse/inhouse_page_wrapper.py`; plus `tec_products`) |
+| [`inhouse/inhouse_page_wrapper.py`](../inhouse_page_wrapper.py) | **the in-house pipeline** — page stage only: ephemeris + flux → the two modshift pages + statistics |
+| [`code/tec_chain_wrapper.py`](../../code/tec_chain_wrapper.py) | the **reference TEC production chain** (C++ `modshift`), incl. flux-triage vetting; it *reuses* the in-house CSV contract and product-acquisition layer by design (it imports `TceRow`, `parse_csv`, `resolve_seed_xml` from the [`inhouse/tec_page_wrapper.py`](../tec_page_wrapper.py) compatibility shim, which re-exports them from [`inhouse/inhouse_page_wrapper.py`](../inhouse_page_wrapper.py); plus `tec_products`) |
 
-Naming note: the in-house wrapper was called `tec_page_wrapper.py` (the
-TEC-side paired half) until it was renamed `inhouse_page_wrapper.py`
-(2026‑11‑02). The read-only `code/` boundary is kept working by the thin
-compatibility shim `inhouse/tec_page_wrapper.py` — `code/` itself is
+Naming note: the in-house wrapper was called [`tec_page_wrapper.py`](../tec_page_wrapper.py) (the
+TEC-side paired half) until it was renamed [`inhouse_page_wrapper.py`](../inhouse_page_wrapper.py)
+(2026‑11‑02). The read-only [`code/`](../../code/) boundary is kept working by the thin
+compatibility shim [`inhouse/tec_page_wrapper.py`](../tec_page_wrapper.py) — [`code/`](../../code/) itself is
 untouched. Read the wrapper doc's "Which wrapper runs what?" table
-(`inhouse/docs/inhouse_page_wrapper.md`) for the full pairing.
+([`inhouse/docs/inhouse_page_wrapper.md`](inhouse_page_wrapper.md)) for the full pairing.
 
 Companion references:
 
-- `inhouse/docs/inhouse_page_wrapper.md` — detailed CLI reference for the in-house wrapper
-- `inhouse/docs/modshift_page.md` — panel-by-panel spec of the pages produced
-- `inhouse/docs/stat_tests.md` — definitions of the 15 statistics
-- `inhouse/docs/running_tec_pipeline.md` — the TEC pipeline (ground truth)
+- [`inhouse/docs/inhouse_page_wrapper.md`](inhouse_page_wrapper.md) — detailed CLI reference for the in-house wrapper
+- [`inhouse/docs/modshift_page.md`](modshift_page.md) — panel-by-panel spec of the pages produced
+- [`inhouse/docs/stat_tests.md`](stat_tests.md) — definitions of the 15 statistics
+- [`inhouse/docs/running_tec_pipeline.md`](running_tec_pipeline.md) — the TEC pipeline (ground truth)
 
 ## 0. Set up the environment (one command) — do this first
 
 From a clean clone, create the Python environment with the single script at
 the repo root (bootstraps [uv](https://docs.astral.sh/uv/) if missing,
 fetches CPython 3.12 if absent, builds `.venv`, installs the locked
-dependency set from `pyproject.toml` + `uv.lock`, and sanity-imports every
+dependency set from [`pyproject.toml`](../../pyproject.toml) + `uv.lock`, and sanity-imports every
 top-level package):
 
 ```bash
@@ -66,7 +66,7 @@ Then run everything with that interpreter — **not** the system `python`:
 # (or `source .venv/bin/activate` and then use `python`)
 ```
 
-That is the whole setup: plain Python + files under `code/`, **no build
+That is the whole setup: plain Python + files under [`code/`](../../code/), **no build
 step**. Only after the environment exists do the run commands in §3 work.
 
 ## 1. Inputs
@@ -85,7 +85,7 @@ step**. Only after the environment exists do the run commands in §3 work.
 A real 50-row input: `data/tec_run_sample-spoc-s14s86-from-tev_10-28-2026_0955.csv`.
 
 **SPOC products**, resolved per file in the order **user dirs → MAST cache →
-live MAST download** (shared layer: `inhouse/tec_products.py`):
+live MAST download** (shared layer: [`inhouse/tec_products.py`](../tec_products.py)):
 
 - the run's **DV XML** (`…dvr.xml`) — the ephemeris seed (period / epoch /
   duration / depth + limb darkening);
@@ -100,7 +100,7 @@ live MAST download** (shared layer: `inhouse/tec_products.py`):
 
 `2min` and `ffi` correspond to different SPOC filename conventions — the
 mode is a *family selector* (same-family products preferred, pairings and
-newest-reprocessing-run rules in `inhouse_page_wrapper.md` §"Mode and SPOC
+newest-reprocessing-run rules in [`inhouse_page_wrapper.md`](inhouse_page_wrapper.md) §"Mode and SPOC
 families"). With local products: `--xml-dir … --fits-dir … --local-only`
 (zero network); without, the wrapper downloads into `--cache-dir`.
 
@@ -119,21 +119,21 @@ Each (target, sector-run, planet, mode) job runs in its own worker process:
    that carries the TCE record for that planet (highest `pipelineTaskId`);
    then the F2 dvnum check (portal newest dvnum of that run: local wins +
    `dvnum-stale` note, or `--use-latest-dv-products` upgrade — see
-   `inhouse_page_wrapper.md` §"dvnum freshness");
+   [`inhouse_page_wrapper.md`](inhouse_page_wrapper.md) §"dvnum freshness");
 2. **Sectors** — the CSV `sectors` column, else the seed XML's
    `sectorsObserved` bitmask (restricted to the run range), else
    auto-discovery of sectors with a local/ cached DV product;
 3. **Flux** — the run's DV‑TCE FITS, paired to the seed XML by dvnum;
 4. **Engine** — both branches: `alt` (smoothn altDetrend, iteration 2) and
    `med` (DV median-filtered `1 + LC_DETREND`, iteration 1): conditioning →
-   trapezoid fit (`inhouse/trpz_fit.py`, a verbatim port of the TEC-chain
+   trapezoid fit ([`inhouse/trpz_fit.py`](../trpz_fit.py), a verbatim port of the TEC-chain
    minimiser) → page render + statistics. A TCE with no usable in-transit
    model (flat/zero-depth, no in-transit points, or a non‑positive depth
    seed) is **declined** (driver exit 3, `<stem>.declined.json`,
    `status: declined`) — an expected no‑page, not an error.
 
 What each page panel and each of the 15 statistics exactly is:
-`inhouse/docs/modshift_page.md` and `inhouse/docs/stat_tests.md`.
+[`inhouse/docs/modshift_page.md`](modshift_page.md) and [`inhouse/docs/stat_tests.md`](stat_tests.md).
 
 ## 3. Running
 
@@ -146,7 +146,7 @@ What each page panel and each of the 15 statistics exactly is:
     --csv tce_list.csv --workdir <workdir> --nproc 8
 ```
 
-Key options (full table in `inhouse_page_wrapper.md` §3): `--xml-dir` /
+Key options (full table in [`inhouse_page_wrapper.md`](inhouse_page_wrapper.md) §3): `--xml-dir` /
 `--fits-dir` (repeatable, searched before MAST), `--cache-dir`, `--mode`,
 `--sectors`, `--local-only`, `--retries`, `--timeout-s` (per-job wall
 timeout, default 1800 s), `--label`, `--timing` (per-stage wall times in
@@ -155,14 +155,14 @@ file — see below), `--dry-run`, and `--resume` (resume an interrupted batch:
 already-complete jobs — each detrend settled into a page or its own decline
 record — are re-derived from disk and not re-run, so the final `summary.json`
 / `summary.md` / `run.config.yaml` / `modshift_stats.csv` cover the whole batch
-again; incomplete jobs still run; see `inhouse_page_wrapper.md` §3).
+again; incomplete jobs still run; see [`inhouse_page_wrapper.md`](inhouse_page_wrapper.md) §3).
 
-**Tunable parameters (`inhouse/config.yaml`).** Every decision the engine makes
+**Tunable parameters ([`inhouse/config.yaml`](../config.yaml)).** Every decision the engine makes
 that is **not** forced by the input data — the statistical-test red-flag
 thresholds, the window/search parameters, the detrending/conditioning arguments,
 the trapezoid-fit settings (incl. the RNG **parity seed**), and the
 fallback-model / page-rendering knobs — is explicit in one documented file,
-`inhouse/config.yaml` (one commented section per stage), with **no hidden
+[`inhouse/config.yaml`](../config.yaml) (one commented section per stage), with **no hidden
 literals**. Defaults are the bundled file, whose values equal the parity-verified
 engine defaults (`inhouse/config.py DEFAULTS`). Override any **subset** of keys
 with `--config OTHER.yaml` (absent keys fall back to defaults; a typo or type
@@ -215,7 +215,7 @@ workdir/
 
 - **`summary.md`** — the **human-readable companion** to `summary.json`,
   written right next to it (generated by
-  `inhouse/modshift_run_report.py`): the run setup (run dir name + path,
+  [`inhouse/modshift_run_report.py`](../modshift_run_report.py)): the run setup (run dir name + path,
   the TCE-list CSV actually used, start / wall time, host, worker count,
   product-source policy, engine config + snapshot, git commit), the tally
   by **target** and by **TCE** (ok / declined / failed), the **average
@@ -244,7 +244,7 @@ workdir/
   [`configuration.md`](configuration.md).
 - `modshift_stats.csv` — written into the workdir after the batch: one row
   per TCE, `alt` then `med` stat blocks (spec + standalone re-emitter:
-  `inhouse/modshift_stats_csv.py`).
+  [`inhouse/modshift_stats_csv.py`](../modshift_stats_csv.py)).
 - **Multi-launch batches** (rows accumulated over several launches — the
   SME-50 case): the per-TIC job dirs are the truth; regenerate the combined
   stats CSV with
@@ -257,7 +257,7 @@ workdir/
   ```
 
 - **Official batch layout:** `runs/tec_chain_sme50_20261029/` —
-  `inhouse/` (45 job dirs + `summary.json` + persisted driver logs),
+  [`inhouse/`](../) (45 job dirs + `summary.json` + persisted driver logs),
   `tec/` (the TEC chain), `comparison/` (cross-pipeline deliverables).
   See `runs/tec_chain_sme50_20261029/README.md`.
 
@@ -273,24 +273,24 @@ Official parity report, warm MAST cache, same SPOC products:
 Per-row detail (one run per pipeline per row, all columns described in the
 CSV header): `runs/tec_chain_sme50_20261029/comparison/sme50_time_comparison.csv`.
 Why the gap exists (architecture, not Python-vs-C++):
-`inhouse/docs/iterations/speed_inhouse_vs_tec.md`. The heavy, serial TEC
+[`inhouse/docs/iterations/speed_inhouse_vs_tec.md`](iterations/speed_inhouse_vs_tec.md). The heavy, serial TEC
 part is the `ses_mes` step (133–591 s uncontended) —
-`inhouse/docs/tec_issues/tec_pipeline_issues.md` §5.8.
+[`inhouse/docs/tec_issues/tec_pipeline_issues.md`](tec_issues/tec_pipeline_issues.md) §5.8.
 
 ## 6. Known deviations from TEC (read before quoting numbers)
 
 TEC output is the ground truth, and the in-house engine is a mirror; on the
 official 50-row set the tally is **23/50 full parity**, with every residual
 cell attributed — most are **confirmed TEC-pipeline defects that are
-reported, never ported** (`inhouse/docs/tec_issues/`), plus documented
+reported, never ported** ([`inhouse/docs/tec_issues/`](tec_issues/)), plus documented
 ordering / fit-level differences. Per-row attribution:
-`inhouse/docs/iterations/sme50_modshift_parity_report.md`.
+[`inhouse/docs/iterations/sme50_modshift_parity_report.md`](iterations/sme50_modshift_parity_report.md).
 
 ## See also
 
-- `inhouse/docs/inhouse_page_wrapper.md` — the detailed in-house wrapper
+- [`inhouse/docs/inhouse_page_wrapper.md`](inhouse_page_wrapper.md) — the detailed in-house wrapper
   reference (CSV contract, full CLI, job outputs, mode/family rules,
   caveats, validation record)
-- `inhouse/docs/running_tec_pipeline.md` — the TEC pipeline
-- `inhouse/docs/modshift_page.md`, `inhouse/docs/stat_tests.md` — page and
+- [`inhouse/docs/running_tec_pipeline.md`](running_tec_pipeline.md) — the TEC pipeline
+- [`inhouse/docs/modshift_page.md`](modshift_page.md), [`inhouse/docs/stat_tests.md`](stat_tests.md) — page and
   statistic definitions

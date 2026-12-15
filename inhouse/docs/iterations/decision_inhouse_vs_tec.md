@@ -6,12 +6,12 @@
 ## Decision
 
 For the TESS-ExoClass modshift product, **the in-house pipeline
-(`inhouse/`) is the production path — stats and page**. The TEC production
-chain (`code/`, run as-is via `code/tec_chain_wrapper.py`) is retained
+([`inhouse/`](../../)) is the production path — stats and page**. The TEC production
+chain ([`code/`](../../../code/), run as-is via [`code/tec_chain_wrapper.py`](../../../code/tec_chain_wrapper.py)) is retained
 **exclusively as the reproducibility oracle and regression gate** for TEC
 statistics. We do **not** optimize the TEC chain into a production
 runtime, and we do **not** depend on the TEC C++ engine
-(`code/modshift.cpp`) for either stats or page drawing.
+([`code/modshift.cpp`](../../../code/modshift.cpp)) for either stats or page drawing.
 
 Rationale for the three options considered:
 
@@ -51,7 +51,7 @@ Rationale for the three options considered:
   silently ignored by Nelder‑Mead, SES >10 min/TCE with silent-drop
   under any shorter wall cap, numpy≥2 0-d crashes, hardcoded `/pdo`
   contracts, `S{sector}` and `cadPerHr=6` implicit handoffs, self-
-  deleting plot scratch. Full catalogue: `inhouse/docs/tec_issues/tec_pipeline_issues.md`.
+  deleting plot scratch. Full catalogue: [`inhouse/docs/tec_issues/tec_pipeline_issues.md`](../tec_issues/tec_pipeline_issues.md).
 - **Goal fit:** the project exists to *port* the TEC modshift page into
   the in-house TESS-ExoClass engine; the TEC chain is the ground-truth
   yardstick for that port (AGENTS.md: TEC statistics are the ground
@@ -65,7 +65,7 @@ mid point, model scale — from both engines at the same (P, To)). No
 unexplained engineering divergence remains:
 
 1. **TEC tstart/tend scan defect (TEC side — reported, NOT ported).**
-   The in‑transit window scan in `code/modshift.cpp` (L196–L215, L219–L222)
+   The in‑transit window scan in [`code/modshift.cpp`](../../../code/modshift.cpp) (L196–L215, L219–L222)
    walks the phase‑sorted array with an accidental double `i++` (even array
    indices only), stops at the first base sample *it happens to visit*, and
    mirrors when the blob is found on one side. Consequences: (a) 347538174
@@ -85,8 +85,8 @@ unexplained engineering divergence remains:
    **Per the 2026‑10‑26 user ruling — replicate TEC results but do not port
    TEC bugs — the in‑house engine keeps the model‑faithful window
    (min/max of the deviant extent of the blob crossing phase 0); the
-   finding is reported upstream:** `inhouse/docs/tec_issues/tec_modshift_gate_bug.md`.
-   `inhouse/` code was **not** changed for this.
+   finding is reported upstream:** [`inhouse/docs/tec_issues/tec_modshift_gate_bug.md`](../tec_issues/tec_modshift_gate_bug.md).
+   [`inhouse/`](../../) code was **not** changed for this.
 2. **Fit‑basin / epoch surface (expected, both sides).** The two fits
    (in‑house vs seeded TEC chain) land on slightly different (P, To); the
    mid‑point sampling of `tdepth` and the `∂pri/∂To` quantization then
@@ -120,9 +120,9 @@ unexplained engineering divergence remains:
 
 Net: **engine parity = exact up to the quantified TEC gate defect +
 fit‑basin terms; zero residual engine divergence unexplained** (verifiable:
-`tests/agent/probes/c_gate_sim.py` reproduces the C++ gates 1:1;
-`tests/agent/probes/d_gate_inventory.py` per‑page gate table;
-`tests/agent/probes/b_decomp_38680052.py`, `b_decomp_rest.py`,
+[`tests/agent/probes/c_gate_sim.py`](../../../tests/agent/probes/c_gate_sim.py) reproduces the C++ gates 1:1;
+[`tests/agent/probes/d_gate_inventory.py`](../../../tests/agent/probes/d_gate_inventory.py) per‑page gate table;
+[`tests/agent/probes/b_decomp_38680052.py`](../../../tests/agent/probes/b_decomp_38680052.py), `b_decomp_rest.py`,
 `ih_on_chainfile_IHepoch.py` decompositions).
 
 ## Edge-behavior audit (2026-10-26)
@@ -132,20 +132,20 @@ pipeline to match a TEC bug, just to replicate its results?*  Verified
 against the as‑run C++ binary + the in‑house engine, per item:
 
 1. **Reported gate-scan defect (stride-2 scan + first-base stop): NOT
-   ported.** No even-index pattern anywhere in `inhouse/`; the gate is
+   ported.** No even-index pattern anywhere in [`inhouse/`](../../); the gate is
    the min/max of the deviant extent of the blob crossing phase 0
    (`_center_and_geometry`). C++'s mirror fallback (`modshift.cpp`
    L219-222), part of that defect, had been ported as a defensive
    branch; it is **unreachable** for an epoch-centred trapezoid (the
    deviant blob always surrounds phase 0 — all 30 anchored-batch gates
-   satisfy `tstart < 0 < tend`, `tests/agent/probes/gate_branch_probe.py`),
+   satisfy `tstart < 0 < tend`, [`tests/agent/probes/gate_branch_probe.py`](../../../tests/agent/probes/gate_branch_probe.py)),
    and was **removed** in this change; bit-level invariance confirmed
    (11 stats × 6 pages identical at the run‑2 (P, To), including the
    most epoch-sensitive 347538174 / 38680052 pages).
 2. **TAT one-sided `s = -1` path (LIVE on all 30 pages).** The TAT
    right half (phase 0..0.5) always hits the `s = -1` gate case: the
    entry gate fires at j=0 and the egress gate at the first OOT point,
-   so `e` = 58..1811 (all pages: `tests/agent/probes/gate_branch_probe.py`).
+   so `e` = 58..1811 (all pages: [`tests/agent/probes/gate_branch_probe.py`](../../../tests/agent/probes/gate_branch_probe.py)).
    In‑house reproduces the C++ j=-1 term **without** the out-of-bounds
    `data[-1]` read and, by parity, takes only that term in the `s < e`
    branch. The prior code comment claimed "C++ s == -1, e == 0"; the
@@ -157,13 +157,13 @@ against the as‑run C++ binary + the in‑house engine, per item:
    second-order (within ~0.03) and in‑house sits inside the batch TAT
    parity band (gaps ≤ 0.065). A controlled right-in-transit flux
    perturbation (+2780 / +8339 ppm) shows C++ and in‑house TAT
-   co-moving within 0.08 (`tests/agent/probes/tat_sminus1_perturb.py`),
+   co-moving within 0.08 ([`tests/agent/probes/tat_sminus1_perturb.py`](../../../tests/agent/probes/tat_sminus1_perturb.py)),
    consistent with the two engines sharing the effective surface at
    batch parity precision. **Disposition:** keep the ported behavior
    (it reproduces the oracle at measured precision); the code comment
    now states exactly what is implemented and what was measured. The
    C‑side finding is also extracted as a standalone forwardable
-   report: `inhouse/docs/tec_issues/tec_tat_oob_bug.md`.
+   report: [`inhouse/docs/tec_issues/tec_tat_oob_bug.md`](../tec_issues/tec_tat_oob_bug.md).
 3. **Conventions (not bugs).** Phase frame [−0.25P, +0.75P),
    `baseflux = MODE(model)`, flat-OOT shift search, MAD outlier
    rejection, and the OE epoch-stepping are deliberate matches of the
@@ -177,8 +177,8 @@ reference-faithful conventions.
 
 ## Degenerate-input hardening (2026-10-27)
 
-Pre-share robustness sweep (`tests/agent/probes/degenerate_sweep.py` +
-`tests/agent/probes/determinism_sweep.py`). Two latent defects in degenerate
+Pre-share robustness sweep ([`tests/agent/probes/degenerate_sweep.py`](../../../tests/agent/probes/degenerate_sweep.py) +
+[`tests/agent/probes/determinism_sweep.py`](../../../tests/agent/probes/determinism_sweep.py)). Two latent defects in degenerate
 (no-signal) corners were found in the in-house engine and fixed; both
 paths are unreachable for real flux-triaged TCEs and neither change
 touches a numerically used line (verified: 11 stats × 6 anchored-batch
@@ -202,7 +202,7 @@ pages bit-identical to the run-2 reference after the change):
 Both degradations are *avoided reference NaN/zero behavior on inputs
 the reference itself handles as UB* — not ported TEC quirks.
 
-**Determinism verified** (`tests/agent/probes/determinism_sweep.py`, 6
+**Determinism verified** ([`tests/agent/probes/determinism_sweep.py`](../../../tests/agent/probes/determinism_sweep.py), 6
 anchored-batch pages): 3 in-process runs + BLAS/OpenMP thread budgets
 1 and 4 all bit-identical (IEEE `==`) on all 11 stats; NaN stats are
 explicitly flagged, never masked by float equality.
@@ -242,7 +242,7 @@ explicitly flagged, never masked by float equality.
     targets' magnitudes cost ~300 MB, not ~100 GB; the final values
     are re-read from the full staged DVT.
  2. **Pre-staged, identical seeds for both engines.**
-    `tests/agent/batches/stage_products.py` stages the exact DV-XML +
+    [`tests/agent/batches/stage_products.py`](../../../tests/agent/batches/stage_products.py) stages the exact DV-XML +
     federated DVT pair each engine will consume into one flat dir
     (`--xml-dir`/`--fits-dir`, verified offline per row).  Rationale:
     (a) the in-house wrapper's cold-cache MAST resolution is broken
@@ -295,39 +295,39 @@ explicitly flagged, never masked by float equality.
  (18269802) and is the worst parity case; where the requested candidate is
  vetted out as a secondary detection (the other p2+/p5 rows) the chain keeps
  the primary, a **triage-gating difference** (the `SecondaryOfPN_*` /
- `AltDetFail` codes in `inhouse/docs/tec_issues/tec_pipeline_issues.md`), not an
+ `AltDetFail` codes in [`inhouse/docs/tec_issues/tec_pipeline_issues.md`](../tec_issues/tec_pipeline_issues.md)), not an
  engine defect.  Core-statistics parity holds across the full phenomenology
  exercised here (EB-like, blends, shallow, bright and faint).
 
  **Reproducible deep-dive.**  Per-statistic engine fidelity at identical
  seeds (in-house vs the as-is C++ `modshift` binary; the port-fidelity
  residual `engine_gap` separated from fit-basin differences) lives in
- `tests/agent/probes/engine_check_all_15tce.py` (planet-aware; `EC_CHAIN` /
+ [`tests/agent/probes/engine_check_all_15tce.py`](../../../tests/agent/probes/engine_check_all_15tce.py) (planet-aware; `EC_CHAIN` /
  `EC_ARTS` / `EC_CSV` / `EC_OUT`), with the runbook in
- `inhouse/docs/iterations/reproduce_evidence.md`.
+ [`inhouse/docs/iterations/reproduce_evidence.md`](reproduce_evidence.md).
 
  ## Consequences / guardrails
 
-1. **Parity is a regression gate.** `tests/agent/parity/tec_ref_compare_15tce.py`
+1. **Parity is a regression gate.** [`tests/agent/parity/tec_ref_compare_15tce.py`](../../../tests/agent/parity/tec_ref_compare_15tce.py)
    (seeded TEC batch vs 10‑16 TEC ref vs in-house) must be re-run after
    any in-house change to flux conditioning, the trapezoid fit, or any
    statistic; a delta beyond the accepted residuals blocks the change or
    gets a documented exception.
 2. **TEC chain stays as-is.** The only TEC-source modification in the
-   repo is the per-TCE RNG seed (`code/modshift_test.py`, commit
+   repo is the per-TCE RNG seed ([`code/modshift_test.py`](../../../code/modshift_test.py), commit
    `0cec43e`, user-approved, algorithm-neutral). No sampling,
    tolerance, or performance "optimizations" to TEC code — that would
    move the reference.
 3. **Close gaps by porting math, not machinery.** Remaining formula-level
    stat differences are resolved by reading the TEC formulas (Python +
-   `modshift.cpp`) and implementing them in `inhouse/` (fit/stats modules).
+   `modshift.cpp`) and implementing them in [`inhouse/`](../../) (fit/stats modules).
    `modshift.cpp` may be used as a **second-opinion oracle** for specific
    formulas while debugging — never as a runtime dependency.
    **Exception (2026-10-26 ruling):** where a delta is attributable to a
    defect in the TEC implementation itself (e.g. the tstart/tend
    parity-stride scan, §Engine-parity adjudication), we do **not** port
-   the defect into `inhouse/`; it is reported to the TEC team
-   (`inhouse/docs/tec_issues/tec_modshift_gate_bug.md`) and the in-house
+   the defect into [`inhouse/`](../../); it is reported to the TEC team
+   ([`inhouse/docs/tec_issues/tec_modshift_gate_bug.md`](../tec_issues/tec_modshift_gate_bug.md)) and the in-house
    model-faithful behavior is retained and documented.
 4. **Accepted residuals** stay accepted unless re-opened with evidence;
    they live in the in-house docs and the CHANGELOG.
@@ -348,9 +348,9 @@ target, not the minimiser: fed the chain's LC, the in-house fit lands
 on the chain's clean model (To 1994.1325, depth 34 446 ppm, the
 depth-bound edge the chain also sits on).
 
-**Root cause (proven, byte-level).**  `inhouse/dvt_fluxes.py` read the
+**Root cause (proven, byte-level).**  [`inhouse/dvt_fluxes.py`](../../dvt_fluxes.py) read the
 candidate photometry extension **`TCE_1` for every candidate**.  The
-chain reads one extension per candidate — `code/dvts_bulk_resamp.py`:
+chain reads one extension per candidate — [`code/dvts_bulk_resamp.py`](../../../code/dvts_bulk_resamp.py):
 `for ii in range(nTces): extname = 'TCE_{ii+1}'` — so the chain's
 valid mask (finite-ness of the candidate's own `LC_INIT`) and the
 iteration-1 flux (the candidate's own `LC_DETREND`) come from
@@ -395,15 +395,15 @@ through, and the driver passes `--planet`.  Standalone re-run
 ALT-page stats were still 5–20 % off on `18269802` (while the anchor
 matched to ≤0.5 %); the alt flux differed from the chain's stored
 `altDetrend` by ~0.15–0.2 %.  The in-house smoothn port is a line-for-line
-copy of `code/fluxts_conditioning.py` using the same `code/smoothn.py`
-(now vendored as `inhouse/smoothn.py`, a byte-for-byte copy — see
+copy of [`code/fluxts_conditioning.py`](../../../code/fluxts_conditioning.py) using the same [`code/smoothn.py`](../../../code/smoothn.py)
+(now vendored as [`inhouse/smoothn.py`](../../smoothn.py), a byte-for-byte copy — see
 2026‑11‑05) — so the difference was an *input*.  The chain's sesmes log for p2
 (`steps/ses_mes.log`) records `pulse: 1.500000 fitdur: 0.893002` and
 smthparm `0.38034 … 81.63 …`, while in-house had `… 62.75 …`:
-`code/ses_mes_stats.py` sizes the smoothing window with
+[`code/ses_mes_stats.py`](../../../code/ses_mes_stats.py) sizes the smoothing window with
 `searchDurationHours = min(max(pulsedur, duration), 15.0)` where
 **pulsedur = the DV XML `planetCandidate@trialTransitPulseDurationInHours`**
-(`code/gather_tce_fromdvxml.py`), a per-candidate field
+([`code/gather_tce_fromdvxml.py`](../../../code/gather_tce_fromdvxml.py)), a per-candidate field
 `parse_dvxml` never extracted.  In-house's placeholder evaluated
 `max(fitdur, fitdur)` — invisible on the anchor (pulse 1.0 h < fit
 1.175 h, so the chain used fitdur = what in-house used) but decisive on
@@ -427,7 +427,7 @@ a no-op, exactly as the chain log predicts).
 chain's own fit inputs — `tess_sesmes_{TIC}_{PN}.h5d`
 (`time`, `validData`, `altDetrend`) and sibling
 `tess_dvts_{TIC}_{PN}.h5d` (`lc_med_detrend`), exactly as
-`code/modshift_test.py` L407-441 — instead of re-deriving them.
+[`code/modshift_test.py`](../../../code/modshift_test.py) L407-441 — instead of re-deriving them.
 On `18269802` p2 this reproduces the oracle to **≤0.5 % on every
 ALT-page stat** (Pri 15.34/15.35, TAT 1.975/1.975) and 8/10 on MED
 (the residuals, DMM +2.0 vs −2.6 and TAT 0.99 vs 0.15, are the
@@ -441,9 +441,9 @@ other decision arguments must be **visible to the user** and come from a
 **configuration YAML that travels with the run outputs**.  Decision and
 scope:
 
-- **Single source of truth:** `inhouse/config.yaml` (documented,
+- **Single source of truth:** [`inhouse/config.yaml`](../../config.yaml) (documented,
   commented, chain-parity knobs marked `(parity)`), loaded/validated by
-  `inhouse/config.py` whose `DEFAULTS` are the engine's shipped values.
+  [`inhouse/config.py`](../../config.py) whose `DEFAULTS` are the engine's shipped values.
   Unknown keys and type errors are hard errors; partial override files
   are supported (`--config`).
 - **Zero behaviour change by default:** with the bundled file (or none)
@@ -459,42 +459,42 @@ scope:
   each page's own `flag_dmm_max`/`flag_shape_max` when embedded.
 - Liveness proven (a threshold override flips the red flag without
   moving stats; a window override moves 31/41 stats); regression suite
-  `tests/agent/testing/test_config_parity.py`.  Docs:
-  `inhouse/docs/modshift_page.md` §14 (moved to its own file
-`inhouse/docs/configuration.md` on 2026‑11‑05). Branch `feature-config-yaml`.
+  [`tests/agent/testing/test_config_parity.py`](../../../tests/agent/testing/test_config_parity.py).  Docs:
+  [`inhouse/docs/modshift_page.md`](../modshift_page.md) §14 (moved to its own file
+[`inhouse/docs/configuration.md`](../configuration.md) on 2026‑11‑05). Branch `feature-config-yaml`.
 
 ## Related records
 
 - **TEC tstart/tend scan defect report (for forwarding upstream):**
-  `inhouse/docs/tec_issues/tec_modshift_gate_bug.md` (2026-10-26), with repro
-  scripts `tests/agent/probes/c_gate_sim.py`, `tests/agent/probes/d_gate_inventory.py`.
+  [`inhouse/docs/tec_issues/tec_modshift_gate_bug.md`](../tec_issues/tec_modshift_gate_bug.md) (2026-10-26), with repro
+  scripts [`tests/agent/probes/c_gate_sim.py`](../../../tests/agent/probes/c_gate_sim.py), [`tests/agent/probes/d_gate_inventory.py`](../../../tests/agent/probes/d_gate_inventory.py).
 - **TEC TAT (right-half) out-of-bounds read report (for forwarding
-  upstream):** `inhouse/docs/tec_issues/tec_tat_oob_bug.md` (2026-10-26), with repro
-  scripts `tests/agent/probes/gate_branch_probe.py`,
-  `tests/agent/probes/tat_sminus1_perturb.py`.
+  upstream):** [`inhouse/docs/tec_issues/tec_tat_oob_bug.md`](../tec_issues/tec_tat_oob_bug.md) (2026-10-26), with repro
+  scripts [`tests/agent/probes/gate_branch_probe.py`](../../../tests/agent/probes/gate_branch_probe.py),
+  [`tests/agent/probes/tat_sminus1_perturb.py`](../../../tests/agent/probes/tat_sminus1_perturb.py).
 - Per-TCE speed advantage of the in-house run (measured, with the SES
-  wall-time evidence): `inhouse/docs/iterations/speed_inhouse_vs_tec.md`.
-- Non-determinism finding + draw table: `inhouse/docs/tec_issues/tec_pipeline_issues.md` §1,
+  wall-time evidence): [`inhouse/docs/iterations/speed_inhouse_vs_tec.md`](speed_inhouse_vs_tec.md).
+- Non-determinism finding + draw table: [`inhouse/docs/tec_issues/tec_pipeline_issues.md`](../tec_issues/tec_pipeline_issues.md) §1,
   CHANGELOG 2026-10-26.
-- SES wall-time / silent-drop: `inhouse/docs/tec_issues/tec_pipeline_issues.md` §5.8
+- SES wall-time / silent-drop: [`inhouse/docs/tec_issues/tec_pipeline_issues.md`](../tec_issues/tec_pipeline_issues.md) §5.8
   (2026-10-26 batch evidence).
 - Seed change + validation: commit `0cec43e`,
-  `tests/agent/parity/tec_ref_verify_anchor.py`.
-- 15-TCE parity harness: `tests/agent/parity/tec_ref_compare_15tce.py`
+  [`tests/agent/parity/tec_ref_verify_anchor.py`](../../../tests/agent/parity/tec_ref_verify_anchor.py).
+- 15-TCE parity harness: [`tests/agent/parity/tec_ref_compare_15tce.py`](../../../tests/agent/parity/tec_ref_compare_15tce.py)
   (commit `4fd41a4`), summary JSON
   `/tmp/opencode/parity_15tce_seeded.json`.
 - Population-coverage sample v2 (this redesign): strata picker
-  `tests/agent/batches/pick_s14_86_strata_v2.py`, product pre-stager
-  `tests/agent/batches/stage_products.py`, planet-aware parity harness
-  `tests/agent/probes/engine_check_all_15tce.py` (EC_CHAIN / EC_ARTS / EC_CSV /
+  [`tests/agent/batches/pick_s14_86_strata_v2.py`](../../../tests/agent/batches/pick_s14_86_strata_v2.py), product pre-stager
+  [`tests/agent/batches/stage_products.py`](../../../tests/agent/batches/stage_products.py), planet-aware parity harness
+  [`tests/agent/probes/engine_check_all_15tce.py`](../../../tests/agent/probes/engine_check_all_15tce.py) (EC_CHAIN / EC_ARTS / EC_CSV /
   EC_OUT env-parameterized, planet-2+ aware), and the read-only parity
-  rollup `tests/agent/parity/strata_parity_summary.py` (paging matrix +
+  rollup [`tests/agent/parity/strata_parity_summary.py`](../../../tests/agent/parity/strata_parity_summary.py) (paging matrix +
   per-candidate classes + comparable parity; JSON at
   `<scratch>/strata_parity_summary.json`).
-- Reproducibility: `inhouse/docs/iterations/reproduce_evidence.md` runbook +
-  `tests/agent/agent_env.py` (TEC_REPO / TEC_SCRATCH / EC_REF
+- Reproducibility: [`inhouse/docs/iterations/reproduce_evidence.md`](reproduce_evidence.md) runbook +
+  [`tests/agent/agent_env.py`](../../../tests/agent/agent_env.py) (TEC_REPO / TEC_SCRATCH / EC_REF
   indirection; evidence scripts carry no unoverridable node paths).
 - In-house wrapper cold-cache MAST resolution bug (astroquery
   `Observations.download_file` local-write failure): §Population-
   coverage sample v2, decision (2) — pre-staging is the mitigation; a
-  code fix in `inhouse/inhouse_page_wrapper.py` is tracked as follow-up.
+  code fix in [`inhouse/inhouse_page_wrapper.py`](../../inhouse_page_wrapper.py) is tracked as follow-up.

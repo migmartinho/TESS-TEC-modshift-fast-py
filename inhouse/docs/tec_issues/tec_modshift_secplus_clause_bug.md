@@ -3,16 +3,16 @@
 **Status:** candidate TEC defect per project policy (TEC statistics are the
 reference; suspected TEC bugs are reported, not silently replicated).
 Quantification evidence for the SME-50 batch is in sections "Evidence A/B"
-below and in `tests/agent/probes/secband_clause_ab_sweep.py` (A/B replay) and
-`tests/agent/probes/secband_plus_copy_sweep.py` (batch signature screen).
+below and in [`tests/agent/probes/secband_clause_ab_sweep.py`](../../../tests/agent/probes/secband_clause_ab_sweep.py) (A/B replay) and
+[`tests/agent/probes/secband_plus_copy_sweep.py`](../../../tests/agent/probes/secband_plus_copy_sweep.py) (batch signature screen).
 
 **Disposition (pending SME):** identical decision class to the reported
 `tstart/tend` gate defect
-(`inhouse/docs/tec_issues/tec_modshift_gate_bug.md`) — either (i) adopt the C++-actual
+([`inhouse/docs/tec_issues/tec_modshift_gate_bug.md`](tec_modshift_gate_bug.md)) — either (i) adopt the C++-actual
 clause semantics in the in-house engine for full parity, or (ii) keep the
 *intended* three-copy semantics and document the divergence on the affected
 rows. In-house currently implements the intended semantics (see
-`inhouse/modshift_page.py` L502–L524).
+[`inhouse/modshift_page.py`](../../modshift_page.py) L502–L524).
 
 ## What the clause does
 
@@ -53,7 +53,7 @@ phase frame `[−0.25, 0.75)·P` — i.e. when the secondary eclipse sits near
 phase 0 with a wide band (`widthfac·tend ≥ 0.25`) or near phase −0.25 with
 a wide band (the copy lands in the top of the frame).
 
-In-house comment status: `inhouse/modshift_page.py` L502–L504 correctly
+In-house comment status: [`inhouse/modshift_page.py`](../../modshift_page.py) L502–L504 correctly
 documents the tautology ("so the secondary contributes only its base and
 -period window tests"); the later comment at L512–L518 ("NOT a tautology as
 a stale comment once claimed") is in fact the wrong one — all four sites
@@ -64,8 +64,8 @@ carry the `...tend)+period` pattern shown above.
 A/B replay on the chain-published tess arrays at the 6-decimal syscall
 constants (`P = 4.608595`, med `To` bin `1933.073342`), both variants
 differing **only** in the secondary-band `+period` exclusion
-(`tests/agent/probes/secband_clause_probe_219777401.py`,
-`tests/agent/probes/secband_clause_ab_sweep.py`):
+([`tests/agent/probes/secband_clause_probe_219777401.py`](../../../tests/agent/probes/secband_clause_probe_219777401.py),
+[`tests/agent/probes/secband_clause_ab_sweep.py`](../../../tests/agent/probes/secband_clause_ab_sweep.py)):
 
 | quantity        | CXX variant (base,−P)   | TEC published         | IH variant (base,±P)  | in-house published    |
 |-----------------|-------------------------|-----------------------|-----------------------|-----------------------|
@@ -102,7 +102,7 @@ these page instances:
 A/B replay of the C++-faithful `DO_SHIFT` (chain-published tess arrays,
 6-decimal constants, C++ gate + midti compaction) for the flagged pages —
 only the secondary-band copy set differs between variants
-(`tests/agent/probes/secband_clause_ab_sweep.py`, output 2026-11-02):
+([`tests/agent/probes/secband_clause_ab_sweep.py`](../../../tests/agent/probes/secband_clause_ab_sweep.py), output 2026-11-02):
 
 | target              | variant | pri       | sec       | ter        | pos        | verdict                                |
 |---------------------|---------|-----------|-----------|------------|------------|----------------------------------------|
@@ -134,7 +134,7 @@ cells) is **ruled out** (CXX ≡ IH).  Adopting the C++-actual clause can
 therefore close the rows `137205922 p1` and `219777401 p1` outright
 (23 → 25/50 full parity), and (together with the gate re-disposition)
 `427240420`; `137205922 p2` stays residual in a different class (fit /
-tie-break) per `inhouse/docs/iterations/sme50_modshift_parity_report.md`.
+tie-break) per [`inhouse/docs/iterations/sme50_modshift_parity_report.md`](../iterations/sme50_modshift_parity_report.md).
 
 ## Why in-house deliberately differs
 
@@ -142,10 +142,10 @@ The clause is a C operator-precedence typo (the `+period` binds to the
 boolean, not to the band edge).  The in-house port implements the evident
 *intent* (exclude the band and both `±period` copies), which is also the
 more well-defined choice; it is flagged in-code
-(`inhouse/modshift_page.py` L502–L524).  Whether to replicate the C++
+([`inhouse/modshift_page.py`](../../modshift_page.py) L502–L524).  Whether to replicate the C++
 actual behavior in order to match the TEC-published statistics on the
 affected rows is a disposition call for the SME, per the same policy that
-governed the gate defect (see `inhouse/docs/iterations/decision_inhouse_vs_tec.md`).
+governed the gate defect (see [`inhouse/docs/iterations/decision_inhouse_vs_tec.md`](../iterations/decision_inhouse_vs_tec.md)).
 
 ## Suggested fix (upstream, for the TEC team)
 

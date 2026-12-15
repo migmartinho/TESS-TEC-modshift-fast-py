@@ -10,6 +10,30 @@ disallowed (AGENTS.md).
 
 ---
 
+## 2026‑12‑15 (2)
+
+### Docs: clickable file/folder references + showcase pointer
+
+*Owner request: file/folder references in the md docs should be
+clickable, not plain code spans.*
+- Linkification pass across `README.md`, `inhouse/README.md` and all of
+  `inhouse/docs/` (28 files, **635 references**): every reference that
+  resolves to a **committed** file/folder is now a relative markdown link.
+  References to gitignored/external paths (`runs/…`, `_mastrace_cache/…`,
+  `data/…`, TEC run dirs, `/tmp/…`) deliberately stay plain code spans —
+  they are not present on a fresh clone, so a link there would be a broken
+  link.  Disambiguation rule: a bare filename is linked to the in-house
+  file when it exists there (and to the `code/` original only when that is
+  the sole match); references already carrying a `code/` / `inhouse/`
+  prefix link exactly where written.
+- Fixed 4 pre-existing broken links in `inhouse/README.md`
+  (`setup_env.sh` → `../scripts/setup_env.sh`, `inhouse/` → `.`,
+  `/inhouse/docs/failure_modes_additional_info.md` → `docs/failure_modes_
+  additional_info.md`, `uv.lock` → `../uv.lock`); a checker now validates
+  all local links in these docs (all resolve to committed paths).
+- `inhouse/README.md` quick start gains a "look at a real output first"
+  pointer to the showcase (`pages/` + `docs/modshift_page.md` §9).
+
 ## 2026‑12‑15
 
 ### Showcase pages: `pages/` → `inhouse/pages/`, re-rendered on the current engine, docs reconciled

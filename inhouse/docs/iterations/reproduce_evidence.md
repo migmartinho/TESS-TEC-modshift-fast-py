@@ -2,11 +2,11 @@
 
 How to re-run every piece of evidence behind the
 "in-house = production, TEC chain = oracle" decision
-(`inhouse/docs/iterations/decision_inhouse_vs_tec.md`) on this node or another.
+([`inhouse/docs/iterations/decision_inhouse_vs_tec.md`](decision_inhouse_vs_tec.md)) on this node or another.
 
 **Principle** (2026-10-27, hardening #4): no script in the evidence
 chain hard-codes a machine-specific path that is not overridable.
-Everything reads two environment variables via `tests/agent/agent_env.py`:
+Everything reads two environment variables via [`tests/agent/agent_env.py`](../../../tests/agent/agent_env.py):
 
 | variable      | meaning                                  | default (this node) |
 |---------------|------------------------------------------|---------------------|
@@ -29,7 +29,7 @@ uv sync                              # .venv from pyproject.toml
 # (--xml-dir/--fits-dir + --local-only) avoids all MAST contact.
 ```
 
-The in-house engine (`inhouse/`) is pure Python (numpy/scipy/matplotlib/
+The in-house engine ([`inhouse/`](../../)) is pure Python (numpy/scipy/matplotlib/
 astropy) — no compiler on that side.
 
 ## 1. Anchored 15-TCE batch (S14-86 + S1-65) — the core parity table
@@ -80,14 +80,14 @@ Bench: 0.703 s -> 0.163 s on the 6 pages (4.3x), NaN -> fallback loop.
 
 ## 5. TEC gate-defect reproduction (reported, NOT ported)
 
-- `tests/agent/probes/c_gate_sim.py` — the tstart/tend scan defect on the
+- [`tests/agent/probes/c_gate_sim.py`](../../../tests/agent/probes/c_gate_sim.py) — the tstart/tend scan defect on the
   347538174 alt page (simulated C++ scan vs in-house model-faithful
   gate; variant file for the real binary).  Full report:
-  `inhouse/docs/tec_issues/tec_modshift_gate_bug.md`.
-- `tests/agent/probes/d_gate_inventory.py` — same comparison, all 15 TCEs x 2
+  [`inhouse/docs/tec_issues/tec_modshift_gate_bug.md`](../tec_issues/tec_modshift_gate_bug.md).
+- [`tests/agent/probes/d_gate_inventory.py`](../../../tests/agent/probes/d_gate_inventory.py) — same comparison, all 15 TCEs x 2
   pages at each page's in-house production (P, To); writes
   `$TEC_SCRATCH/gate_inventory_15tce.json`.
-- `tests/agent/probes/gate_branch_probe.py` — TAT left/right half-branch
+- [`tests/agent/probes/gate_branch_probe.py`](../../../tests/agent/probes/gate_branch_probe.py) — TAT left/right half-branch
   (s, e) on the anchored pages.
 
 ## 6. TEC TAT (right-half) out-of-bounds read (reported, NOT ported)
@@ -96,7 +96,7 @@ Bench: 0.703 s -> 0.163 s on the 6 pages (4.3x), NaN -> fallback loop.
 .venv/bin/python tests/agent/probes/tat_sminus1_perturb.py
 ```
 Run the as-is C++ binary on the s=-1 perturbed inputs; writes under
-`$TEC_SCRATCH/tat_perturb`.  Report: `inhouse/docs/tec_issues/tec_tat_oob_bug.md`.
+`$TEC_SCRATCH/tat_perturb`.  Report: [`inhouse/docs/tec_issues/tec_tat_oob_bug.md`](../tec_issues/tec_tat_oob_bug.md).
 
 ## 7. Out-of-batch S14-86 sample (wave 1 + class-stratified wave 2)
 
@@ -170,7 +170,7 @@ EC_OUT=$TEC_SCRATCH/engine_check_s14_86_strata.json \
    (`219788862`, `259002982`; borderline `461498857`) push the TEC
    chain's `ses_mes` past 1 h; raise `--req-timeout` (7200 s) and drop
    `--nproc` (8) for re-runs of those rows (recorded in
-   `inhouse/docs/tec_issues/tec_pipeline_issues.md` §5.9 + §1 extension: a
+   [`inhouse/docs/tec_issues/tec_pipeline_issues.md`](../tec_issues/tec_pipeline_issues.md) §5.9 + §1 extension: a
    flux-triage decision *flipped between two identical chain runs*).
 3. **CPU starvation, not defect.** The in-house trapezoid minimizer is
    O(restarts x maxfev x oN x samplen) numpy; on 2-6k-transit TCEs it is
@@ -200,7 +200,7 @@ EC_OUT=$TEC_SCRATCH/engine_check_s14_86_strata.json \
 
 ## 9. Known pipeline difference: TEC modshift input gate (efflux>0) — documented, NOT ported
 
-**The gate (TEC side, `modshift_test.py`).** The modshift stage builds its
+**The gate (TEC side, [`modshift_test.py`](../../../code/modshift_test.py)).** The modshift stage builds its
 input list as
 
     at_valid==1  &  trp_valid==1  &  at_effflux>0  &  vet==1   (flux-triaged pass)
@@ -210,7 +210,7 @@ statistics and no page. The drop therefore happens *after* flux triage (the
 TCE is still listed `PASS` in `spoc_fluxtriage_*.txt`) — it is **not** a
 flux-triage veto.
 
-**What `at_effflux` is.** `gather_tce_fromdvxml.py` fills it from the
+**What `at_effflux` is.** [`gather_tce_fromdvxml.py`](../../../code/gather_tce_fromdvxml.py) fills it from the
 federated DV XML `modelParameter[@name='effectiveStellarFlux']` (default
 0.0). It is `fitted="false"`: the star's brightness in the TESS bandpass
 (catalog/estimator-derived, counts/s scale — not a transit-fit parameter).
@@ -218,11 +218,11 @@ DV writes the sentinel `value="0.0" uncertainty="-1.0"` when it could not
 estimate it (typically very-faint / field-edge stars). Note the *page math
 itself never uses it* — `modshift.cpp` has zero efflux references; the
 `>0` requirement is a pipeline policy. Downstream vet scripts
-(`sweet_test.py`, `rank_tces.py`) do read `at_effflux` from the TCE h5, so
+([`sweet_test.py`](../../../code/sweet_test.py), [`rank_tces.py`](../../../code/rank_tces.py)) do read `at_effflux` from the TCE h5, so
 the gate also guards their inputs.
 
 **In-house side.** No in-house code implements this gate (verified: no
-`effflux` / `effectiveStellarFlux` reference in `inhouse/`). The in-house
+`effflux` / `effectiveStellarFlux` reference in [`inhouse/`](../../)). The in-house
 engine emits both pages + the full 30-stat vector whenever the light curve
 and transit model are present — including TCEs the TEC chain declines to
 page. This is by design (page-only port), not a mismatch.
@@ -249,7 +249,7 @@ in-house-vs-TEC stat diffs):**
 
 ### 10.1 The stat‑row float order is NOT the in‑house 15‑stat order
 
-The TEC per‑TCE stat rows written by `modshift_test.py` (staged
+The TEC per‑TCE stat rows written by [`modshift_test.py`](../../../code/modshift_test.py) (staged
 `teccode/modshift_test.py` L557‑574, the `sysreturn` parse) contain
 **17 floats** in this order:
 
@@ -266,7 +266,7 @@ followed by 6 `i4` flags and 2 trailing floats. Two consequences:
 
 1. **The four difference statistics** (Pri−Ter, Pri−Pos, Sec−Ter,
    Sec−Pos) are **derived**, not row columns: `sigpri−sigter` etc.
-   (`inhouse/docs/stat_tests.md`: "SigPrim − SigTea" …). They must be
+   ([`inhouse/docs/stat_tests.md`](../stat_tests.md): "SigPrim − SigTea" …). They must be
    computed from the stored sigs.
 2. An earlier workspace note ("first 15 floats = the 15 stats in in‑house
    order") was **wrong**. Evidence: exact value agreement on row
@@ -276,9 +276,9 @@ followed by 6 `i4` flags and 2 trailing floats. Two consequences:
    row[7]=0.30121 vs in‑house TAT=0.301065), while the in‑house
    fa1/fa2/fred sit in row positions 8‑10.
 
-**Fix (this commit):** `inhouse/tec_stats_table.py` now maps via
+**Fix (this commit):** [`inhouse/tec_stats_table.py`](../../tec_stats_table.py) now maps via
 `TEC_INDEX` (positions 0‑10) and derives the four difference stats in
-`TEC_DERIVED`; `tests/agent/parity/compare_inhouse_tec_stats.py` `_load` now
+`TEC_DERIVED`; [`tests/agent/parity/compare_inhouse_tec_stats.py`](../../../tests/agent/parity/compare_inhouse_tec_stats.py) `_load` now
 skips the in‑house table's `#` comment header block (previously the first
 comment line was taken as the CSV header and the whole table failed to
 load). Before the fix, the SME‑50 comparison showed 1212/1350 "diffs" —
@@ -336,7 +336,7 @@ flux arrays for these mirror rows.
 
 | row | mechanism | evidence |
 |---|---|---|
-| `428735978` p1 | **`at_valid==0` gate** (same `modshift_test.py` input filter: `at_valid==1 & trp_valid==1 & efflux>0 & vet==1`) | DV TCE record: `at_valid=0`, `at_snr=−1.0` sentinel, depth **416,099 ppm** (41.6 %), period 1.36 d — non‑planetary/quasar‑like; flux triage itself PASSED (`428735978 1 1 PASS`), efflux 111,359 OK |
+| `428735978` p1 | **`at_valid==0` gate** (same [`modshift_test.py`](../../../code/modshift_test.py) input filter: `at_valid==1 & trp_valid==1 & efflux>0 & vet==1`) | DV TCE record: `at_valid=0`, `at_snr=−1.0` sentinel, depth **416,099 ppm** (41.6 %), period 1.36 d — non‑planetary/quasar‑like; flux triage itself PASSED (`428735978 1 1 PASS`), efflux 111,359 OK |
 | `230013820` ~~p1~~ → **p2** (batch row corrected by the user 2026‑10‑29) | TCE‑1 was a **batch‑list pick mistake** (user confirmed; intended object is **TCE‑2**, 0.839 d, 3230 ppm). TCE‑1 itself is the 581‑d EB‑like dip (implied companion Rp/Rs ≈ 0.21) that flux triage vetoes (`0 ses2MesFail`); TCE‑2 passed triage and is paged in both engines. In‑house TCE‑2 page + 30‑stat vector produced 2026‑10‑29 (`modshift_0000000230013820_02_*`); the TEC `p2` chain job (job dir `0000000230013820_p2_S14-86_2min`, page `spocvet/sector14-86/S-1/230013/tess_0000000230013820_02‑modshift.pdf`) created the matching per‑row job dir the same day. Head‑to‑head on TCE‑2: **27/30 stats within 0.8 %**; only DMM (12–15 %) and TAT (16–28 %) exceed tolerance, in both blocks (the §10.2 shape‑family signature). |
 | `63126950` p3 | **wall‑clock cap, RESOLVED** — first attempt: required step `ses_mes` exceeded the 7200 s timeout (`rc=None`). Retry at the 14400 s cap **completed at 7681 s** (2026‑10‑29), paged (`tess_…03‑modshift.pdf` + med), TCE‑3 triage PASS, gates pass (efflux 158.9, `at_valid=1`). Head‑to‑head: **med block all 15 stats ≤0.35 %**; alt block pri/sec/ter/pos carry a uniform ~1.5–1.7 % in‑house offset (fa1/fa2/dmm/shape ≤0.15 %); plus the single OE parity‑boundary case (110.4‑d, 1–2 transits in window: in‑house `sigoe=0` vs TEC 0.38/0.14 σ) |
 
@@ -347,7 +347,7 @@ and is now handled as its own batch row; `63126950` p3 completed on retry).
 
 ### 10.4 Root‑cause diagnosis of the branch‑specific divergences (2026‑10‑29)
 
-Driver: `tests/agent/probes/branch_flux_diff.py` (re‑derives the in‑house
+Driver: [`tests/agent/probes/branch_flux_diff.py`](../../../tests/agent/probes/branch_flux_diff.py) (re‑derives the in‑house
 med/alt flux through `dvt_fluxes.make_fluxes` with the wrapper's exact
 arguments and diffs element‑by‑element against the TEC chain's own fit
 inputs, preserved as `modshift_{1,2}_runstart.pkl`
@@ -386,7 +386,7 @@ Same input + same basin ⇒ stats agree; same input + different basin
 follows the model and diverges. This is precisely the AGENTS.md
 "known issue" (chi‑square fit to secondary/terciary/positive data).
 
-**3. Mechanism.** `modshift_test.py` L466/L528: TEC seeds the trapezoid
+**3. Mechanism.** [`modshift_test.py`](../../../code/modshift_test.py) L466/L528: TEC seeds the trapezoid
 minimiser from the DV ephemeris (`origests = [Per, To, depth, T14, 0.3 T14]`),
 runs it with a fixed random seed (`np.random.seed(20261026)`,
 maxstps 50000) and hands (Per, To) to the C++ `modshift` tool. The
@@ -396,7 +396,7 @@ few‑transit signals the two optimizers settle in different local minima.
 
 **RESOLVED (2026‑10‑30) — root cause found, fixed, verified.**
 * **Root cause.** The in‑house `pgmcmc_setup` port had dropped the
-  chain's "Test mcmc step" (`pgmcmc.py` L560,
+  chain's "Test mcmc step" ([`pgmcmc.py`](../../../code/pgmcmc.py) L560,
   `pgmcmc_one_mcmc_step`), which **consumes RNG** (a `randn` per free
   parameter plus a conditional `rand` on the Metropolis test).  In the
   chain that step runs between `np.random.seed(20261026)` (L428) and the
@@ -407,7 +407,7 @@ few‑transit signals the two optimizers settle in different local minima.
   (Same seed 20261026, same ioblk, same minimizer — only the draw
   position differed; float32/float64 of the flux was tested and is
   *not* the discriminator.)
-* **Fix (in‑house, `trpz_fit.py` + `modshift_page.py`).** Ported
+* **Fix (in‑house, [`trpz_fit.py`](../../trpz_fit.py) + [`modshift_page.py`](../../modshift_page.py)).** Ported
   `pgmcmc_one_mcmc_step` verbatim; replayed the setup tail (pt init,
   "Test prior", "Test likelihood", "Test mcmc step" — everything except
   the chain's `pgmcmc_save_state`); moved the in‑house seed to
@@ -432,13 +432,13 @@ few‑transit signals the two optimizers settle in different local minima.
   10 rows moved from divergent to clean (incl. 417604820, 199162630, 63126950 p1,
   399787571, 459873029); 3 rows are TEC gate rows (no TEC stats, policy — §9);
   the 29 residual rows are characterized in
-  `inhouse/docs/iterations/sme50_modshift_parity_report.md` §5–§6 (systematic
+  [`inhouse/docs/iterations/sme50_modshift_parity_report.md`](sme50_modshift_parity_report.md) §5–§6 (systematic
   DMM‑up/TAT‑down bias in off‑anchor/multi‑dip systems; OE boundary;
   EB‑like multi‑stat clusters; TEC‑degenerate 0.0 stats). Evidence bundle:
   `runs/tec_chain_sme50_20261029/comparison/` (post‑fix stats tables + full
   comparison; `*_prefitfix.*` snapshots kept for before/after).
-* Artifacts: `tests/agent/probes/branch_flux_diff.py` (flux‑array diff) and
-  `tests/agent/probes/fit_basin_diff.py` (chain‑vs‑in‑house minimizer
+* Artifacts: [`tests/agent/probes/branch_flux_diff.py`](../../../tests/agent/probes/branch_flux_diff.py) (flux‑array diff) and
+  [`tests/agent/probes/fit_basin_diff.py`](../../../tests/agent/probes/fit_basin_diff.py) (chain‑vs‑in‑house minimizer
   comparison); the `/tmp/opencode/sme_batch/branch_diff/*.npz` dumps were
   lost in the reboot and are regeneratable from the first driver.
 
@@ -460,7 +460,7 @@ exposed the C++ internal DO_SHIFT states.
   `depths.append(abs(s*fullmd))`. Where all window scales are positive both
   agree (`427240420`: both `0.8626422738`); where not, `abs` silently
   changes the ratio (`3462120`: in-house 1.22794 vs C++ 0.9300325468).
-  Fixed (`inhouse/modshift_page.py` L694-707): `fullmd = abs(fullmoddepth)`
+  Fixed ([`inhouse/modshift_page.py`](../../modshift_page.py) L694-707): `fullmd = abs(fullmoddepth)`
   (C++ L234 `fabs`) and signed `depths.append(s*fullmd)`. Verified on-file:
   `3462120` alt/med -> 0.9300326 / 0.8310170 (TEC 0.930033 / 0.831017);
   `427240420` unchanged. 50-row in-house re-run: **only the 30 dmm cells and
@@ -498,8 +498,8 @@ exposed the C++ internal DO_SHIFT states.
   the immediately preceding TAT-right tdepth, producing a non-zero `sigoe`
   from stale state. In-house guards `sigoe -> 0` (well-posed: one parity
   class has no in-transit signal).
-* Artifacts: `tests/agent/sme50/sme50_dmm_geometry_probe.py` (C++-exact DMM
-  reproduction + attribution per row), `tests/agent/sme50/sme50_residual_rootcause.py` (dip-structure classification),
+* Artifacts: [`tests/agent/sme50/sme50_dmm_geometry_probe.py`](../../../tests/agent/sme50/sme50_dmm_geometry_probe.py) (C++-exact DMM
+  reproduction + attribution per row), [`tests/agent/sme50/sme50_residual_rootcause.py`](../../../tests/agent/sme50/sme50_residual_rootcause.py) (dip-structure classification),
   `/tmp/opencode/dbg/ms_dbg` + `ms.cpp` (instrumented build).
 
 ## 12. Banded (memory-bounded) `_outlier_keep` (parity-preserving, 2026-11-06)
@@ -523,7 +523,7 @@ densest phase region -- TIC383648251 p4 (629,925 points, wmax 103,621)
 requested 486 GiB and died (`numpy._core._exceptions._ArrayMemoryError`) in
 the 2026-11-05 1000-TCE S14-86 pass, and a 16-32 GiB workstation could not
 have started it at all. The band caps in-flight elements at
-`_OUTLIER_KEEP_MAX_ELMS` (32M in `inhouse/modshift_page.py`) and fetches each
+`_OUTLIER_KEEP_MAX_ELMS` (32M in [`inhouse/modshift_page.py`](../../modshift_page.py)) and fetches each
 window's exact k-th and j-th smallest with two `np.partition` calls (exact
 per-row selections; +inf padding sorts last so a middle rank can never land
 on it) -- the same values the old `np.sort` produced, the same
@@ -547,7 +547,7 @@ bands are now worked by a bounded thread pool: at most
 flight.  Bands are independent (exact per-row order statistics; disjoint
 `local` slices; the gather/partition C kernels release the GIL), so the keep
 set is bit-identical for any concurrency -- throughput policy, not a parity
-knob, and deliberately no `config.yaml` entry (user-approved 2026-11-06).
+knob, and deliberately no [`config.yaml`](../../config.yaml) entry (user-approved 2026-11-06).
 Memory arithmetic: K x ~0.8 GiB of scratch on top of the ~1 GiB process
 base -> a single heavy job peaks ~3 GiB at K=2 (vs unbounded before),
 comfortable on a 16 GiB workstation with 4-5 such jobs in flight.
