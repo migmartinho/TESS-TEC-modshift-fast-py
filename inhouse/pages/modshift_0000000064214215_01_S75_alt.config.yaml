@@ -1,0 +1,101 @@
+# Effective configuration for this run (resolved: defaults + overrides)
+_meta:
+  git_commit: 8545dd7
+  n_overrides_vs_defaults: 0
+  planet: 1
+  source: /nobackupp19/msaragoc/work_dir/TESS-ExoClass/inhouse/config.yaml
+  target_label: TIC 64214215 TCE p1
+  tic: '64214215'
+  timestamp_utc: '2026-12-15T22:42:59Z'
+conditioning:
+  cad_per_hour: 6
+  edge_examine_window_cadences: 8
+  edge_min_cadences: 50
+  edge_outlier_sigma: 6.0
+  edge_resmooth_divisor: 100.0
+  fix_edge: true
+  gap_threshold_cadences: 5
+  max_search_duration_hours: 15.0
+  median_filter_scale: 10
+  resamp: null
+  smoothing_circular_shift: 20
+fit:
+  bigT_bound_max_dur_fac: 3.0
+  bigT_bound_min_dur_fac: 0.1
+  cadence_subsample: 15
+  depth_bound_max_seed_fac: 10.0
+  depth_dip_half_width_dur_fac: 0.5
+  depth_oot_band_phase:
+  - 0.1
+  - 0.25
+  depth_seed_fallback_frac: 0.002
+  epoch_bound_dur_fac: 1.0
+  fit_region_dur_fac: 4.0
+  littleT_seed_frac: 0.3
+  min_points: 20
+  minimizer_ftol: 1.0e-05
+  minimizer_maxfev: 2000
+  minimizer_maxiter: 2000
+  minimizer_xtol: 1.0e-05
+  n_random_starts: 6
+  oot_exclude_phase: 0.25
+  period_bound_days: 0.1
+  rng_seed: 20261026
+  subsample_window_dur_fac: 1.5
+median_conditioning:
+  outlier_sigma: 4.0
+  protect_width_factor: 2.5
+  width_phase_dur_factor: 1.5
+  window_half_points: 2
+model:
+  b_range:
+  - 0.02
+  - 1.6
+  fit_fatol: 1.0e-09
+  fit_maxiter: 250
+  fit_min_points: 8
+  fit_window_half_dur_fac: 3.0
+  fit_window_half_dur_fac_wide: 6.0
+  fit_xtol: 0.0005
+  limb_law_default: quadratic
+  limb_u_default:
+  - 0.5
+  - 0.35
+  rp_range:
+  - 0.01
+  - 0.12
+  starts_b_rp:
+  - - 0.2
+    - 0.03
+  - - 0.35
+    - 0.04
+  - - 0.5
+    - 0.045
+  - - 0.7
+    - 0.05
+  - - 0.85
+    - 0.055
+  trapezoid_ingress_frac: 0.3
+page:
+  bins_per_transit: 10
+  dpi: 150
+  figsize:
+  - 8.5
+  - 13.8
+stats:
+  bin_min_width_phase: 0.0001
+  dmm_min_in_transit_points: 2
+  dmm_width_dur_fac: 1.5
+  fa1_trials: 20000
+  fa2_trials: 1
+  fallback_half_duration_days: 0.0208333
+  flag_dmm_max: 1.5
+  flag_shape_max: 0.3
+  flat_model_gate: 1.0e-10
+  outlier_rejection_window_days: 0.02043981
+  pool_min_data_fraction: 0.1
+  pool_width_fac_start: 2.0
+  pool_width_fac_step: 0.01
+  scan_positive_width_fac: 6.0
+  scan_pri_sec_width_fac: 4.0
+  scan_tertiary_width_fac: 4.0

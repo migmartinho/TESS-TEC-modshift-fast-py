@@ -164,6 +164,7 @@ The document [failure_modes_additional_info.md](/inhouse/docs/failure_modes_addi
 | **`docs/inhouse_page_wrapper.md`** | detailed CLI reference + mode / SPOC-family rules |
 | **`docs/README.md`** | table of contents of `docs/` |
 | **`docs/modshift_page.md`** | the two pages defined (plots, the 15-statistics table, binning) |
+| **`pages/`** | **the showcase pages** — TOI‑3530 / TIC 64214215 p1 S75, `_alt`/`_med` (plus the `_cli` seed diagnostics), re-rendered 2026‑12‑15 on the current engine with their `<stem>.stats.json` / `.config.yaml` sidecars; the worked example is defined in `docs/modshift_page.md` §9 |
 | **`docs/stat_tests.md`** | the 15 statistics defined |
 | **`docs/configuration.md`** | the **tunable parameters** — `config.yaml` knob set, `--config`, `(parity)` markers |
 | **`docs/iterations/`, `docs/tec_issues/`** | the parity worklog + the TEC-defect reports |

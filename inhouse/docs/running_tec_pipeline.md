@@ -333,13 +333,13 @@ see `inhouse/docs/iterations/comparison_TIC64214215.md`) from public SPOC produc
 stages:
 
 ```bash
-cd code
-python modshift_tess.py \
+# from the repo root
+python inhouse/modshift_tess.py \
   --dvt <s55 vt.fits> <s75 dvt.fits> <s82 dvt.fits> \
   --dvxml <SPOC dvr.xml> \
-  -o ../pages/modshift_0000000064214215_01_S75_alt.pdf
-# -> pages/modshift_0000000064214215_01_S75_alt.pdf   (iteration 2)
-# -> pages/modshift_0000000064214215_01_S75_med.pdf   (iteration 1)
+  -o inhouse/pages/modshift_0000000064214215_01_S75_alt.pdf
+# -> inhouse/pages/modshift_0000000064214215_01_S75_alt.pdf   (iteration 2)
+# -> inhouse/pages/modshift_0000000064214215_01_S75_med.pdf   (iteration 1)
 ```
 
 It does **not** produce the decision layer (albedo override, twexo, skyline,

@@ -136,7 +136,7 @@ Example (TOI‑3530 / TIC 64214215, s55+s75+s82 federation).  Page file naming
 convention (see §10): `modshift_<tic_id>_<planet>_<sector_run>_<detrend>.pdf`.
 The **canonical** pages use the DV‑XML seeds (the seeds the TEC pipeline uses):
 
-| page (files in `pages/`) | detrend |
+| page (files in `inhouse/pages/`) | detrend |
 |---|---|
 | `modshift_0000000064214215_01_S75_med.pdf`  | iteration 1 (DV median) |
 | `modshift_0000000064214215_01_S75_alt.pdf`  | iteration 2 (alternate) |
@@ -144,20 +144,19 @@ The **canonical** pages use the DV‑XML seeds (the seeds the TEC pipeline uses)
 | `modshift_0000000064214215_01_S75_cli_alt.pdf` (diagnostic: CLI ephemeris) | 2 |
 
 ```bash
-cd code
-# canonical run -- DV-XML seeds (what the TEC pipeline uses):
-python modshift_tess.py \
+# from the repo root (project venv = .venv/)
+python inhouse/modshift_tess.py \
   --dvt tess...s0055..._0055vt.fits tic64214215_dvt_0075.fits tic64214215_dvt_s82.fits \
   --dvxml tess...s0055..._0055dvr.xml \
   --label "TIC 64214215 TCE p1" \
-  -o ../pages/modshift_0000000064214215_01_S75_alt.pdf
-# -> modshift_0000000064214215_01_S75_alt.pdf  (iteration 2: alternate detrend)
-# -> modshift_0000000064214215_01_S75_med.pdf  (iteration 1: DV median)
+  -o inhouse/pages/modshift_0000000064214215_01_S75_alt.pdf
+# -> inhouse/pages/modshift_0000000064214215_01_S75_alt.pdf  (iteration 2: alternate detrend)
+# -> inhouse/pages/modshift_0000000064214215_01_S75_med.pdf  (iteration 1: DV median)
 
 # diagnostic run -- CLI seeds override the XML:
-python modshift_tess.py --dvt ... --dvxml ... \
+python inhouse/modshift_tess.py --dvt ... --dvxml ... \
   --epoch 2459796.457956 --period 1.357045 \
-  -o ../pages/modshift_0000000064214215_01_S75_cli_alt.pdf
+  -o inhouse/pages/modshift_0000000064214215_01_S75_cli_alt.pdf
 ```
 
 (The driver writes the iteration‑1 page **itself**: the `_alt`/`_med`
@@ -519,11 +518,11 @@ TCE `0000000061724376-1` S105, 2‑min, alt page — `SIG(sec) = 2.3178`
 flagged, with the same (blank) Ter/Pos panels.
 
 For TOI‑3530 (this run, canonical DV‑XML seeds): the primary is strong
-(`Pri 40.8 / 41.4` on alt / med; **not flagged**: `sigpri/FRed` = 36–37 ≫ FA1),
+(`Pri 43.4 / 43.0` on alt / med; **not flagged**: `sigpri/FRed` = 36–39 ≫ FA1),
 while a **significant secondary** at phase ≈ 0.50 is flagged on both pages
-(`Sec 5.25 / 8.26`, `Ter 2.82 / 2.62`, `Pos 1.57 / 2.23`, `FA1 4.70`, `FA2 1.94–1.95`,
-`FRed 1.06 / 1.12`, `Odd‑Evn 2.74 / 1.19`, `DMM 0.985 / 0.97`, `Shape 0.068 / 0.055`,
-`TAT 0.395 / 1.25` — TAT is the To-sensitive one, see §12 and
+(`Sec 5.49 / 8.56`, `Ter 2.93 / 2.73`, `Pos 1.65 / 2.46`, `FA1 4.68`, `FA2 1.90–1.91`,
+`FRed 1.11 / 1.20`, `Odd‑Evn 2.91 / 1.15`, `DMM 1.00 / 1.01`, `Shape 0.068 / 0.055`,
+`TAT 0.0055 / 0.031` — TAT is the To-sensitive one, see §12 and
 inhouse/docs/iterations/comparison_TIC64214215.md §7.1). Flags: `Sec`, `Sec–Ter`, `Sec–Pos`.
 
 ---
@@ -581,38 +580,49 @@ Canonical pages (DV‑XML seeds — the seeds the TEC pipeline uses):
 
 | quantity | `_alt` (it2) | `_med` (it1) |
 |---|---|---|
-| To (BJD−2457000) | 2797.8193023 | 2797.8181911 |
-| depth (fit) | 1840.3 ppm | 1900.8 ppm |
-| T14 / T23 / ratio | 1.687 h / 0.669 h / 0.396 | 1.723 h / 0.613 h / 0.356 |
-| sig Pri/Sec/Ter/Pos | 40.8 / **5.25** / 2.82 / 1.57 | 41.4 / **8.26** / 2.62 / 2.23 |
-| Odd‑Evn / DMM / Shape / TAT | 2.74 / 0.985 / 0.0683 / 0.395 | 1.19 / 0.97 / 0.055 / 1.25 |
-| FA1 / FA2 / FRed | 4.70 / 1.95 / 1.06 | 4.70 / 1.94 / 1.12 |
-| **pri / sec / ter / pos phase** | 0.00 / **0.5045** / −0.2206 / 0.1912 | 0.00 / **0.5047** / −0.2201 / 0.1922 |
+| To (BJD−2457000) | 2797.8196560 | 2797.8195375 |
+| depth (fit) | 1909.1 ppm | 1945.3 ppm |
+| T14 / T23 / ratio | 1.694 h / 0.641 h / 0.378 | 1.698 h / 0.636 h / 0.375 |
+| sig Pri/Sec/Ter/Pos | 43.4 / **5.49** / 2.93 / 1.65 | 43.0 / **8.56** / 2.73 / 2.46 |
+| Odd‑Evn / DMM / Shape / TAT | 2.91 / 1.001 / 0.0680 / 0.0055 | 1.15 / 1.006 / 0.0550 / 0.0308 |
+| FA1 / FA2 / FRed | 4.68 / 1.91 / 1.11 | 4.68 / 1.90 / 1.20 |
+| **pri / sec / ter / pos phase** | −0.0001 / **0.5039** / −0.2209 / 0.1909 | −0.0002 / **0.5031** / −0.2228 / 0.1916 |
 | flags | Sec, Sec‑Ter, Sec‑Pos | Sec, Sec‑Ter, Sec‑Pos |
-| tdepth / depsig | 1887 ppm / 46.3 ppm | 1941 ppm / 46.9 ppm |
+| tdepth / depsig | 1909 ppm / 44.0 ppm | 1945 ppm / 45.2 ppm |
+
+Both fits now land within **0.05 s of To** and **0.02 % of depth** of the
+TEC‑pipeline fit (the ported seeded Nelder–Mead minimiser, commit `504d71a`) —
+see the agreement table below.  (Rendered 2026‑12‑15 on the current engine;
+companion `<stem>.stats.json` / `.config.yaml` sidecars sit beside each page.)
 
 The same run, with the CLI ephemeris (`--epoch 2459796.457956 --period 1.357045`,
 i.e. a transit 5.4 min off the XML seed (mod P) and a +1.2 s period) — the diagnostic
-`..._S75_cli_{alt,med}.pdf` pages: Pri stays at 39.5–39.7, depths within 2 %,
-and sec/ter/pos identities and phases stay stable (sec ≈ 0.503 both fluxes,
-ter ≈ −0.221; only pos moves, 0.197 ↔ 0.207). So for this TCE every
-*conclusion* on the page (primary strong; significant mid‑orbit feature at
-phase ≈ 0.50, i.e. the pipeline's albedo/dayside candidate, `calbedo` ≈
-183–420 ppm) is seed-robust.
+`..._S75_cli_{alt,med}.pdf` pages: Pri stays at 42.5–42.7 (within ~1.5 % of the
+canonical 43.4/43.0), depths within 3 % (1860/1902 ppm), and sec/ter/pos
+identities and phases stay stable (sec ≈ 0.504 on both fluxes, ter ≈ −0.221;
+only pos moves, ≈0.191–0.192 → ≈0.199–0.205), with the identical flag set
+(`Sec`, `Sec‑Ter`, `Sec‑Pos`). So for this TCE every *conclusion* on the page
+(primary strong; significant mid‑orbit feature at phase ≈ 0.50, i.e. the
+pipeline's albedo/dayside candidate, `calbedo` ≈ 183–420 ppm) is seed-robust.
 
 **Agreement with the real TEC output for this TCE** (full tables, timing and
 verdict in `inhouse/docs/iterations/comparison_TIC64214215.md`):
 
 | | mine (this page) | TEC pipeline | engine vs C++ *with TEC's own model/To* |
 |---|---|---|---|
-| sig Pri (alt / med) | 40.8 / 41.4 | 43.33 / 42.91 | 43.31 / 43.00 (−0.03 %/+0.06 %) |
-| sig Sec (alt / med) | 5.25 / 8.26 | 5.48 / 8.54 | 5.49 / 8.56 (+0.2 %/+0.01 %) |
+| sig Pri (alt / med) | 43.4 / 43.0 | 43.33 / 42.91 | 43.31 / 43.00 (−0.03 %/+0.06 %) |
+| sig Sec (alt / med) | 5.49 / 8.56 | 5.48 / 8.54 | 5.49 / 8.56 (+0.2 %/+0.01 %) |
 | odd/even class depths (med) | — (zoom-scaling input) | — | −1997.06/−1893.28 vs −1997.03/−1893.27 ppm (**<0.0015 %**) |
-| FA1/FA2 | 4.70 / 1.95 | 4.6827 / 1.9063 | **10⁻⁵ %** |
+| FA1/FA2 | 4.68 / 1.91 | 4.6827 / 1.9063 | **10⁻⁵ %** |
 | verdict | primary good; significant sec @ ≈0.50 (Sec-flagged) | primary good (`primaryGd=1`); significant sec → **albedo override** (calbedo 183–420 ppm) | — |
 
-The 2–6 % end-to-end spread is the epoch/shape spread of two independent
-multi-start fits (31–116 s, i.e. 0.5–2 min, in To); the port itself is sub-percent.
+Re-rendered **2026‑12‑15** on the current engine (the chain's own seeded
+Nelder–Mead minimiser, commit `504d71a` — see the comparison doc's header note):
+the engine's independent fit now lands within **0.05 s of To** / **0.02 % of
+depth** of the pipeline's, so the end-to-end significance spread is **≤ 0.5 %**
+(TAT ≤ 10 %, its known To-sensitivity) instead of the pre-port 2–6 %
+(31–116 s epoch spread).  The right-hand column is the port-fidelity check
+(C++ parity with TEC's own model/To) — sub-percent throughout.
 
 ---
 

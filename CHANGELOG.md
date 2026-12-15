@@ -10,6 +10,57 @@ disallowed (AGENTS.md).
 
 ---
 
+## 2026‑12‑15
+
+### Showcase pages: `pages/` → `inhouse/pages/`, re-rendered on the current engine, docs reconciled
+
+*The committed showcase pages (TOI‑3530 / TIC 64214215 p1, S75 federation
+s55+s75+s82) postdate nothing recent: they were rendered 2026‑10‑14, **before**
+the trapezoid model-builder port (commit `504d71a`), so they displayed the
+pre‑port engine's fit — and `pages/` was the only pipeline dir at the repo
+root, outside the sanctioned `inhouse/` layout. Moved, re-rendered with the
+current engine (same inputs), and re-recorded the worked-example statistics
+across the docs so doc ↔ page agree again.*
+
+- **Move + paths:** `git mv pages → inhouse/pages`.  All references updated:
+  `inhouse/docs/modshift_page.md` (§1 table + bash, §9),
+  `inhouse/docs/running_tec_pipeline.md` §6,
+  `inhouse/docs/iterations/comparison_TIC64214215.md` §1; the stale
+  `cd code && python modshift_tess.py` snippets now run as
+  `python inhouse/modshift_tess.py` from the repo root (same driver, real
+  entry point).  `inhouse/README.md` documentation map gains a `pages/`
+  row.
+- **Refresh:** `_alt`/`_med` canonical pages re-rendered from the same
+  s55+s75+s82 DVT federation + s55 DV‑XML seed (MAST products in
+  `_mastrace_cache/tess_phot_0000000064214215/`); the
+  `..._cli_{alt,med}` **seed diagnostics, cited by the docs but never
+  committed, are re-rendered and now committed too** (closes the
+  cited-but-missing inconsistency).  Each page ships its
+  `<stem>.stats.json` sidecar (+ `<stem>.config.yaml` beside the explicit
+  `-o` stem) as provenance.  Byte-deterministic
+  (`rng_seed 20261026`): two independent renders agree on every science
+  field; the only per-render difference is the page footer timestamp +
+  the PDF `CreationDate`.
+- **The refresh is a parity improvement, not a cosmetic one:** with the
+  ported seeded Nelder–Mead the engine's independent fit now lands within
+  **0.05 s of To** / **0.02 % of depth** of the TEC pipeline (pre‑port:
+  31–116 s); core significances to **≤ 0.5 %** (alt Pri 43.4 / Sec 5.49;
+  med Pri 43.0 / Sec 8.56, vs TEC 43.33/42.91, 5.48/8.54 — pre‑port
+  40.8/41.4 were 2–6 % off); TAT **0.0055 / 0.0308** vs TEC 0.00609 /
+  0.03165 (pre‑port 0.395 / 1.25).  Flag sets and verdicts unchanged on
+  every page (`Sec`, `Sec‑Ter`, `Sec‑Pos`; primary good; significant
+  phase‑0.5 secondary = albedo/dayside).
+- **Docs re-recorded to the re-rendered numbers:**
+  `inhouse/docs/modshift_page.md` §1/§6.1/§9 (worked-example table,
+  TEC-agreement table + "spread" narrative, CLI-seed paragraph);
+  `comparison_TIC64214215.md` §1–§4/§6–§9 — the header note now states
+  the "mine" column was re-rendered 2026‑12‑15, and §7.1's delta analysis
+  was rewritten for the post-port state (owner-approved: "Rewrite §7.1 to
+  reflect the port"); the §8 timing table is annotated as pre‑port.
+- No code/config changed in this commit: the P3 battery and the agent test
+  suites are untouched and remain as-is (a test-wide grep confirms nothing
+  pins the showcase numbers or the `pages/` path).
+
 ## 2026‑12‑03
 
 ### Degenerate difference cells: per-cell `*` marker replaces the prose legend

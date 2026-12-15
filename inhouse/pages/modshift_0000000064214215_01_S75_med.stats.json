@@ -1,0 +1,201 @@
+{
+  "label": "TIC 64214215 TCE p1",
+  "period_days": 1.3570308876626707,
+  "epoch_days": 2797.8195375297773,
+  "epoch_reference": "from DV XML (TEC ref: BJD-2457000)",
+  "fit": {
+    "To_days": 2797.8195375297773,
+    "depth_ppm": 1945.32826966412,
+    "T14_days": 0.07074637598017389,
+    "T23_days": 0.026519667747690757,
+    "T23_over_T14": 0.3748554944372371,
+    "sigma_ppm": 1122.3994515836482,
+    "chi2": 3.443569773061954
+  },
+  "stats": {
+    "sigpri": 43.032976739963786,
+    "sigsec": 8.560951214397999,
+    "sigter": 2.728981674104966,
+    "sigpos": 2.455910352643971,
+    "na_sigpri": false,
+    "na_sigsec": false,
+    "na_sigter": false,
+    "na_sigpos": false,
+    "sigfa1": 4.681996634314943,
+    "sigfa2": 1.904701919395419,
+    "fred": 1.1954873553360323,
+    "sigpri_sigter": 40.30399506585882,
+    "sigpri_sigpos": 40.57706638731982,
+    "sigsec_sigter": 5.8319695402930325,
+    "sigsec_sigpos": 6.105040861754028,
+    "sigoe": 1.150086786559411,
+    "dmm": 1.0064515704572428,
+    "shape": 0.05502526737078588,
+    "siglr": 0.030775920055511174,
+    "na_sigoe": false,
+    "na_siglr": false,
+    "tdepth_ppm": -1945.3531466306104,
+    "depsig_ppm": 45.206102250044985,
+    "prilowtime": -0.00016621159738861024,
+    "seclowtime": 0.5031114411938082,
+    "terlowtime": -0.222756143489562,
+    "sechightime": 0.19160637146353562,
+    "depfacsec": 0.19893932195602987,
+    "depfacter": 0.06341605626297797,
+    "depfacpos": -0.057070426884116086,
+    "sec_found": true,
+    "ter_found": true,
+    "pos_found": true,
+    "duration_days": 0.07074637598017389,
+    "nintrans": 576,
+    "chi2med": 12495.487353775163,
+    "chi2inlow": 10436.0,
+    "rmsmin": 0.0010849464540010796,
+    "pool_ntmp": 8101,
+    "pool_rms": 0.0010849464540010796,
+    "pool_stdev": 5.4043323623956535e-05,
+    "odddepth_ppm": -1997.2686070114949,
+    "evndepth_ppm": -1893.42336479359,
+    "leftdepth_ppm": -1943.9636364036155,
+    "leftdepth_err_ppm": 63.32019061307335,
+    "rightdepth_ppm": -1946.7408798597426,
+    "rightdepth_err_ppm": 64.2958344582234
+  },
+  "flags": {
+    "Pri": false,
+    "Sec": true,
+    "Ter": false,
+    "Pos": false,
+    "Pri-Ter": false,
+    "Pri-Pos": false,
+    "Sec-Ter": true,
+    "Sec-Pos": true,
+    "Odd-Evn": false,
+    "DMM": false,
+    "Shape": false,
+    "TAT": false
+  },
+  "flags_red": {
+    "Sec": true,
+    "Sec-Ter": true,
+    "Sec-Pos": true
+  },
+  "pdf": "inhouse/pages/modshift_0000000064214215_01_S75_med.pdf",
+  "config_source": "/nobackupp19/msaragoc/work_dir/TESS-ExoClass/inhouse/config.yaml",
+  "config": {
+    "conditioning": {
+      "cad_per_hour": 6,
+      "resamp": null,
+      "median_filter_scale": 10,
+      "gap_threshold_cadences": 5,
+      "edge_examine_window_cadences": 8,
+      "edge_outlier_sigma": 6.0,
+      "edge_min_cadences": 50,
+      "fix_edge": true,
+      "smoothing_circular_shift": 20,
+      "edge_resmooth_divisor": 100.0,
+      "max_search_duration_hours": 15.0
+    },
+    "median_conditioning": {
+      "window_half_points": 2,
+      "outlier_sigma": 4.0,
+      "width_phase_dur_factor": 1.5,
+      "protect_width_factor": 2.5
+    },
+    "stats": {
+      "outlier_rejection_window_days": 0.02043981,
+      "flat_model_gate": 1e-10,
+      "fallback_half_duration_days": 0.0208333,
+      "scan_pri_sec_width_fac": 4.0,
+      "scan_tertiary_width_fac": 4.0,
+      "scan_positive_width_fac": 6.0,
+      "pool_width_fac_start": 2.0,
+      "pool_width_fac_step": 0.01,
+      "pool_min_data_fraction": 0.1,
+      "fa1_trials": 20000,
+      "fa2_trials": 1,
+      "dmm_width_dur_fac": 1.5,
+      "dmm_min_in_transit_points": 2,
+      "flag_dmm_max": 1.5,
+      "flag_shape_max": 0.3,
+      "bin_min_width_phase": 0.0001
+    },
+    "fit": {
+      "n_random_starts": 6,
+      "rng_seed": 20261026,
+      "cadence_subsample": 15,
+      "fit_region_dur_fac": 4.0,
+      "subsample_window_dur_fac": 1.5,
+      "oot_exclude_phase": 0.25,
+      "littleT_seed_frac": 0.3,
+      "depth_seed_fallback_frac": 0.002,
+      "depth_dip_half_width_dur_fac": 0.5,
+      "depth_oot_band_phase": [
+        0.1,
+        0.25
+      ],
+      "min_points": 20,
+      "period_bound_days": 0.1,
+      "epoch_bound_dur_fac": 1.0,
+      "depth_bound_max_seed_fac": 10.0,
+      "bigT_bound_min_dur_fac": 0.1,
+      "bigT_bound_max_dur_fac": 3.0,
+      "minimizer_xtol": 1e-05,
+      "minimizer_ftol": 1e-05,
+      "minimizer_maxiter": 2000,
+      "minimizer_maxfev": 2000
+    },
+    "model": {
+      "limb_u_default": [
+        0.5,
+        0.35
+      ],
+      "limb_law_default": "quadratic",
+      "fit_window_half_dur_fac": 3.0,
+      "fit_window_half_dur_fac_wide": 6.0,
+      "fit_min_points": 8,
+      "b_range": [
+        0.02,
+        1.6
+      ],
+      "rp_range": [
+        0.01,
+        0.12
+      ],
+      "starts_b_rp": [
+        [
+          0.2,
+          0.03
+        ],
+        [
+          0.35,
+          0.04
+        ],
+        [
+          0.5,
+          0.045
+        ],
+        [
+          0.7,
+          0.05
+        ],
+        [
+          0.85,
+          0.055
+        ]
+      ],
+      "fit_xtol": 0.0005,
+      "fit_fatol": 1e-09,
+      "fit_maxiter": 250,
+      "trapezoid_ingress_frac": 0.3
+    },
+    "page": {
+      "bins_per_transit": 10,
+      "figsize": [
+        8.5,
+        13.8
+      ],
+      "dpi": 150
+    }
+  }
+}

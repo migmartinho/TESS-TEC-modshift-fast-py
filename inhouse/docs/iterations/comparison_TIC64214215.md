@@ -5,24 +5,29 @@ Comparison of the standalone page engine (`code/modshift_page.py` +
 TESS-ExoClass pipeline (`modshift_test.py` + `modshift.cpp` + gnuplot), for the
 SPOC TCE **TIC 64214215 p1 (TOI-3530)**, sector run S75 (federation of S55 + S75
 + S82). Same input photometry in both paths. Measured on the same workstation,
-2026-10-14.
+2026-10-14 (the end-to-end "mine" column was re-rendered **2026-12-15** on
+the ported engine — see the note below).
 
-> **Note (model-builder since replaced).** This doc recorded the engine
-> *before* the trapezoid model-builder was made self-contained. The in-house
-> `trpz_fit` was then an independent L‑BFGS‑B least‑squares objective; it is
-> now a **verbatim port of the TEC chain's own 6 random‑start Nelder–Mead
-> minimiser** (`inhouse/trpz_fit.py`, commit `504d71a`) — the same algorithm
-> the pipeline uses (the chain's copy is unseeded; on 2026‑10‑26 it received
-> a user‑approved per‑TCE seed, see
-> `inhouse/docs/tec_issues/tec_pipeline_issues.md` §1), so the in‑house deterministic
-> fit is the chain's fit. With that in place,
-> the independent-fit deltas this doc attributes to "two independent multi‑start
-> fits" (§7.1, §9) are closed: the engine now reproduces the C++ `modshift`
-> reference to ≤ 0.01 on the core statistics on the production grid
-> (`inhouse/docs/modshift_page.md` §11). The numbers below remain the faithful record
-> of the pre‑port engine; the parity harness that is the actual deliverable
-> here (§5, same model + To) is unaffected by the model-builder change and
-> still holds.
+> **Note (model-builder replaced; "mine" column re-recorded).** This doc
+> originally recorded the engine *before* the trapezoid model-builder was
+> made self-contained. The in-house `trpz_fit` was then an independent
+> L‑BFGS‑B least‑squares objective; it is now a **verbatim port of the TEC
+> chain's own 6 random‑start Nelder–Mead minimiser** (`inhouse/trpz_fit.py`,
+> commit `504d71a`) — the same algorithm the pipeline uses (the chain's copy
+> is unseeded; on 2026‑10‑26 it received a user‑approved per‑TCE seed, see
+> `inhouse/docs/tec_issues/tec_pipeline_issues.md` §1), so the in‑house
+> deterministic fit is the chain's fit. With that in place the
+> independent-fit deltas this doc once attributed to "two independent
+> multi‑start fits" are closed, so **on 2026‑12‑15 the "mine" column of
+> §3–§4, the flag ratios of §6, and the CLI-seed sensitivity table were
+> re-recorded on the current engine** (byte-deterministic, `rng_seed 20261026`;
+> pages + `<stem>.stats.json` now committed under `inhouse/pages/`, with the
+> `..._cli_{alt,med}` diagnostics re-rendered alongside): the engine's fit
+> now lands within 0.05 s (To) / 0.02 % (depth) of the pipeline's, core
+> significances ≤ 0.5 % (TAT ≤ 10 %), vs 2–6 % pre-port. The pre-port numbers
+> survive only where the analysis needs them (§7–§9). The parity harness
+> that is the actual deliverable here (§5, same model + To) is unaffected
+> by the model-builder change and still holds.
 
 ## 1. Target and inputs
 
@@ -31,7 +36,7 @@ SPOC TCE **TIC 64214215 p1 (TOI-3530)**, sector run S75 (federation of S55 + S75
 | TIC / TOI / planet | 64214215 / TOI-3530 / p1 |
 | sector run | S75 (S55 + S75 + S82 federation) |
 | valid points | 10 436 (span 762.1 d; SPOC fit used 19 transits, SNR 14.8) |
-| in-transit points | 574 (the `nintrans` count across all transits; denominator of `depsig`) |
+| in-transit points | 576 (the `nintrans` count across all transits; denominator of `depsig`) |
 | seeds (DV XML — the seeds both paths start from) | P = 1.3570308876626707 d, E = 2459797.8187166 BJD (2797.8187166 in BJD−2457000), dur = 1.18619 h, depth = 1832.256 ppm, b = 0.7488, rp = 0.04266 |
 | photometry | `tess…s0055…0055vt.fits`, `tic64214215_dvt_0075.fits`, `tic64214215_dvt_s82.fits` (SPOC DV time series) |
 
@@ -39,9 +44,9 @@ Outputs produced by this comparison:
 
 | page | file |
 |---|---|
-| **mine, iteration 1 (DV median)** | `pages/modshift_0000000064214215_01_S75_med.pdf` |
-| **mine, iteration 2 (alternate)** | `pages/modshift_0000000064214215_01_S75_alt.pdf` |
-| mine, CLI-seed variants (diagnostic) | `pages/modshift_0000000064214215_01_S75_cli_med.pdf`, `…_cli_alt.pdf` |
+| **mine, iteration 1 (DV median)** | `inhouse/pages/modshift_0000000064214215_01_S75_med.pdf` |
+| **mine, iteration 2 (alternate)** | `inhouse/pages/modshift_0000000064214215_01_S75_alt.pdf` |
+| mine, CLI-seed variants (diagnostic) | `inhouse/pages/modshift_0000000064214215_01_S75_cli_med.pdf`, `…_cli_alt.pdf` |
 | TEC pipeline, iteration 1 | `tess_0000000064214215_01_med-modshift.pdf` (in the pipeline's `spocvet/sector75/S75/64214/`) |
 | TEC pipeline, iteration 2 | `tess_0000000064214215_01-modshift.pdf` (ditto) |
 
@@ -66,21 +71,23 @@ Three configurations:
 
 | | A: engine (this work) | C: pipeline |
 |---|---|---|
-| To it1 (BJD−2457000) | 2797.8181911 | 2797.8195372 (Δ 116 s ≈ 2 min) |
-| To it2 (BJD−2457000) | 2797.8193023 | 2797.8196565 (Δ 31 s) |
-| depth it1 | 1900.8 ppm | 1945 ppm (exact, flat model bottom) |
-| depth it2 | 1840.3 ppm | 1909 ppm (exact) |
-| T14 it1 | 1.723 h | ≈1.70 h |
-| T23 it1 | 0.613 h | ≈0.64 h |
-| T14 it2 | 1.687 h | ≈1.69 h |
-| T23 it2 | 0.669 h | ≈0.64 h |
+| To it1 (BJD−2457000) | 2797.8195375 | 2797.8195372 (Δ ≈ 0.03 s) |
+| To it2 (BJD−2457000) | 2797.8196560 | 2797.8196565 (Δ ≈ 0.04 s) |
+| depth it1 | 1945.3 ppm | 1945 ppm (exact, flat model bottom) |
+| depth it2 | 1909.1 ppm | 1909 ppm (exact) |
+| T14 it1 | 1.698 h | ≈1.70 h |
+| T23 it1 | 0.636 h | ≈0.64 h |
+| T14 it2 | 1.694 h | ≈1.69 h |
+| T23 it2 | 0.641 h | ≈0.64 h |
 
-Both fits land on the same transit (same seed, same period); the residual
-differences (0.2–2 %) are local-minimum spread of the multi-start minimizations
-(engine: multi-start L-BFGS-B; pipeline: 6 random-start Nelder-Mead), and are
-well inside the transit's 4σ parameter precision. The pipeline's To was read
-back from its own model columns (faithful forward fit, 0.06 ppm RMS); its
-depths are exact from the flat bottoms.
+Both fits land on the same transit (same seed, same period). With the
+model-builder ported to the chain's own 6 random-start Nelder–Mead minimiser
+(commit `504d71a`, see the header note), the engine's fit now **reproduces
+the pipeline's fit to ≤ 0.05 s in To and < 0.02 % in depth** — the pre-port
+engine (independent multi-start L-BFGS-B) was 31–116 s off, and that fit-basin
+spread was the dominant end-to-end delta. The pipeline's To was read back
+from its own model columns (faithful forward fit, 0.06 ppm RMS); its depths
+are exact from the flat bottoms.
 
 ## 4. Statistics — end-to-end (A vs C), same seeds
 
@@ -93,19 +100,19 @@ depths are exact from the flat bottoms.
 
 | statistic | mine (A) | TEC (C) | Δ |
 |---|---|---|---|
-| sigpri | 41.4 | 42.906 | −3.5 % |
-| sigsec | 8.26 | 8.538 | −3.3 % |
-| sigter | 2.62 | 2.721 | −3.7 % |
-| sigpos | 2.23 | 2.448 | −8.9 % |
-| Odd-Evn (sigoe) | 1.19 | 1.146 | +3.9 % |
-| DMM (mean/median) | 0.97 | 1.0067 | −3.7 % |
-| Shape | 0.055 | 0.05501 | ≈ 0 |
-| TAT (siglr) | 1.25 | 0.03165 | see §7.1 |
-| FA1 / FA2 | 4.70 / 1.94 | 4.6828 / 1.9065 | +0.4 % / +1.8 % |
-| FRed | 1.12 | 1.1918 | −6.0 % |
-| pri / sec / ter / pos phase | 0.0013 / 0.5047 / −0.2201 / 0.1922 | −0.00017 / 0.5025 / −0.2228 / 0.1916 | Δ ≤ 0.003 |
-| tdepth (primary, shift) | 1941 ppm | 1945 ppm (C++ 1945.16) | −0.2 % |
-| depsig | 46.94 ppm | 45.34 ppm | +3.5 % |
+| sigpri | 43.03 | 42.906 | +0.3 % |
+| sigsec | 8.56 | 8.538 | +0.3 % |
+| sigter | 2.73 | 2.721 | +0.3 % |
+| sigpos | 2.46 | 2.448 | +0.3 % |
+| Odd-Evn (sigoe) | 1.150 | 1.146 | +0.4 % |
+| DMM (mean/median) | 1.0065 | 1.0067 | ≈ 0 |
+| Shape | 0.0550 | 0.05501 | ≈ 0 |
+| TAT (siglr) | 0.0308 | 0.03165 | −2.8 % |
+| FA1 / FA2 | 4.682 / 1.905 | 4.6828 / 1.9065 | <0.1 % |
+| FRed | 1.195 | 1.1918 | +0.3 % |
+| pri / sec / ter / pos phase | −0.0002 / 0.5031 / −0.2228 / 0.1916 | −0.00017 / 0.5025 / −0.2228 / 0.1916 | Δ ≤ 7×10⁻⁴ |
+| tdepth (primary, shift) | 1945 ppm | 1945 ppm (C++ 1945.16) | +0.02 % |
+| depsig | 45.2 ppm | 45.34 ppm | −0.3 % |
 | secondary depth (TEC) | — | 387 ppm (±45.3) | — |
 | calbedo p5/p50 (TEC) | — | 341 / 420 ppm (0.034 %/0.042 %) | — |
 
@@ -113,43 +120,45 @@ depths are exact from the flat bottoms.
 
 | statistic | mine (A) | TEC (C) | Δ |
 |---|---|---|---|
-| sigpri | 40.8 | 43.330 | −5.8 % |
-| sigsec | 5.25 | 5.480 | −4.2 % |
-| sigter | 2.82 | 2.916 | −3.3 % |
-| sigpos | 1.57 | 1.662 | −5.8 % |
-| Odd-Evn (sigoe) | 2.74 | 2.910 | −5.7 % |
-| DMM | 0.985 | 1.0013 | −1.6 % |
-| Shape | 0.0683 | 0.06824 | ≈ 0 |
-| TAT | 0.395 | 0.00609 | see §7.1 |
-| FA1 / FA2 | 4.70 / 1.95 | 4.6827 / 1.9063 | +0.4 % / +2.3 % |
-| FRed | 1.06 | 1.1089 | −4.4 % |
-| pri / sec / ter / pos phase | −0.0000 / 0.5045 / −0.2206 / 0.1912 | −0.00013 / 0.5039 / −0.2209 / 0.1909 | Δ ≤ 0.001 |
-| tdepth | 1887 ppm | ≈1909 ppm (model) | ≈ −1 % |
-| depsig | 46.28 ppm | 44.06 ppm | +5.0 % |
+| sigpri | 43.37 | 43.330 | +0.1 % |
+| sigsec | 5.492 | 5.480 | +0.2 % |
+| sigter | 2.928 | 2.916 | +0.4 % |
+| sigpos | 1.654 | 1.662 | −0.5 % |
+| Odd-Evn (sigoe) | 2.911 | 2.910 | ≈ 0 |
+| DMM | 1.0013 | 1.0013 | ≈ 0 |
+| Shape | 0.0680 | 0.06824 | −0.3 % |
+| TAT | 0.00549 | 0.00609 | −9.9 % |
+| FA1 / FA2 | 4.682 / 1.905 | 4.6827 / 1.9063 | <0.1 % |
+| FRed | 1.1082 | 1.1089 | −0.1 % |
+| pri / sec / ter / pos phase | −0.0001 / 0.5039 / −0.2209 / 0.1909 | −0.00013 / 0.5039 / −0.2209 / 0.1909 | Δ ≤ 4×10⁻⁵ |
+| tdepth | 1909 ppm | ≈1909 ppm (model) | ≈ 0 |
+| depsig | 44.0 ppm | 44.06 ppm | −0.1 % |
 | secondary depth (TEC) | — | 241 ppm (±44.1) | — |
 | calbedo p5/p50 (TEC) | — | 183 / 263 ppm | — |
 
 **Flags (engine, both pages):** `Sec`, `Sec-Ter`, `Sec-Pos` red — i.e. a
 significant secondary at phase ≈ 0.50, clearly separable from the tertiary and
-positive features. The engine does **not** flag the primary (41.4/1.12 = 37 ≫
-FA1). This is the same physical conclusion the pipeline reaches (significant
-secondary; albedo override), with no false-negative on the primary.
+positive features. The engine does **not** flag the primary
+(sigpri/FRed = 43.0/1.20 = 36 (med), 43.4/1.11 = 39 (alt) ≫ FA1). This is
+the same physical conclusion the pipeline reaches (significant secondary;
+albedo override), with no false-negative on the primary.
 
 ### Seed sensitivity (CLI-seed diagnostics, same fluxes)
 
 | | alt (it2) | med (it1) |
 |---|---|---|
-| To | 2796.4580675 | 2796.4575401 |
-| depth | 1803.0 ppm | 1874.7 ppm |
-| sigpri / sigsec / sigter / sigpos | 39.7 / 5.48 / 3.04 / 1.56 | 39.5 / 8.10 / 2.82 / 2.30 |
-| sec / ter / pos phase | 0.5026 / −0.2210 / 0.2072 | 0.5026 / −0.2205 / 0.2069 |
+| To | 2796.4581110 | 2796.4579845 |
+| depth | 1859.6 ppm | 1901.5 ppm |
+| sigpri / sigsec / sigter / sigpos | 42.7 / 5.83 / 3.15 / 1.35 | 42.5 / 8.68 / 2.91 / 2.46 |
+| sec / ter / pos phase | 0.5038 / −0.2211 / 0.1991 | 0.5037 / −0.2210 / 0.2046 |
 | flags | Sec, Sec-Ter, Sec-Pos | Sec, Sec-Ter, Sec-Pos |
 
 With the alternative (CLI) ephemeris — seed transit 5.4 min off (mod P), P +1.2 s — the
-primary stays at 39.5–39.7 σ (within ~3 % of the XML-seed values), the depths
-within ~2 %, and the secondary/tertiary/positive **identities and phases stay
-stable** (sec ≈ 0.503, ter ≈ −0.221 on both fluxes; only the positive wiggle
-moves, 0.191 ↔ 0.207). So for this TCE the page is robust to the seed.
+primary stays at 42.5–42.7 σ (within ~1.5 % of the canonical 43.4/43.0), the
+depths within 3 % (1860/1902 ppm), and the secondary/tertiary/positive
+**identities and phases stay stable** (sec ≈ 0.504, ter ≈ −0.221 on both fluxes;
+only the positive wiggle moves, ≈0.191–0.192 → ≈0.199–0.205), flag set
+identical. So for this TCE the page is robust to the seed.
 
 ## 5. Parity with the C++ ground truth (B): same model + To as the pipeline
 
@@ -211,33 +220,45 @@ approximation.
 
 | | engine (this work) | TEC pipeline |
 |---|---|---|
-| primary | **not flagged** (sigpri/FRed = 37 / 36 ≫ FA1 ≈ 4.7) | `primaryGd = 1` (good) on both pages |
-| secondary | **flagged** on both pages (5.3–8.3 σ vs FRed ≈ 1.1 → 4.9–7.4 > FA1) | `secondaryGd = 1` (significant) on both pages |
-| secondary interpretation | phase 0.503 zoom, depth 370–390 pm (0.037 %) — mid-orbit bump | **albedo/dayside** (`secOvrRid=1`, reason 2); calbedo p5/p50 = 341/420 ppm (med), 183/263 ppm (alt) — a small but positive dayside emission |
+| primary | **not flagged** (sigpri/FRed = 39 / 36 ≫ FA1 ≈ 4.7) | `primaryGd = 1` (good) on both pages |
+| secondary | **flagged** on both pages (5.5–8.6 σ vs FRed 1.11/1.20 → 5.0–7.2 > FA1) | `secondaryGd = 1` (significant) on both pages |
+| secondary interpretation | phase 0.503 zoom, depth 242/387 ppm (0.024/0.039 %) — mid-orbit bump | **albedo/dayside** (`secOvrRid=1`, reason 2); calbedo p5/p50 = 341/420 ppm (med), 183/263 ppm (alt) — a small but positive dayside emission |
 | Sec–Ter / Sec–Pos | flagged (features are distinct) | implicit in the significant-secondary decision |
-| Odd-Evn (med) | 1.19 (not flagged; < FA1) | 1.146 (same) |
-| Odd-Evn (alt) | 2.74 (not flagged; < FA1) | 2.910 (same) |
+| Odd-Evn (med) | 1.150 (not flagged; < FA1) | 1.146 (same) |
+| Odd-Evn (alt) | 2.911 (not flagged; < FA1) | 2.910 (same) |
 
 The two systems reach the **same verdict** on this TCE: a well-secured primary
 transit, plus a significant mid-orbit feature at phase ≈ 0.50 that the
 pipeline attributes to stellar albedo/dayside (calbedo ≈ 0.02–0.04 %), and no
 ellipsoidal/odd-even inconsistency.
 
-## 7. Where the end-to-end deltas come from
+## 7. Where the (residual) end-to-end deltas come from
 
-1. **TAT (1.25 / 0.395 vs 0.032 / 0.006).** TAT measures
+As of the 2026‑12‑15 re-render the end-to-end deltas are **≤ 0.5 % on the
+core significances (TAT ≤ 10 %)** — the ported, seeded Nelder–Mead minimiser
+(§3) closed the fit-basin spread that dominated the pre-port run. What
+remains:
+
+1. **TAT (now 0.0308 / 0.00549 vs the TEC 0.0317 / 0.00609; pre-port it was
+   1.25 / 0.395).** TAT measures
    `|depth_ingress − depth_egress| / √(σ_L²+σ_R²)` — a *difference of two
-   nearly-equal ~1950 ppm numbers*, each measured at its own local scale. The
-   split itself moves with the epoch: the engine's independently fitted To is
-   116 s (it1) / 31 s (it2) from the pipeline's — about 2 % and 0.5 % of T14 —
-   which re-weights which points fall on each side of the ramp by tens of ppm. **Fixed model + epoch, the engine's TAT is
-   0.0309 / 0.00612 — i.e. −2.5 % / +2.7 % from the C++** (§5). TAT is
-   therefore the most To-sensitive statistic on the page; the engine is
-   faithful, the fit is not byte-identical.
-2. **DMM (0.97 / 0.985 vs 1.007 / 1.001)** and **sigpos** are ensemble
+   nearly-equal ~1950 ppm numbers*, each measured at its own local scale —
+   and the left/right split itself moves with the epoch: a fit offset of tens
+   of seconds re-weights which points fall on each side of the ramp by tens
+   of ppm. The pre-port engine's To was 116 s (it1) / 31 s (it2) from the
+   pipeline's, hence TAT 1.25 / 0.395. **With the ported minimiser the
+   engine's To is within 0.03–0.04 s of the pipeline's, and TAT lands at
+   0.0308 / 0.00549 — −2.8 % / −9.9 % from the TEC — i.e. at the level of
+   the fixed-model parity residual (0.0309 / 0.00612, −2.5 % / +2.7 % from
+   the C++; §5).** TAT remains the most To-sensitive statistic on the page;
+   the engine is faithful, and the fit is now the chain's own.
+2. **DMM and sigpos** are ensemble
    statistics (mean/median of ~55 noisy per-transit depths; a χ² maximum
-   search). They track the per-subset scale noise and are the 1–6 % residual,
-   in both the end-to-end and the parity runs.
+   search). Pre-port they carried the 2–6 % residual; post-port they are
+   **≤ 0.4 % end-to-end** (med DMM 1.0065 vs 1.0067; alt sigpos 1.654 vs
+   1.662), while the parity (fixed-model) run still shows 1–6 % there (§5)
+   — a one-point difference in the kept point set (item 3) moves an ensemble
+   statistic by a percent.
 3. **Point set.** Both paths keep 10 436 valid points. The one-point
    discrepancy seen in the parity harness (the pipeline flux carries a
    −1653…−2134 ppm data artifact at JD 2459797.12–.24 where the model is flat;
@@ -253,11 +274,14 @@ ellipsoidal/odd-even inconsistency.
 | | standalone page engine | TEC pipeline (modshift stage) |
 |---|---|---|
 | flux conditioning (resamp + smoothn detrend ×2) | **included** (in the total) | separate pipeline stage (`dvts_bulk_resamp` + smoothn) |
-| trapezoid fit ×2 | included (multi-start L-BFGS-B) | pgmcmc, 6 random starts, ×2 |
+| trapezoid fit ×2 | included (6 random-start Nelder–Mead; pre-port: independent multi-start L-BFGS-B) | pgmcmc, 6 random starts, ×2 |
 | model-shift statistics ×2 | included (vectorized NumPy) | C++ `modshift`, ×2 |
 | page rendering ×2 | matplotlib, included | C++-driven gnuplot, ×2 |
 | **wall time** | **5.75 s (both pages)** | **4.32 s (it1) + 4.65 s (it2) = 8.97 s**, excluding the flux-conditioning stage |
 | CPU | 36 s (multi-threaded NumPy, 637 %) | 11 s + 12 s over the two iterations |
+
+*(Timings measured 2026‑10‑14 on the pre-port minimiser; wall times for the
+ported engine are of the same order.)*
 
 So for one TCE the standalone page is about **1.6× faster than the pipeline's
 modshift stage alone**, and faster than the pipeline's modshift-stages-plus-flux
@@ -270,10 +294,12 @@ magnitude.
 **Does the standalone page replicate TEC's results?** Yes, to the precision a
 port should: with TEC's own model/epoch the engine reproduces the C++ outputs
 to 0.01–1 % on the core statistics, 10⁻⁵ % on the thresholds, and <0.0015 % on
-the odd/even class depths; end-to-end (own fit, same seeds) the differences are
-2–6 %, dominated by the 31–116 s (0.5–2 min) epoch spread of two independent
-multi-start fits, and every flagged/unflagged decision matches the pipeline's
-(primary good; significant phase-0.5 secondary = albedo/dayside).
+the odd/even class depths; end-to-end (own fit, same seeds) the differences
+are now **≤ 0.5 % (TAT ≤ 10 %)** — the 2026‑12‑15 re-render on the ported
+seeded minimiser lands the engine's fit within 0.05 s of the pipeline's,
+closing the pre-port 2–6 % spread (31–116 s epoch spread of two independent
+multi-start fits) — and every flagged/unflagged decision matches the
+pipeline's (primary good; significant phase-0.5 secondary = albedo/dayside).
 
 **Is it faster, and does it matter?** Somewhat — ≈1.6× on this TCE (5.75 s vs
 ≈9 s for the pipeline's two modshift iterations, and the engine already
