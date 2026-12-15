@@ -10,6 +10,49 @@ disallowed (AGENTS.md).
 
 ---
 
+## 2026‑12‑15 (3)
+
+### `inhouse/prefetch_products.py`: download the MAST products a TCE table needs, up front
+
+*Owner request: a utility to prefetch data products in one pass from the CSV
+input table, so the pipeline can then run on those products (and to de-risk
+large multi-sector batches against MAST).*
+- New utility `inhouse/prefetch_products.py`. Reads the same TCE input table
+  the batch wrapper consumes (`uid,target_id,sector_run,mode`), **deduplicates
+  to distinct (TIC, sector‑run) product units** — the (DV‑XML, DVT) pair is per
+  TIC, so N planets of a TIC is one download, not N — and downloads whichever
+  are not already present, at a user-chosen `--parallelism` and `--retries`.
+- **Reuses the pipeline's own `tec_products` primitives** so selection and the
+  on-disk layout are exactly what the batch reads: product selection via
+  `resolve_run_product` + `run_dvt_name` (the DVT is the exact
+  `-<dvnum>_dvt.fits` pair of the seed `-<dvnum>_dvr.xml`), and the two cache
+  locations the wrapper scans (seed XML flat under the cache root; DVT under
+  `<cache>/tess_phot_<tic16>/`). Downloading goes through the **F26
+  single-downloader** (`download_mast`): per-destination `flock`, unique
+  `<dst>.part.<pid>.<hex>` stream, atomic rename, bounded retries, dedup-first
+  — so a MAST blip degrades to "a few names still missing" (re-run), never a
+  torn product.
+- Idempotent + resumable: already-cached products are skipped (it is always
+  pure forward progress across windows). `--list-missing` does a dry run
+  (resolve + report + manifest, no download). Writes a per-unit **manifest CSV**
+  with the standard `#`-prefixed metadata header (run time, parameters,
+  column definitions) under `--manifest` (default `<cache‑dir>/prefetch_
+  manifest_<ts>.csv`).
+- Workflow it enables: (a) a window dedicated to downloading — it touches MAST
+  and nothing else, at a concurrency you control; then (b) the full batch with
+  `--local-only --cache-dir <same>` so the engine phase makes **zero** further
+  MAST calls.
+- Tests: `tests/agent/prefetch/test_prefetch_offline.py` (offline; CSV→unit
+  dedup, run-range parsing, XML→DVT pairing, the on-disk "already present"
+  layout, family mapping) — all passing. The MAST resolution + download paths
+  are exercised by the tool's `--list-missing` dry run (needs a live portal).
+- Docs: prefetch subsection + examples added to
+  [`docs/running_inhouse_pipeline.md`](inhouse/docs/running_inhouse_pipeline.md).
+
+---
+
+
+
 ## 2026‑12‑15 (2)
 
 ### Docs: clickable file/folder references + showcase pointer

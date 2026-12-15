@@ -185,6 +185,48 @@ artifacts, and use the re-run completion times — not the timeout — for any
 per-row timing analysis (see the `workdir_midtifix_*` logs in
 `runs/tec_chain_sme50_20261029/inhouse/`).
 
+### 3a. Prefetch the MAST products first (recommended for large / multi-sector batches)
+
+For a large TCE table the dominant, rate-limited cost is the MAST download of
+the (per-TIC) federated DV-TCE FITS — each ~50–100 MB.  That volume is bounded
+by the number of **distinct (TIC, sector-run)** pairs in the table, not by the
+number of TCE jobs (every planet of a TIC shares its TIC's one DVT + seed XML).
+[`prefetch_products.py`](../prefetch_products.py) lets you do that download in
+a dedicated phase at a concurrency you control, and then run the engine with
+**zero** further MAST calls:
+
+```bash
+# 1) dry run: resolve the (seed XML, DVT) pair for every (TIC, run) and
+#    report what is missing — no download
+./.venv/bin/python inhouse/prefetch_products.py \
+    --csv tce_list.csv --list-missing
+
+# 2) download everything that is not already cached (idempotent + resumable —
+#    re-run across as many windows as you like; done products are skipped)
+./.venv/bin/python inhouse/prefetch_products.py \
+    --csv tce_list.csv --cache-dir _mastrace_cache \
+    --parallelism 8 --retries 5
+
+# 3) run the batch offline on the warm cache (no MAST contact at all)
+./.venv/bin/python inhouse/inhouse_page_wrapper.py \
+    --csv tce_list.csv --workdir <workdir> --nproc 8 \
+    --local-only --cache-dir _mastrace_cache
+```
+
+`prefetch_products.py` reuses the pipeline's own `tec_products` primitives, so
+product **selection** and the on-disk **layout** are exactly what the batch
+reads: the DVT is the `-<dvnum>_dvt.fits` pair of the seed `-<dvnum>_dvr.xml`
+(`run_dvt_name`), stored at `<cache>/tess_phot_<tic16>/<dvt>` while the seed
+XML sits flat under the cache root.  Downloads go through the F26
+single-downloader (per-destination lock, unique in-flight stream, atomic
+rename, bounded retries), so a MAST blip degrades to "a few names still
+missing" to re-run, never a torn product.  Key options: `--parallelism`
+(concurrent MAST transfers from this machine — keep it modest to avoid
+triggering MAST/portal throttling on your IP), `--retries`, `--timeout-s`,
+`--local-dirs` (extra product dirs to honour), `--list-missing` (resolve +
+report only), `--manifest` (per-unit CSV report; defaults to
+`<cache-dir>/prefetch_manifest_<ts>.csv`).
+
 ## 4. Outputs
 
 Per-job folder (example `64214215-1_S55-82`, mode `2min`) — the per-target
