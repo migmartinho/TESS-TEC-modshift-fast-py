@@ -543,14 +543,80 @@ def find_basename_in_dirs(dirs: Sequence[str], basename: str) -> str | None:
     return None
 
 
+def decompress_to(src_gz: str, dst: str, retries: int = RETRIES_DEFAULT) -> str | None:
+    """Decompress a gzip-compressed local product into ``dst`` (atomic, retried).
+
+    The local-product counterpart of :func:`download_mast`: user libraries
+    that ship ``..._dvt.fits.gz`` / ``..._dvr.xml.gz`` (e.g. a TSOP
+    ``science-products`` export) are expanded to the exact uncompressed
+    basename the pipeline resolves and reads.  It is a *local* operation
+    (never touches the network), so it is legitimate under ``local_only``.
+
+    Concurrency (F26-style, mirrors :func:`_http_get`): a per-destination
+    lock (``<dst>.lock``) serialises ONE decompressor per file even across
+    pool workers, the stream goes to a unique ``<dst>.part.<pid>.<hex>`` and
+    is atomically renamed on success; a decompressor that finished while we
+    waited is adopted (dedup-first), and a partial failure never
+    masquerades as a product.
+
+    Parameters
+    ----------
+    src_gz : str
+        The gzip-compressed source file (read-only; never modified).
+    dst : str
+        Destination path of the uncompressed product (parent created).
+    retries : int
+        Number of attempts (>= 1) with linear backoff.
+
+    Returns
+    -------
+    str or None
+        ``dst`` on success (including when it was already present),
+        None on any failure.
+    """
+    if os.path.exists(dst) and os.path.getsize(dst) > 0:
+        return dst
+    out_dir = os.path.dirname(dst)
+    if out_dir:
+        os.makedirs(out_dir, exist_ok=True)
+    import fcntl
+    import gzip
+    import shutil
+    import uuid
+    lock_path = dst + ".lock"
+    with open(lock_path, "w") as lf:
+        fcntl.flock(lf.fileno(), fcntl.LOCK_EX)
+        # dedup-first: a decompressor that finished while we waited wins
+        if os.path.exists(dst) and os.path.getsize(dst) > 0:
+            return dst
+        part = "%s.part.%d.%s" % (dst, os.getpid(), uuid.uuid4().hex[:8])
+        for attempt in range(1, max(1, retries) + 1):
+            try:
+                with gzip.open(src_gz, "rb") as fin, open(part, "wb") as fout:
+                    shutil.copyfileobj(fin, fout, 1 << 20)
+                os.replace(part, dst)
+                return dst
+            except Exception:      # noqa: BLE001 - IO class: retry then give up
+                try:
+                    os.unlink(part)
+                except OSError:
+                    pass
+                if attempt < retries:
+                    time.sleep(2.0 * attempt)
+    return None
+
+
 def resolve_run_dvt(xml_path: str, user_dirs: Sequence[str], cache_dir: str,
                     local_only: bool = False,
                     retries: int = RETRIES_DEFAULT) -> str | None:
     """Resolve a RUN's (federated) DV-TCE flux file.
 
     Preference order: user directories (exact basename) -> product cache ->
-    MAST exact-name download (portal endpoint; the name is deterministic from
-    the seed XML via :func:`run_dvt_name`).
+    a gzip-compressed local product (``..._dvt.fits.gz`` in the user dirs,
+    decompressed into the cache on first use, legal even under
+    ``local_only`` since it is local-to-local) -> MAST exact-name download
+    (portal endpoint; the name is deterministic from the seed XML via
+    :func:`run_dvt_name`).
 
     Parameters
     ----------
@@ -580,6 +646,16 @@ def resolve_run_dvt(xml_path: str, user_dirs: Sequence[str], cache_dir: str,
         cand = os.path.join(cache_dir, name)
         if os.path.exists(cand) and os.path.getsize(cand) > 0:
             return cand
+    # Local product libraries (e.g. TSOP science-products exports) ship the
+    # DVT gzip-compressed: expand <name>.gz into the cache on first use and
+    # proceed with the canonical uncompressed path.  Local-to-local, so this
+    # is done even under local_only (only the MAST step below is gated).
+    gz_src = find_basename_in_dirs(list(user_dirs), name + ".gz")
+    if gz_src is not None and cache_dir:
+        got = decompress_to(gz_src, os.path.join(cache_dir, name),
+                            retries=retries)
+        if got is not None:
+            return got
     if local_only or not cache_dir:
         return None
     return download_mast(name, cache_dir, retries=retries)

@@ -228,28 +228,37 @@ report only), `--manifest` (per-unit CSV report; defaults to
 `<cache-dir>/prefetch_manifest_<ts>.csv`).
 
 **Local products that are gzip-compressed.** Some TSOP product exports ship
-the DV products compressed (`…_dvt.fits.gz` / `…_dvr.xml.gz`).  The pipeline
-resolves and reads **uncompressed, exact-basename** products, so use
-[`decompress_local_products.py`](../decompress_local_products.py) to expand
-the library to the names the batch reads, then run `--local-only` on it — a
-download-free variant of the flow above:
+the DV products compressed (`…_dvt.fits.gz` / `…_dvr.xml.gz`).  Point
+`--xml-dir` / `--fits-dir` at those library directories and the batch uses
+them as a **first-class local source**: when a job's product is found only in
+`.gz` form, the wrapper expands it into the canonical cache location on
+first use (`tec_products.decompress_to`: per-destination lock, unique
+in-flight stream, atomic rename, dedup-first — so pool workers can never
+race on a file, a partial expansion never masquerades as a product, and the
+work is done exactly once) and proceeds with the uncompressed exact-name
+product.  The decompressed data lands in the usual cache layout (seed XML
+flat under the cache root; DVT under `tess_phot_<tic16>/`), and under
+`--local-only` this is local-to-local, so **no MAST contact at all**:
 
 ```bash
-# expand a compressed local library into the MAST-cache layout (idempotent;
-# already-present products are skipped)
-./.venv/bin/python inhouse/decompress_local_products.py \
-    --src <.../multi-sector-1-sector-96/dv-time-series> \
-    --src <.../multi-sector-1-sector-96/dv-results> \
-    --into-cache _mastrace_cache --parallelism 4
-
-# run the batch offline on that cache (no MAST, no download phase)
+# S1-S96 on a compressed local library, resuming the interrupted batch:
+# products decompress on first use into _mastrace_cache, zero MAST calls
 ./.venv/bin/python inhouse/inhouse_page_wrapper.py \
-    --csv tce_list.csv --workdir <workdir> --nproc 16 \
-    --local-only --cache-dir _mastrace_cache
+    --csv tess2018206190142-s0001-s0096…-tce-table.csv \
+    --workdir <same run workdir> --nproc 16 --resume \
+    --local-only --cache-dir _mastrace_cache \
+    --xml-dir <…/multi-sector-1-sector-96/dv-results> \
+    --fits-dir <…/multi-sector-1-sector-96/dv-time-series>
 ```
 
-(`--dst <dir>` + `--xml-dir <dir> --fits-dir <dir>` is the flat alternative;
-`--list-only` previews without writing.)
+Optionally front-load the (one-time) expansion out of the batch window with
+[`decompress_local_products.py`](../decompress_local_products.py) — the **bulk
+pre-warm variant of the same step** (same primitive, so the two never race):
+`--src <dv-results> --src <dv-time-series> --into-cache _mastrace_cache
+--list-only` previews (per-file manifest, `#`-header) before you commit to
+the write.  (Standalone driver: `--dvxml` accepts `.xml.gz` directly; the
+`.fits` DVT reads cleanly as `.gz` via astropy — but for the batch, the
+decompress-on-first-use path is the supported, parity-safe route.)
 
 ## 4. Outputs
 

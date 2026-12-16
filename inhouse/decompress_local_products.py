@@ -1,26 +1,21 @@
 #!/usr/bin/env python3
-"""Decompress a local library of gzip-compressed SPOC DV products for the pipeline.
+"""BULK-decompress a local library of gzip-compressed SPOC DV products.
 
 Why this exists
 ---------------
 Some SPOC product exports ship the DV-TCE FITS and DV XML **gzip-compressed**
 (``..._dvt.fits.gz`` / ``..._dvr.xml.gz``), e.g. a TSOP ``science-products``
-export.  The in-house pipeline, however, resolves and reads **uncompressed,
-exact-basename** products:
-
-* the DVT is paired to the seed XML by its exact name (``run_dvt_name`` ->
-  ``..._dvt.fits``) and found by exact basename; a local ``..._dvt.fits.gz``
-  is *not* the name the resolver looks for, and
-* the DV-XML *content*; parsed with ``xml.etree.ElementTree`` (which cannot
-  read gzipped bytes) silently falls back on a ``.xml.gz`` seed, losing the
-  per-sector re-leveling on federated runs.
-
-The FITS *content* reader (astropy) is gz-transparent, and the discovery
-scanners are gz-tolerant, but the end-to-end result is inconsistent.  This
-tool removes that ambiguity: it takes a library of ``*.fits.gz`` /
-``*.xml.gz`` files and writes the **uncompressed ``*.fits`` / ``*.xml``**
-versions next to wherever the pipeline looks, so the batch runs on clean
-exact-name products with ``--local-only`` (no MAST at all).
+export.  The batch pipeline accepts such a library as a first-class source:
+when a job's product is found only in ``.gz`` form under ``--xml-dir`` /
+``--fits-dir``, the wrapper decompresses it to the canonical cache location
+**on first use** (via ``tec_products.decompress_to``: per-destination lock,
+unique in-flight stream, atomic rename, dedup-first) and proceeds with the
+uncompressed exact-name product.  This tool is the **bulk / pre-warm**
+variant of that same step: it expands the WHOLE library up front (e.g. to
+front-load the one-time work, or to build a fully warm cache for a
+``--local-only`` run), so the batch then hits ready products instead of
+decompressing lazily as it goes.  It is the same primitive under the hood,
+so the two can never race on a file and the result is identical.
 
 It writes into one of two layouts, chosen by flag:
 
@@ -66,15 +61,11 @@ from __future__ import annotations
 
 import argparse
 import csv
-import gzip
-import json
 import os
 import re
-import shutil
 import sys
 import threading
 import time
-import uuid
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -84,6 +75,8 @@ from typing import Dict, List, Optional, Sequence
 CODE_DIR = str(Path(__file__).resolve().parent)
 if CODE_DIR not in sys.path:
     sys.path.insert(0, CODE_DIR)
+
+import tec_products  # noqa: E402  (shared F26-style decompress primitive)
 
 REPO_ROOT = str(Path(CODE_DIR).resolve().parent)
 DEFAULT_CACHE_DIR = str(Path(REPO_ROOT) / "_mastrace_cache")
@@ -154,35 +147,25 @@ def scan_srcs(srcs: Sequence[str], dst: str, into_cache: bool
     return jobs
 
 
-def decompress_one(job: DecompressJob) -> None:
-    """Decompress one job -> unique stream + atomic rename (idempotent)."""
-    dst = job.dest
-    if os.path.exists(dst) and os.path.getsize(dst) > 0:
+def decompress_one(job: DecompressJob, retries: int = 2) -> None:
+    """Decompress one job (F26-style, via the shared ``tec_products`` helper).
+
+    The primitive is the SAME one the pipeline itself uses for
+    decompress-on-first-use (``tec_products.decompress_to``): per-destination
+    lock, unique ``<dst>.part.<pid>.<hex>`` stream, atomic rename,
+    dedup-first -- so this tool and the batch can never race on a file.
+    """
+    if os.path.exists(job.dest) and os.path.getsize(job.dest) > 0:
         job.status = "present"
-        job.dst_bytes = os.path.getsize(dst)
+        job.dst_bytes = os.path.getsize(job.dest)
         return
-    os.makedirs(os.path.dirname(dst), exist_ok=True)
-    part = "%s.part.%d.%s" % (dst, os.getpid(), uuid.uuid4().hex[:8])
-    try:
-        with gzip.open(job.source, "rb") as fin, open(part, "wb") as fout:
-            shutil.copyfileobj(fin, fout, 1024 * 1024)
-        os.replace(part, dst)
-        job.status = "decompressed"
-        job.dst_bytes = os.path.getsize(dst)
-    except Exception as e:      # noqa: BLE001 - isolate per-file failures
-        try:
-            os.unlink(part)
-        except OSError:
-            pass
+    got = tec_products.decompress_to(job.source, job.dest, retries=retries)
+    if got is None:
         job.status = "failed"
-        job.error = "%s: %s" % (type(e).__name__, str(e)[:200])
-    finally:
-        # best-effort: drop the temp file if it still lingers
-        if os.path.exists(part):
-            try:
-                os.unlink(part)
-            except OSError:
-                pass
+        job.error = "decompress_to failed (unreadable .gz or disk error)"
+    else:
+        job.status = "decompressed"
+        job.dst_bytes = os.path.getsize(job.dest)
 
 
 def run(jobs: Sequence[DecompressJob], parallelism: int,

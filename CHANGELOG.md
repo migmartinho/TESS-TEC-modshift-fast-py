@@ -10,6 +10,50 @@ disallowed (AGENTS.md).
 
 ---
 
+## 2026‑12‑15 (5)
+
+### Gzip-compressed local product libraries are now a first-class pipeline source
+
+*Owner requirement: decompress must be part of the pipeline, not a separate
+manual step — a local TSOP export (`…_dvt.fits.gz` / `…_dvr.xml.gz`) should
+just work when the batch points at it.*
+- New shared primitive `tec_products.decompress_to(src_gz, dst, retries)`
+  (F26-style: per-destination `flock`, unique `<dst>.part.<pid>.<hex>`
+  stream, atomic rename, dedup-first, bounded retries) — the local-product
+  counterpart of `download_mast`.
+- **Wired into the batch's product resolution** (local-to-local, legal under
+  `--local-only`): when a job's product is found only in `.gz` form under
+  `--xml-dir`/`--fits-dir`, it is expanded into the **canonical cache
+  location on first use** and the job proceeds with the uncompressed
+  exact-name product — `inhouse_page_wrapper.resolve_seed_xml` (seed DV XML →
+  flat cache) and `tec_products.resolve_run_dvt` (DVT →
+  `<cache>/tess_phot_<tic16>/`).  Pool workers can never race on a file; a
+  partial expansion never masquerades as a product; each product is expanded
+  exactly once (the cache fills itself as the run progresses).
+- `decompress_local_products.py` (the (4) tool) now uses the
+  SAME primitive — it is the **bulk pre-warm variant** of the on-first-use
+  step (front-load the one-time expansion / pre-report via `--list-only`),
+  and can never collide with the batch.
+- Tests: `tests/agent/decompress/test_decompress_offline.py` now also covers
+  the wiring — a `.gz`-ONLY local lib resolves through `resolve_seed_xml` +
+  `resolve_run_dvt` to the canonical cache paths, byte-correct and
+  idempotent (**28/28 passing** under the venv).  Real-data smoke: an actual
+  spocops S1‑S96 `.gz` pair (TIC 800254, dvnum 01071) resolved
+  end‑to‑end with `local_only=True` — XML (sectorsObserved 8/88/89,
+  pipelineTaskId 108979, planet p1) + DVT (64.2 MB, `TCE_1`/`Statistics`
+  extensions, astropy-readable).
+- Docs: `running_inhouse_pipeline.md` §3a rewritten around first-class
+  compressed-local input + the relaunch example (S1‑S96 local, `--resume`,
+  zero MAST).
+- Impact: the S1‑S96 relaunch no longer needs a pre-decompress step — point
+  at the spocops `dv-results`/`dv-time-series` dirs with `--local-only
+  --cache-dir _mastrace_cache --resume` and the ~780 GB of products expand
+  as the run consumes them (or pre-warm with the tool first).
+
+---
+
+
+
 ## 2026‑12‑15 (4)
 
 ### `inhouse/decompress_local_products.py`: run the pipeline on local *compressed* products

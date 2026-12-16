@@ -966,6 +966,24 @@ def resolve_seed_xml(tic: str, planet: int, run_start: int, run_end: int,
                                 retries=retries)
             if got is None:
                 continue
+            # Local product libraries (e.g. TSOP science-products exports)
+            # ship the seed DV XML gzip-compressed and the discovery scan
+            # (deliberately, _KIND_PATTERNS is gz-tolerant) CAN surface one.
+            # The downstream parsers (xml_has_planet / xml_observed_sectors /
+            # the driver) read XML content with raw ElementTree, which cannot
+            # parse gzipped bytes, so expand it into the canonical FLAT cache
+            # location on first use and proceed with the uncompressed path.
+            # Local-to-local: legal under local_only; only the MAST branch
+            # above is network-gated.
+            if str(got).lower().endswith(".gz"):
+                canon = os.path.join(
+                    cache_dir, os.path.basename(str(got))[: -len(".gz")]) \
+                    if cache_dir else None
+                dec = (tec_products.decompress_to(got, canon, retries=retries)
+                       if canon else None)
+                if dec is None:
+                    continue           # unreadable .gz / no cache: next sector
+                got = dec
             if xml_has_planet(got, planet):
                 note = None if family is not None \
                     else ("seed-family-fallback" if fam is not None else None)
