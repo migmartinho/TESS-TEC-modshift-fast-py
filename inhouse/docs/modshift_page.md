@@ -753,8 +753,10 @@ not a regression).
   `scipy`, `matplotlib`, `astropy` and `statsmodels` (the engine uses
   `statsmodels.robust.mad` as the robust σ — the pipeline's `1.4826·MAD`).
   [`pyproject.toml`](../../pyproject.toml) + the committed `uv.lock` pin the full environment;
-  `bash scripts/setup_env.sh` bootstraps `.venv` and installs everything
-  (see [`README.md`](README.md)), then run with `uv run python …`.
+  `bash scripts/setup_env.sh` bootstraps `.venv` and installs **exactly the
+  locked versions** (`uv sync --frozen` — the lock is authoritative, no
+  re-resolution beyond the pinned set), then run with `uv run python …`
+  (with direnv enabled, the committed [`.envrc`](../../.envrc) auto-activates on `cd`).
 - **Deterministic fit.** `trpz_fit` seeds `np.random` (a fixed constant)
   before the 6 random‑start Nelder–Mead, so a given (input, code) pair
   reproduces the same trapezoid and the same page on every run. The TEC

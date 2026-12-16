@@ -21,6 +21,10 @@ level up [README.md](../README.md).
 The environment setup script is at **[setup_env.sh](../scripts/setup_env.sh)** — one level **above**
 [inhouse](.), at the repo root. It creates `.venv` there. So the 
 `scripts/…`, `./.venv/…`, and `inhouse/…` paths below are all relative to the repo root.
+(With [direnv](https://direnv.net/) in your shell the committed
+[`.envrc`](../.envrc) activates `.venv` automatically on `cd`; without it,
+`uv run …` / `source .venv/bin/activate` after setup is all you need —
+direnv is optional.)
 
 **New here? Look at a real output first:** the committed showcase pages for
 TIC 64214215 (TOI‑3530) live in [`pages/`](pages/) (`_alt`/`_med`, plus the `_cli`

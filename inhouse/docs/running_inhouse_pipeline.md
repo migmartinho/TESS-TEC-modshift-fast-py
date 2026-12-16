@@ -69,6 +69,13 @@ uv run python inhouse/inhouse_page_wrapper.py --csv <tce_list.csv> --dry-run
 That is the whole setup: plain Python + files under [`code/`](../../code/), **no build
 step**. Only after the environment exists do the run commands in §3 work.
 
+**Optional convenience ([direnv](https://direnv.net/)).** If direnv is hooked
+into your shell, the committed [`.envrc`](../../.envrc) activates the
+environment automatically on every `cd` into the repo — one‑time:
+`eval "$(direnv hook bash)"` in `~/.bashrc`, then `direnv allow` in the
+repo.  With or without direnv, `bash scripts/setup_env.sh` + `uv run …` above
+is the complete, canonical flow — direnv is never a requirement.
+
 ## 1. Inputs
 
 **TCE list (CSV)** — header row required, one row per TCE:

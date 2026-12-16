@@ -86,9 +86,14 @@ fi
 
 # --- 4) dependencies (locked) ---------------------------------------------
 echo "[4/5] installing locked dependency set into .venv ..."
-# sync respects the committed uv.lock; --frozen would additionally forbid
-# lock regeneration.  [tool.uv] package=false keeps uv from building anything.
-uv sync --python "${PYTHON_VERSION}"
+# --frozen: the committed uv.lock is AUTHORITATIVE -- install exactly the
+# locked versions, no re-locking.  A plain `uv sync` re-resolves against the
+# pyproject.toml *ranges* first, so a clean machine could silently pick
+# newer-than-locked versions than the provenance runs used (parity-critical
+# repo: e.g. numpy 2.6 over locked 2.5.4).  To intentionally move a dep:
+# edit pyproject.toml, `uv lock`, then re-run this script.
+# [tool.uv] package=false keeps uv from building anything.
+uv sync --frozen --python "${PYTHON_VERSION}"
 
 # --- 5) sanity check --------------------------------------------------------
 echo "[5/5] verifying imports ..."

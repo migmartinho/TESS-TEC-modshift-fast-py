@@ -31,6 +31,18 @@ nor the launch docs were enforcing the venv.*
   "Done" hints now present `uv run …` as the canonical invocation
   (consistent with the 2026‑12‑15 docs canonicalization).
 - README §Environment: direnv note (hook + `direnv allow`).
+- `setup_env.sh` step 4 now `uv sync --frozen`: the committed `uv.lock` is
+  authoritative on a fresh setup.  In uv 0.12.23 a plain `uv sync`
+  *re-locks* (re-resolves against the pyproject ranges) before syncing, so a
+  clean machine could silently install newer-than-locked versions than the
+  provenance runs used — now impossible in the setup path.  Verified with a
+  scratch checkout: `--frozen` creates the venv and installs the exact locked
+  pins (pyyaml 6.0.3, statsmodels 0.15.0, pypdf 7.0.0).  To intentionally move
+  a dep: edit `pyproject.toml`, `uv lock`, re-run the script.
+- direnv/`--frozen` notes added to `inhouse/README.md` (quick start),
+  `inhouse/docs/running_inhouse_pipeline.md` §0, `inhouse/docs/modshift_page.md`
+  §12 — explicitly framed as **optional** (no-direnv flow = setup_env.sh +
+  `uv run`, which is fully self-contained).
 - No pipeline code touched; zero impact on the live S14‑86 / S1‑96 batches.
 
 ---
