@@ -227,6 +227,30 @@ triggering MAST/portal throttling on your IP), `--retries`, `--timeout-s`,
 report only), `--manifest` (per-unit CSV report; defaults to
 `<cache-dir>/prefetch_manifest_<ts>.csv`).
 
+**Local products that are gzip-compressed.** Some TSOP product exports ship
+the DV products compressed (`…_dvt.fits.gz` / `…_dvr.xml.gz`).  The pipeline
+resolves and reads **uncompressed, exact-basename** products, so use
+[`decompress_local_products.py`](../decompress_local_products.py) to expand
+the library to the names the batch reads, then run `--local-only` on it — a
+download-free variant of the flow above:
+
+```bash
+# expand a compressed local library into the MAST-cache layout (idempotent;
+# already-present products are skipped)
+./.venv/bin/python inhouse/decompress_local_products.py \
+    --src <.../multi-sector-1-sector-96/dv-time-series> \
+    --src <.../multi-sector-1-sector-96/dv-results> \
+    --into-cache _mastrace_cache --parallelism 4
+
+# run the batch offline on that cache (no MAST, no download phase)
+./.venv/bin/python inhouse/inhouse_page_wrapper.py \
+    --csv tce_list.csv --workdir <workdir> --nproc 16 \
+    --local-only --cache-dir _mastrace_cache
+```
+
+(`--dst <dir>` + `--xml-dir <dir> --fits-dir <dir>` is the flat alternative;
+`--list-only` previews without writing.)
+
 ## 4. Outputs
 
 Per-job folder (example `64214215-1_S55-82`, mode `2min`) — the per-target

@@ -10,6 +10,42 @@ disallowed (AGENTS.md).
 
 ---
 
+## 2026‑12‑15 (4)
+
+### `inhouse/decompress_local_products.py`: run the pipeline on local *compressed* products
+
+*Owner has local TSOP product exports that ship the DV products gzip-compressed
+(`…_dvt.fits.gz` / `…_dvr.xml.gz`, e.g. the S1‑S96 `science-products-tsop-3935`
+export). The pipeline resolves/reads **uncompressed, exact-basename**
+products, so compressed locals are only *partially* honoured (discovery scans
+and the FITS reader are gz-tolerant, but the DVT name-pairing is by exact
+uncompressed basename and the DV‑XML content is parsed with raw
+`xml.etree`).*
+- New utility `inhouse/decompress_local_products.py`. Scans one or more
+  `--src` directories for `*.fits.gz` / `*.xml.gz` and writes the
+  **uncompressed exact-name** versions into one of two layouts:
+  - `--dst DIR` (flat) — pair with the batch `--xml-dir DIR --fits-dir DIR`; or
+  - `--into-cache DIR` — the MAST-cache layout the wrapper actually reads (seed
+    XML flat under the root; DVT under `DIR/tess_phot_<tic16>/`) — pair with
+    the batch `--local-only --cache-dir DIR`.
+- Safety: each file decompresses to a unique `<dst>.part.<pid>.<hex>` stream
+  and is atomically renamed; partial/failed decompress never masquerades as a
+  product. Already-present non-empty targets are **skipped**, so it is
+  idempotent + resumable across passes. `--list-only` dry run; per-file
+  **manifest CSV** with the standard `#`-prefixed metadata header.
+- Enables: a local product library → **`--local-only` batch with zero MAST
+  calls** (turns a download-bound run into pure engine throughput). Applied to
+  the S1‑S96 run: 10,283 DVTs + 10,283 XMLs decompress to ~700 GB, then the
+  20,207‑job batch runs on `--local-only --cache-dir <that>`.
+- Tests: `tests/agent/decompress/test_decompress_offline.py` — discovery, both
+  layouts, TIC16 extraction, `.gz` stripping, idempotency, atomic rename,
+  `--list-only`; **all passing**.
+- Docs: note added to [`docs/running_inhouse_pipeline.md`](inhouse/docs/running_inhouse_pipeline.md) §3a.
+
+---
+
+
+
 ## 2026‑12‑15 (3)
 
 ### `inhouse/prefetch_products.py`: download the MAST products a TCE table needs, up front
