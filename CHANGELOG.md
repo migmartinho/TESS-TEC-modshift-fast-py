@@ -10,6 +10,31 @@ disallowed (AGENTS.md).
 
 ---
 
+## 2026‑12‑16 (1)
+
+### Environment: direnv auto-activation + hardened `setup_env.sh` sanity check
+
+*Motivated by the Dec‑15 statsmodels incident: a batch launched with bare
+`python` (system 3.9) made 900+ jobs fail with "No module named 'statsmodels'"
+— the missing dep was in `pyproject.toml` but neither the setup sanity check
+nor the launch docs were enforcing the venv.*
+- New committed [`.envrc`](.envrc): with direnv enabled, `cd`-ing into the
+  repo auto‑activates the `.venv` (`PATH`/`VIRTUAL_ENV`).  Division of labor:
+  `scripts/setup_env.sh` remains the installer/source of truth (uv + `uv.lock`
+  → `.venv`); `.envrc` only *activates* what it produced — a missing venv
+  yields a clear hint instead of a phantom environment.  One‑time per machine:
+  direnv shell hook + `direnv allow`.
+- `scripts/setup_env.sh` step‑5 sanity import: extended from 7 to all 14
+  declared top‑level deps (adds `statsmodels`, `pandas`, `spectrum`, `yaml`,
+  `requests`, `pypdf`, `ipykernel`) — a silently missing core dep now fails
+  loudly at env‑setup time instead of deep inside a 20k‑job batch.  Header +
+  "Done" hints now present `uv run …` as the canonical invocation
+  (consistent with the 2026‑12‑15 docs canonicalization).
+- README §Environment: direnv note (hook + `direnv allow`).
+- No pipeline code touched; zero impact on the live S14‑86 / S1‑96 batches.
+
+---
+
 ## 2026‑12‑15 (5)
 
 ### Gzip-compressed local product libraries are now a first-class pipeline source

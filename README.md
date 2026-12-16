@@ -22,6 +22,11 @@ bash scripts/setup_env.sh --fresh   # delete .venv first, then recreate
 uv run python inhouse/tec_page_wrapper.py --csv tce_list.csv --dry-run   # example
 ```
 
+With [direnv](https://direnv.net/) hooked into your shell, the committed
+[`.envrc`](.envrc) activates this environment automatically on every `cd` into
+the repo (one-time: `eval "$(direnv hook bash)"` in `~/.bashrc`, then
+`direnv allow`).
+
 ### Authors:
 Christopher J Burke (MIT), Jeffrey Coughlin (SETI/NASA Ames), Susan Mullally (STScI), Aylin Garcia Soto (MIT), Fergal Mullally (SETI), Jessie Christiansen (NExSci)
 

@@ -22,9 +22,10 @@
 #       once the uv cache is warm),
 #    5. sanity-imports every top-level dependency.
 #
-#  Afterwards, run the code with the virtualenv interpreter, e.g.
-#    .venv/bin/python inhouse/inhouse_page_wrapper.py --csv tce_list.csv --dry-run
-#  (or `source .venv/bin/activate` first).
+#  Afterwards, run the code inside the venv -- canonical form:
+#    uv run python inhouse/inhouse_page_wrapper.py --csv tce_list.csv --dry-run
+#  (`.venv/bin/python …` or `source .venv/bin/activate` also work; users with
+#  direnv get the activation automatically on `cd` via the committed .envrc).
 # =============================================================================
 set -euo pipefail
 
@@ -93,7 +94,14 @@ uv sync --python "${PYTHON_VERSION}"
 echo "[5/5] verifying imports ..."
 .venv/bin/python - <<'EOF'
 import importlib, sys
-mods = ["numpy", "scipy", "matplotlib", "astropy", "astroquery", "lightkurve", "h5py"]
+mods = ["numpy", "scipy", "matplotlib", "astropy", "astroquery", "lightkurve",
+        "h5py", "statsmodels", "pandas", "spectrum", "yaml", "requests",
+        "pypdf", "ipykernel"]
+# Keep this list in sync with [project] dependencies in pyproject.toml: setup
+# must declare OK only when every core runtime dep is importable.  (2026-12-16:
+# previously listed only 7 of the 14 declared deps -- the missing ones included
+# statsmodels, the exact failure class of the "No module named 'statsmodels'"
+# batch incident; a fresh env missing it would still have printed "environment OK".)
 print("python   ", sys.version.split()[0])
 for m in mods:
     mod = importlib.import_module(m)
@@ -102,6 +110,7 @@ print("environment OK")
 EOF
 
 echo
-echo "Done.  Use the virtualenv interpreter for everything in this repo, e.g.:"
-echo "  .venv/bin/python inhouse/inhouse_page_wrapper.py --csv tce_list.csv --dry-run"
-echo "or activate it first:  source .venv/bin/activate"
+echo "Done.  Run the code inside the venv (canonical form):"
+echo "  uv run python inhouse/inhouse_page_wrapper.py --csv tce_list.csv --dry-run"
+echo "alternatives: '.venv/bin/python …' or 'source .venv/bin/activate';"
+echo "direnv users get this automatically on 'cd' (committed .envrc)."
