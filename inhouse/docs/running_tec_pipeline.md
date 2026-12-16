@@ -334,7 +334,7 @@ stages:
 
 ```bash
 # from the repo root
-python inhouse/modshift_tess.py \
+uv run python inhouse/modshift_tess.py \
   --dvt <s55 vt.fits> <s75 dvt.fits> <s82 dvt.fits> \
   --dvxml <SPOC dvr.xml> \
   -o inhouse/pages/modshift_0000000064214215_01_S75_alt.pdf

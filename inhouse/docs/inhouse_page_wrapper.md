@@ -163,25 +163,25 @@ folders (`…_S55-82_2min/`, `…_S55-82_ffi/`).
 
 ```bash
 # default: DV-XML sectorsObserved, MAST as needed:
-python inhouse/inhouse_page_wrapper.py --csv tce_list.csv --workdir /data/tec_out --nproc 4 --workdir /runs/your-run-name
+uv run python inhouse/inhouse_page_wrapper.py --csv tce_list.csv --workdir /data/tec_out --nproc 4 --workdir /runs/your-run-name
 
 # user-supplied product directories (no MAST downloads):
-python inhouse/inhouse_page_wrapper.py --csv tce_list.csv --nproc 4 --workdir /runs/your-run-name \
+uv run python inhouse/inhouse_page_wrapper.py --csv tce_list.csv --nproc 4 --workdir /runs/your-run-name \
     --xml-dir /data/dvxml --fits-dir /data/tess_phot --local-only
 
 # several dirs per data product type (all searched, in order):
-python inhouse/inhouse_page_wrapper.py --csv tce_list.csv --workdir /runs/your-run-name \
+uv run python inhouse/inhouse_page_wrapper.py --csv tce_list.csv --workdir /runs/your-run-name \
     --fits-dir /data/spoc_r4 --fits-dir /data/spoc_r5 \
     --xml-dir  /data/dvxml   --cache-dir /data/mastrace
 
 # CSV without a mode column for every TCE:
-python inhouse/inhouse_page_wrapper.py --csv tce_list.csv --mode 2min --workdir /runs/your-run-name
+uv run python inhouse/inhouse_page_wrapper.py --csv tce_list.csv --mode 2min --workdir /runs/your-run-name
 
 # explicit data sectors for every job (overrides the DV XML):
-python inhouse/inhouse_page_wrapper.py --csv tce_list.csv --sectors S55,S75,S82 --workdir /runs/your-run-name
+uv run python inhouse/inhouse_page_wrapper.py --csv tce_list.csv --sectors S55,S75,S82 --workdir /runs/your-run-name
 
 # parse + group + print the plan, run nothing:
-python inhouse/inhouse_page_wrapper.py --csv tce_list.csv --dry-run
+uv run python inhouse/inhouse_page_wrapper.py --csv tce_list.csv --dry-run
 ```
 
 Key options:

@@ -70,7 +70,7 @@ cat > /tmp/myrun.yaml <<YAML
 stats:
   flag_dmm_max: 0.5
 YAML
-.venv/bin/python inhouse/modshift_tess.py --dvt DVT --dvxml XML --tic TIC \
+uv run python inhouse/modshift_tess.py --dvt DVT --dvxml XML --tic TIC \
   --planet 1 --config /tmp/myrun.yaml -o /tmp/out/alt.pdf
 # -> /tmp/out/alt.pdf + alt_med.pdf + *.stats.json + alt.config.yaml
 ```

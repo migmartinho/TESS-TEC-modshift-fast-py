@@ -11,7 +11,7 @@ chain (no gather / resample / SES / flux triage / federation, no C++
 > in-house pass ran this one batch command
 >
 > ```bash
-> ./.venv/bin/python inhouse/inhouse_page_wrapper.py \
+> uv run python inhouse/inhouse_page_wrapper.py \
 >   --csv data/tec_run_sample-spoc-s14s86-from-tev_10-28-2026_0955.csv \
 >   --workdir <batch workdir> \
 >   --cache-dir <shared MAST product cache> \
@@ -62,7 +62,7 @@ bash scripts/setup_env.sh --fresh   # optional: delete .venv first, then recreat
 Then run everything with that interpreter — **not** the system `python`:
 
 ```bash
-./.venv/bin/python inhouse/inhouse_page_wrapper.py --csv <tce_list.csv> --dry-run
+uv run python inhouse/inhouse_page_wrapper.py --csv <tce_list.csv> --dry-run
 # (or `source .venv/bin/activate` and then use `python`)
 ```
 
@@ -139,10 +139,10 @@ What each page panel and each of the 15 statistics exactly is:
 
 ```bash
 # 1) see the plan (parse + group + print, run nothing)
-./.venv/bin/python inhouse/inhouse_page_wrapper.py --csv tce_list.csv --dry-run
+uv run python inhouse/inhouse_page_wrapper.py --csv tce_list.csv --dry-run
 
 # 2) the batch (default: DV-XML sectors, MAST as needed)
-./.venv/bin/python inhouse/inhouse_page_wrapper.py \
+uv run python inhouse/inhouse_page_wrapper.py \
     --csv tce_list.csv --workdir <workdir> --nproc 8
 ```
 
@@ -198,17 +198,17 @@ a dedicated phase at a concurrency you control, and then run the engine with
 ```bash
 # 1) dry run: resolve the (seed XML, DVT) pair for every (TIC, run) and
 #    report what is missing — no download
-./.venv/bin/python inhouse/prefetch_products.py \
+uv run python inhouse/prefetch_products.py \
     --csv tce_list.csv --list-missing
 
 # 2) download everything that is not already cached (idempotent + resumable —
 #    re-run across as many windows as you like; done products are skipped)
-./.venv/bin/python inhouse/prefetch_products.py \
+uv run python inhouse/prefetch_products.py \
     --csv tce_list.csv --cache-dir _mastrace_cache \
     --parallelism 8 --retries 5
 
 # 3) run the batch offline on the warm cache (no MAST contact at all)
-./.venv/bin/python inhouse/inhouse_page_wrapper.py \
+uv run python inhouse/inhouse_page_wrapper.py \
     --csv tce_list.csv --workdir <workdir> --nproc 8 \
     --local-only --cache-dir _mastrace_cache
 ```
@@ -243,7 +243,7 @@ flat under the cache root; DVT under `tess_phot_<tic16>/`), and under
 ```bash
 # S1-S96 on a compressed local library, resuming the interrupted batch:
 # products decompress on first use into _mastrace_cache, zero MAST calls
-./.venv/bin/python inhouse/inhouse_page_wrapper.py \
+uv run python inhouse/inhouse_page_wrapper.py \
     --csv tess2018206190142-s0001-s0096…-tce-table.csv \
     --workdir <same run workdir> --nproc 16 --resume \
     --local-only --cache-dir _mastrace_cache \
@@ -325,7 +325,7 @@ workdir/
   stats CSV with
 
   ```bash
-  ./.venv/bin/python inhouse/batch_stats_csv.py \
+  uv run python inhouse/batch_stats_csv.py \
       --workdir runs/tec_chain_sme50_20261029/inhouse \
       --cache <shared MAST product cache> \
       -o  runs/tec_chain_sme50_20261029/comparison/inhouse_50_stats.csv

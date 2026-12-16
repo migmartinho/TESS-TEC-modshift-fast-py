@@ -140,7 +140,7 @@ Scripts one folder below add `tests/agent/` once to `sys.path` and import it.
 
 ## Running
 
-Scripts are plain `./.venv/bin/python <folder>/<script>.py [args]` from the
+Scripts are plain `uv run python <folder>/<script>.py [args]` from the
 repo root; most read their run directories from `runs/` (git-ignored) and are
 read-only unless they write a dedicated artifact under `runs/` as documented in
 their docstring.

@@ -145,7 +145,7 @@ The **canonical** pages use the DV‑XML seeds (the seeds the TEC pipeline uses)
 
 ```bash
 # from the repo root (project venv = .venv/)
-python inhouse/modshift_tess.py \
+uv run python inhouse/modshift_tess.py \
   --dvt tess...s0055..._0055vt.fits tic64214215_dvt_0075.fits tic64214215_dvt_s82.fits \
   --dvxml tess...s0055..._0055dvr.xml \
   --label "TIC 64214215 TCE p1" \
@@ -154,7 +154,7 @@ python inhouse/modshift_tess.py \
 # -> inhouse/pages/modshift_0000000064214215_01_S75_med.pdf  (iteration 1: DV median)
 
 # diagnostic run -- CLI seeds override the XML:
-python inhouse/modshift_tess.py --dvt ... --dvxml ... \
+uv run python inhouse/modshift_tess.py --dvt ... --dvxml ... \
   --epoch 2459796.457956 --period 1.357045 \
   -o inhouse/pages/modshift_0000000064214215_01_S75_cli_alt.pdf
 ```
@@ -754,7 +754,7 @@ not a regression).
   `statsmodels.robust.mad` as the robust σ — the pipeline's `1.4826·MAD`).
   [`pyproject.toml`](../../pyproject.toml) + the committed `uv.lock` pin the full environment;
   `bash scripts/setup_env.sh` bootstraps `.venv` and installs everything
-  (see [`README.md`](README.md)), then run with `.venv/bin/python …`.
+  (see [`README.md`](README.md)), then run with `uv run python …`.
 - **Deterministic fit.** `trpz_fit` seeds `np.random` (a fixed constant)
   before the 6 random‑start Nelder–Mead, so a given (input, code) pair
   reproduces the same trapezoid and the same page on every run. The TEC
@@ -819,7 +819,7 @@ parses with standard tools (`pandas.read_csv(path, comment="#")`).
 An existing batch can be re-emitted without re-running the pages:
 
 ```bash
-.venv/bin/python inhouse/modshift_stats_csv.py <workdir-or-summary.json> [-o OUT.csv]
+uv run python inhouse/modshift_stats_csv.py <workdir-or-summary.json> [-o OUT.csv]
 ```
 
 Regression tests: [`tests/agent/testing/test_stats_csv.py`](../../tests/agent/testing/test_stats_csv.py) (rules vs. the engine's

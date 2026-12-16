@@ -33,10 +33,10 @@ defined and walked through, numbers included, in
 bash scripts/setup_env.sh
 
 # 1) see the plan (parse CSV + group TCEs by target+sector_run+mode); it does not run anything
-./.venv/bin/python inhouse/inhouse_page_wrapper.py --csv <tce_list.csv> --dry-run
+uv run python inhouse/inhouse_page_wrapper.py --csv <tce_list.csv> --dry-run
 
 # 2) run the modshift port for a batch of TCEs; downloads data from MAST
-./.venv/bin/python inhouse/inhouse_page_wrapper.py \
+uv run python inhouse/inhouse_page_wrapper.py \
      --csv <tce_list.csv> --workdir <workdir> --nproc 8 --workdir /path/to/run/directory
 ```
 
@@ -71,25 +71,25 @@ folders under the run's `targets/` folder
 
 ```bash
 # default: DV-XML sectorsObserved, MAST as needed:
-python inhouse/inhouse_page_wrapper.py --csv tce_list.csv --workdir /data/tec_out --nproc 4 --workdir /runs/your-run-name
+uv run python inhouse/inhouse_page_wrapper.py --csv tce_list.csv --workdir /data/tec_out --nproc 4 --workdir /runs/your-run-name
 
 # user-supplied product directories (no MAST downloads):
-python inhouse/inhouse_page_wrapper.py --csv tce_list.csv --nproc 4 --workdir /runs/your-run-name \
+uv run python inhouse/inhouse_page_wrapper.py --csv tce_list.csv --nproc 4 --workdir /runs/your-run-name \
     --xml-dir /data/dvxml --fits-dir /data/tess_phot --local-only
 
 # several dirs per data product type (all searched, in order):
-python inhouse/inhouse_page_wrapper.py --csv tce_list.csv --workdir /runs/your-run-name \
+uv run python inhouse/inhouse_page_wrapper.py --csv tce_list.csv --workdir /runs/your-run-name \
     --fits-dir /data/spoc_r4 --fits-dir /data/spoc_r5 \
     --xml-dir  /data/dvxml   --cache-dir /data/mastrace
 
 # CSV without a mode column for every TCE:
-python inhouse/inhouse_page_wrapper.py --csv tce_list.csv --mode 2min --workdir /runs/your-run-name
+uv run python inhouse/inhouse_page_wrapper.py --csv tce_list.csv --mode 2min --workdir /runs/your-run-name
 
 # explicit data sectors for every job (overrides the DV XML):
-python inhouse/inhouse_page_wrapper.py --csv tce_list.csv --sectors S55,S75,S82 --workdir /runs/your-run-name
+uv run python inhouse/inhouse_page_wrapper.py --csv tce_list.csv --sectors S55,S75,S82 --workdir /runs/your-run-name
 
 # parse + group + print the plan, run nothing:
-python inhouse/inhouse_page_wrapper.py --csv tce_list.csv --dry-run
+uv run python inhouse/inhouse_page_wrapper.py --csv tce_list.csv --dry-run
 ```
 
 **For a detailed explanation please read the full manual:**
