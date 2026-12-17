@@ -12,7 +12,7 @@ report is the first thing an operator should read after a batch:
    overrides, snapshot) and the Git identity of the code that produced the
    run;
 2. **Tally** — by **target** (distinct TIC) and by **TCE** (job), split
-   ok / declined / failed, plus the page count;
+   ok / declined / failed / mixed, plus the page count;
 3. **Processing time** — average wall time per TCE (with median/min/max,
    and the ok-TCEs-only average, which is the realistic per-TCE cost);
 4. **Failures** — counts per failure category: declined jobs grouped by
@@ -249,18 +249,25 @@ def render_run_report(results: Sequence[Mapping[str, Any]],
     add("")
 
     # ---------------------------------------------------------------- tally
+    # Target level folds each TIC's TCE statuses (worst-status priority):
+    # ok = all ok; failed = any errored; declined = all declined;
+    # mixed = split ok/declined with no error.  The columns are mutually
+    # exclusive and exhaustive, so each row sums to its total.  A TCE has
+    # exactly one status, so its mixed column is always 0.
     add("## Tally")
     add("")
-    add("| unit | total | ok | declined | failed |")
-    add("|---|---|---|---|---|")
-    add("| **targets** (distinct TICs) | %d | %d | %d | %d |"
-        % (n_targets, tgt_ok, tgt_decl, tgt_fail))
-    if tgt_mixed:
-        add("<sub>a target is *ok* when all of its TCEs are ok, *failed* when "
-        "any TCE errored; %d target(s) had a mix of ok/declined/failed.</sub>"
-        % tgt_mixed)
-    add("| **TCEs** (jobs) | %d | %d | %d | %d |"
-        % (len(results), n_ok, n_decl, n_err))
+    add("| unit | total | ok | declined | failed | mixed |")
+    add("|---|---|---|---|---|---|")
+    add("| **targets** (distinct TICs) | %d | %d | %d | %d | %d |"
+        % (n_targets, tgt_ok, tgt_decl, tgt_fail, tgt_mixed))
+    add("| **TCEs** (jobs) | %d | %d | %d | %d | %d |"
+        % (len(results), n_ok, n_decl, n_err, 0))
+    add("<sub>Target status is folded from its TCEs: *ok* = every TCE ok, "
+        "*failed* = any TCE errored, *declined* = every TCE declined, "
+        "*mixed* = some TCEs ok and some declined (no errors) — e.g. a TIC "
+        "with two candidates, one paged, one declined.  A TCE has exactly "
+        "one status, so its *mixed* column is always 0.  Both rows sum to "
+        "their totals.</sub>")
     add("")
     add("Pages produced: **%d** (%d from ok TCEs; each TCE pages up to two "
         "independent pages, `_alt` + `_med`)." % (n_pages, n_pages_ok))

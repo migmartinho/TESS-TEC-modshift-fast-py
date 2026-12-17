@@ -132,11 +132,16 @@ check("REPORT: setup lists product-source policy (local only + cache)",
       "--local-only" in md and "/work/cache" in md)
 check("REPORT: setup lists engine config source + snapshot",
       "inhouse/config.yaml" in md and "run.config.yaml" in md)
-check("REPORT: target tally = 2 targets, 1 all-ok, 0 all-declined, 1 failed",
-      "| **targets** (distinct TICs) | 2 | 1 | 0 | 1 |" in md,
+check("REPORT: tally table has an explicit mixed column (row sums hold)",
+      "| unit | total | ok | declined | failed | mixed |" in md)
+check("REPORT: target tally = 2 targets, 1 ok, 0 declined, 1 failed, 0 mixed",
+      "| **targets** (distinct TICs) | 2 | 1 | 0 | 1 | 0 |" in md,
       [l for l in md.splitlines() if "targets" in l])
-check("REPORT: TCE tally = 4 total / 2 ok / 1 declined / 1 failed",
-      "| **TCEs** (jobs) | 4 | 2 | 1 | 1 |" in md)
+check("REPORT: TCE tally = 4 / 2 ok / 1 declined / 1 failed / 0 mixed",
+      "| **TCEs** (jobs) | 4 | 2 | 1 | 1 | 0 |" in md)
+check("REPORT: mixed footnote explains the four target buckets",
+      "*mixed* = some TCEs ok and some declined" in md
+      and "Both rows sum to their totals." in md)
 check("REPORT: page count = 4 (all from ok TCEs)",
       "Pages produced: **4** (4 from ok TCEs; each TCE pages up to two "
       "independent pages, `_alt` + `_med`)." in md)
@@ -171,10 +176,24 @@ r2 = {"tic": "88888888", "planet": 1, "run": "5", "mode": "2min",
       "decline_reason": "flat/zero-depth model: no in-transit signal"}
 md2 = rr.render_run_report([r2], None)     # no manifest: still renders
 check("REPORT: all-declined target counts as declined, not failed",
-      "| **targets** (distinct TICs) | 1 | 0 | 1 | 0 |" in md2,
+      "| **targets** (distinct TICs) | 1 | 0 | 1 | 0 | 0 |" in md2,
       [l for l in md2.splitlines() if "targets" in l])
 check("REPORT: missing run manifest degrades gracefully (setup note)",
       "run manifest unavailable" in md2)
+
+# one OK TCE + one DECLINED TCE on the SAME TIC -> mixed target (the class
+# that made the S14-S86 summary not sum: 81 such targets out of 10,402)
+r_mixed_ok = {"tic": "654818096", "planet": 1, "run": "6", "mode": "2min",
+              "status": "ok", "wall_s": 4.0,
+              "out_dir": "/x/targets/0000654818096_S6_2min",
+              "pages": ["a.pdf", "b.pdf"]}
+r_mixed_decl = dict(r2, tic="654818096", planet=2)
+mmd = rr.render_run_report([r_mixed_ok, r_mixed_decl], None)
+check("REPORT: ok + declined TCEs on one target -> mixed = 1, row sums",
+      "| **targets** (distinct TICs) | 1 | 0 | 0 | 0 | 1 |" in mmd,
+      [l for l in mmd.splitlines() if "targets" in l])
+check("REPORT: mixed target does not leak into ok/declined/failed columns",
+      "| **targets** (distinct TICs) | 1 | 0 | 1 | 0 |" not in mmd, mmd)
 
 # a declined job that left a pre-decline page behind is called out
 r3 = dict(r2, pages=["/x/targets/88888888_S5_2min/x_alt.pdf"])
@@ -286,9 +305,9 @@ try:
               and csv_path in text)
         check("E2E: report categorises the setup failure (seed DV XML)",
               "seed DV XML unresolvable" in text)
-        check("E2E: tally shows the single failed TCE / target",
-              "| **TCEs** (jobs) | 1 | 0 | 0 | 1 |" in text
-              and "| **targets** (distinct TICs) | 1 | 0 | 0 | 1 |" in text)
+        check("E2E: tally shows the single failed TCE / target (mixed=0 col)",
+              "| **TCEs** (jobs) | 1 | 0 | 0 | 1 | 0 |" in text
+              and "| **targets** (distinct TICs) | 1 | 0 | 0 | 1 | 0 |" in text)
     check("E2E: exit code 1 for the all-error batch", rc == 1, "rc=%r" % rc)
 finally:
     shutil.rmtree(tmp, ignore_errors=True)

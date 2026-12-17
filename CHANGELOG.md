@@ -10,6 +10,37 @@ disallowed (AGENTS.md).
 
 ---
 
+## 2026-12-17 (1)
+
+### Human-readable report: explicit `mixed` target column — Tally rows now sum
+
+*Owner feedback on the completed S14-S86 20k run (2026-12-17): the target
+row of the Tally table did not sum (10,319 ok + 2 declined + 0 failed =
+10,321, not 10,402) — the 81 targets whose TCEs split ok/declined were only
+mentioned in a footnote.*
+- `inhouse/modshift_run_report.py`: the Tally table gains a `mixed` column
+  on BOTH rows (targets: the real count — a TIC with one paged and one
+  declined candidate; TCEs: always 0, since a job has exactly one status),
+  so each row sums to its total. The sub-note now defines all four target
+  buckets (ok = all ok / failed = any errored / declined = all declined /
+  mixed = split ok+declined, no error) and is always rendered.
+- **Forward-looking + honest retro-fit:** reports of the already-completed
+  runs were rendered by processes that had each imported the report module
+  ONCE at startup (module-level import, read-once), so their `summary.md`
+  kept the old table untouched by today's edit. The S14-S86 report was
+  **re-rendered from the unchanged `summary.json`** through the same
+  `write_run_report()` call — diff-verified: *only* the Tally block changed,
+  every other byte identical. S1-S96's report gets the same re-render at
+  the moment that run completes (it is still in flight).
+- Tests: `tests/agent/testing/test_layout_and_report.py` pins the new row
+  format (both rows incl. `mixed = 0` for TCEs), the always-present bucket
+  definitions footnote, and a dedicated ok+declined-same-target case; full
+  suite green (incl. the layout + E2E checks).
+- Purely presentational: statistics, statuses, and `summary.json` are
+  unchanged.
+
+---
+
 ## 2026‑12‑16 (1)
 
 ### Environment: direnv auto-activation + hardened `setup_env.sh` sanity check
