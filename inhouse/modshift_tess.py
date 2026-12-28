@@ -750,6 +750,11 @@ def main(argv: list[str] | None = None) -> int:
     # ---- light curve ----
     flux_med_dvt = None
     seed_epoch_bjd = None
+    # Independent conditioning (2026-12-28): the alt page's smoothn conditioning
+    # may decline (no usable out-of-transit band) while the med page is still
+    # built.  Set in the --dvt branch when the DVT's alt conditioning underflows;
+    # None for every other path (and for a healthy DVT).
+    alt_conditioning_decline = None
     if args.chain_lc_dir:
         # Parity flux source: consume the TEC chain's own fit inputs (the
         # tess_sesmes / tess_dvts sesMes products that modshift_test.py reads,
@@ -819,15 +824,25 @@ def main(argv: list[str] | None = None) -> int:
                                    pulse_dur_hours=ep.get("pulse_dur_hours"),
                                    cond_cfg=cond_cfg)
         except td.SmoothnUnderflow as _su:
-            # Conditionally-empty detrend band (e.g. all valid PDCSAP points are
-            # in-transit/invalid) -- a clean decline, not a traceback.
+            # Safety net only: _per_visit now CATCHES the smoothn underflow and
+            # declines just the alt page (independent conditioning, 2026-12-28),
+            # so this should not fire.  If it ever does (unexpected source),
+            # fall back to the clean whole-job decline rather than a traceback.
             return _decline_on_conditioning(_su, args)
         TIMING["stages"]["conditioning"] = _time.perf_counter() - _t0
         vd_ = dvt["vd"]
         time = dvt["time"][vd_]
-        flux = dvt["flux_alt"][vd_]
+        # Independent conditioning: the alt flux may be None if the DVT's smoothn
+        # conditioning declined (no usable out-of-transit band) -- in that case
+        # the alt page is declined below and the med page is still built.  The
+        # med flux (1 + LC_DETREND) is always present.
+        alt_conditioning_decline = dvt.get("alt_declined")
+        flux = None if alt_conditioning_decline else dvt["flux_alt"][vd_]
         flux_med_dvt = dvt["flux_med"][vd_]
         model = None
+        if alt_conditioning_decline:
+            print("  --dvt: ALT conditioning declined (smoothn underflow) -- "
+                  "alt page will be declined, med page built independently")
         print("  --dvt: pipeline-exact fluxes, %d valid points kept" % int(vd_.sum()))
         seed_epoch_bjd = epoch_anchor
     elif args.lc:
@@ -1062,8 +1077,29 @@ def main(argv: list[str] | None = None) -> int:
     # prevent the other from being generated.  Each declined page gets its own
     # ``<stem>.declined.json``; the sibling still gets fit, plotted and
     # reported.  No page is ever fabricated.
+    #
+    # Independent CONDITIONING (ratified 2026-12-28): a page whose *input*
+    # flux is None (the alt page, when the DVT's smoothn conditioning
+    # underflowed) is declined on its own merits -- it gets its own
+    # ``<stem>.declined.json`` with the conditioning reason, and the sibling
+    # (med) page is STILL built from its own independent flux (1 + LC_DETREND).
+    # So a DVT with no usable out-of-transit band no longer leaves the med page
+    # "not built" merely because the alt page ran first.
     ok_pages = []            # (tag, anchor, out_pdf, (full, fit, ep_page))
     for tag, anchor, out_pdf, fluxv, do_fit in plan:
+        if fluxv is None:
+            # Independent conditioning: this page's input flux is unavailable
+            # (the alt smoothn underflow) -- decline ONLY this page; the
+            # sibling page is still built independently below.
+            reason = (alt_conditioning_decline
+                      or "conditioning declined (no usable out-of-transit band "
+                         "to detrend)")
+            artifact = _page_decline(out_pdf, reason)
+            print("\nDECLINED %s (conditioning: no usable out-of-transit band "
+                  "for smoothn): %s"
+                  % (os.path.basename(out_pdf), reason), file=sys.stderr)
+            print("  wrote : %s" % artifact, file=sys.stderr)
+            continue
         try:
             ok_pages.append(
                 (tag, anchor, out_pdf, _one_page(fluxv, anchor, out_pdf, do_fit)))

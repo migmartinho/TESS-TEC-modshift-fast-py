@@ -139,14 +139,17 @@ Each (target, sector-run, planet, mode) job runs in its own worker process:
    seed) is **declined** (driver exit 3, `<stem>.declined.json`,
    `status: declined`) — an expected no‑page, not an error.
 
-   The two pages are **independent** (a per‑page decline — flat model, no
-   usable fit — never short‑circuits the sibling). The one exception is the
-   **conditioning** step (the smoothn/MES input preparation): it is a single
-   SHARED step both pages consume, and when the DVT exposes no usable
-   out‑of‑transit span it declines the whole job before either page is built.
-   That is a shared‑input limitation, not a page‑to‑page dependence — each
-   page independently cannot be computed on that input. The report's per‑page
-   column is "not built" (neutral), with a footnote stating exactly this.
+   The two pages are **independent** at BOTH the page and the conditioning level:
+   a per‑page decline (flat model, no usable fit) never short‑circuits the
+   sibling, and each page’s *conditioning* is independent too — the med flux is
+   `1 + LC_DETREND` (needs no out‑of‑transit band), so a smoothn underflow on the
+   alt branch declines **only the alt page** (its own `<alt>.declined.json`) and the
+   med page is still built and evaluated on its own merits. A 0‑OOT DVT therefore
+   yields alt `declined` + med `ok` (paged; the med page is the same degenerate
+   tdepth=0 / FRed=0 / all‑zero‑significance class the pipeline already pages as
+   ok), not “not built”. The report’s per‑page “not built” column is now 0 on
+   healthy inputs and means only “the job errored before this page was built”.
+
 
 What each page panel and each of the 15 statistics exactly is:
 [`inhouse/docs/modshift_page.md`](modshift_page.md) and [`inhouse/docs/stat_tests.md`](stat_tests.md).

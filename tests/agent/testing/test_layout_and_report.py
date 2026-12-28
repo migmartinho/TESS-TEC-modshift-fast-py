@@ -262,10 +262,11 @@ check("REPORT: Tally shows the per-page alt/med breakdown (alt paged, med declin
       [l for l in mmd5.splitlines() if "page" in l.lower()])
 check("REPORT: per-page footnote defines ok = >=1 page paged",
       "A TCE-level `ok` means at least ONE page was paged" in mmd5)
-check("REPORT: per-page footnote states independence (not-built is not a page-to-page dependence)",
-      "a decline on one never prevents the other" in mmd5
-      and "not** one page causing the other" in mmd5
-      and "shared-INPUT limitation" in mmd5)
+check("REPORT: per-page footnote states independence (not-built is not a page-to-page dependence or a shared-conditioning decline)",
+      "a per-page decline never prevents the sibling" in mmd5
+      and "never one page causing the other" in mmd5
+      and "never a shared-conditioning decline" in mmd5
+      and "infra failure" in mmd5)
 
 # ok TCE with a DEGENERATE red flag (needs a real stats file on disk) ->
 # the flagged cells appear in the signature (e.g. Sec-Ter, Sec-Pos)

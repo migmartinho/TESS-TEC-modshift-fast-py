@@ -96,6 +96,23 @@ but `find` shows 38,642 (19,343 `alt.pdf` + 19,299 `med.pdf`).*
    FRed=0->r8).  AGENTS.md two-level-model note +
    `running_inhouse_pipeline.md` updated; battery pins the independence
    footnote; both runs re-rendered.
+ - **Independent page conditioning** (owner direction 2026-12-28: "conditioning
+   on alt should not impact conditioning on med -- it does not make sense for
+   med to be 'not built' just because it went after alt"): the smoothn/MES input
+   preparation is no longer a single SHARED step. `dvt_fluxes._per_visit` now
+   CATCHES the alt smoothn `SmoothnUnderflow` (instead of aborting the whole
+   call) and still computes the med flux (`1 + LC_DETREND`); the driver declines
+   ONLY the alt page (its own `<alt>.declined.json`) and builds/evaluates the
+   med page on its own merits. Verified on 159169838-p2 S14-S86 (0-OOT DVT):
+   before = job declined (alt declined, med not built); after = job **ok** with
+   `page_status {alt: declined, med: ok}` -- alt declined (smoothn) + med paged
+   (the 0-OOT med page is the same degenerate tdepth=0 / FRed=0 / all-zero-sig
+   class, so it is paged, not declined). No FRed==0 decline gate: 437 pages
+   (257 alt + 180 med) in the S14-S86 run are already paged ok with FRed=0, so
+   such a gate would wrongly flip them. Normal TCEs unchanged (bit-identical
+   stats except ~1e-11 BLAS thread-reorder wobble). Report per-page footnote
+   updated (not-built now = job infra error only, not a conditioning decline);
+   AGENTS.md + `running_inhouse_pipeline.md` updated; battery green.
 - **Result:** the S14-S86 `summary.md` is now 288 lines / 46 KB (was 19,666
   / 2.5 MB) and renders fine; "Pages produced: **38,642**" matches
   `find targets -name '*.pdf' | wc -l`; the ok split 5,836 with note +
