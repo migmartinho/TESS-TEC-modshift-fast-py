@@ -139,6 +139,15 @@ Each (target, sector-run, planet, mode) job runs in its own worker process:
    seed) is **declined** (driver exit 3, `<stem>.declined.json`,
    `status: declined`) — an expected no‑page, not an error.
 
+   The two pages are **independent** (a per‑page decline — flat model, no
+   usable fit — never short‑circuits the sibling). The one exception is the
+   **conditioning** step (the smoothn/MES input preparation): it is a single
+   SHARED step both pages consume, and when the DVT exposes no usable
+   out‑of‑transit span it declines the whole job before either page is built.
+   That is a shared‑input limitation, not a page‑to‑page dependence — each
+   page independently cannot be computed on that input. The report's per‑page
+   column is "not built" (neutral), with a footnote stating exactly this.
+
 What each page panel and each of the 15 statistics exactly is:
 [`inhouse/docs/modshift_page.md`](modshift_page.md) and [`inhouse/docs/stat_tests.md`](stat_tests.md).
 

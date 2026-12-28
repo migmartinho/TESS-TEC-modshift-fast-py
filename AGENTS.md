@@ -98,6 +98,17 @@ When writing logic or evaluating signals, prioritize the following:
   "; <det> declined". Statistics unchanged (fits were always independent);
   forward-looking only (no historical `runs/…` touched — e.g. the 9 S105
   "alt-only" jobs will now report `ok` + 1 page + a per-page `med` decline).
+   **Two-level model (clarified 2026‑12‑28):** independence holds at the
+   **page** level (a per-page decline — flat model, no usable fit — never
+   short-circuits the sibling). It does **not** hold at the **conditioning**
+   level: the smoothn/MES input preparation is a single SHARED step both
+   independent pages consume (one DVT → two consumers), and when it declines
+   (the DVT exposes no usable out-of-transit span → smoothn underflow) the
+   job declines before either page is built. That is a shared-INPUT
+   limitation, **not** a page-to-page dependence — each page independently
+   cannot be computed on that input (alt: smoothn needs an OOT band; med:
+   zero OOT pool → FRed = 0 → TEC forces "bad"/r8). The report's per-page
+   column is "not built" (neutral), with a footnote stating exactly this.
 - **`--resume` + `--fits-dir` fix (2026-12-01, `feat-resume-interrupted-batches-20261201`):**
   added `--resume` to the wrapper for recovering an **interrupted batch**:
   re-launch the same `--csv` + `--workdir`; a job whose outputs are already
