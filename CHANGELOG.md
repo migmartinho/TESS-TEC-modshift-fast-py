@@ -51,7 +51,19 @@ but `find` shows 38,642 (19,343 `alt.pdf` + 19,299 `med.pdf`).*
   in each run dir. Script:
   `tests/agent/report_jobs_csv_20261228/repair_and_regen.py` (idempotent —
   re-run reports "already clean").
-- **Result:** the S14-S86 `summary.md` is now 282 lines / 46 KB (was 19,666
+- **Per-page Tally row** (owner feedback 2026-12-28, same session: "ok" for
+  a TCE with one page declined stretches the word, and the summary showed no
+  alt-vs-med breakdown): the Tally now carries a per-page table
+  (`| page | paged | declined | not reached |` for `alt` and `med`, from
+  `page_status`) with a footnote pinning the semantics — TCE-level `ok` =
+  ≥1 page paged; *not reached* = the job declined/errored before that page
+  (e.g. the smoothn conditioning-underflow class, which aborts before any
+  page — 18 such TCEs in S14-S86: alt declined, med never attempted).
+  Verified against disk in both runs: paged/declined columns equal the
+  `*_alt.pdf`/`*_med.pdf` and `*_alt.declined.json`/`*_med.declined.json`
+  counts (S14-S86: alt 19,343/178/0, med 19,299/204/18; S1-S96:
+  alt 20,018/189/0, med 19,941/248/18). Both runs re-rendered.
+- **Result:** the S14-S86 `summary.md` is now 288 lines / 46 KB (was 19,666
   / 2.5 MB) and renders fine; "Pages produced: **38,642**" matches
   `find targets -name '*.pdf' | wc -l`; the ok split 5,836 with note +
   13,598 no-note = 19,434 ok.

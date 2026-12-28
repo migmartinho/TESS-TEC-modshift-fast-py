@@ -248,6 +248,13 @@ check("REPORT: ok-with-note TCEs are summarized by note signature",
       "- **1** -- med declined" in mmd5
       and "ok TCEs with no note: **0**" in mmd5
       and "targets/0000654818096_S6_2min" not in mmd5)
+check("REPORT: Tally shows the per-page alt/med breakdown (alt paged, med declined)",
+      "| page | paged | declined | not reached |" in mmd5
+      and "| **alt** | 1 | 0 | 0 |" in mmd5
+      and "| **med** | 0 | 1 | 0 |" in mmd5,
+      [l for l in mmd5.splitlines() if "page" in l.lower()])
+check("REPORT: per-page footnote defines ok = >=1 page paged",
+      "A TCE-level `ok` means at least ONE page was paged" in mmd5)
 
 # ok TCE with a DEGENERATE red flag (needs a real stats file on disk) ->
 # the flagged cells appear in the signature (e.g. Sec-Ter, Sec-Pos)
