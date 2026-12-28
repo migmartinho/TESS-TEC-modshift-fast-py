@@ -10,6 +10,64 @@ disallowed (AGENTS.md).
 
 ---
 
+## 2026-12-28 (1)
+
+### Report redesign: slim `summary.md` + complete `jobs.csv` listing; `--resume` double-page bug fixed
+
+*Owner feedback (2026-12-28): the S14-S86 run's `summary.md` was hard to
+render — 19,666 lines / 2.5 MB, essentially all one 19,521-row "one row
+per TCE" table (19,434 of them plain `ok / 2 page(s)` rows). Same
+investigation surfaced a real bookkeeping bug: the Tally said 38,647 pages
+but `find` shows 38,642 (19,343 `alt.pdf` + 19,299 `med.pdf`).*
+- **Report redesign** (`inhouse/modshift_run_report.py`): the Jobs section
+  now keeps only what an operator triages — declined/errored TCEs as full
+  rows, ok TCEs with a note (sibling page declined, degenerate red flag)
+  **summarized by note signature**, no-note ok count — and points to the
+  **complete one-row-per-TCE listing** in a new companion `jobs.csv`
+  (`TIC, planet, run, mode, status, wall_s, output_dir, n_pages,
+  resumed_from_disk, note`) with the project's `#`-metadata header
+  (timestamp, generating script, run, rows, column definitions). The page
+  count dedupes repeated paths. The wrapper writes both files at
+  finalization (non-fatal, as before).
+- **Bug fixed** (`inhouse/inhouse_page_wrapper.py`):
+  `_resume_result_from_disk` appended already-settled pages to the
+  CALLER's `result` before the completeness check, so a `--resume` job
+  interrupted **between its alt and med page** was re-run and then
+  double-listed its `alt.pdf` in `summary.json` (`[alt, alt, med]`),
+  inflating "Pages produced" by 5 in each affected run. It now builds its
+  page list locally and only writes it into the record when the job is
+  complete (documented contract). Regression test:
+  `tests/agent/testing/test_resume_pages_sideeffect.py` (verified to fail
+  against the pre-fix code).
+- **Data repair (2 runs, the only two with the signature; scanned all
+  runs):** `S14-S86_12-15-2026_1421` (5 jobs: 233689439 p3, 233798897 p3,
+  407515765 p1, 441715039 p1, 75784209 p2) and
+  `S1-S96_12-15-2027_1401` (5 jobs: 179586885 p2, 231088597 p4, 272429196
+  p1, 293973218 p2, 300447314 p1) — `pages` lists deduped,
+  `run.tally.n_pages` corrected (38,647→38,642 and 39,964→39,959; both now
+  equal the PDF count on disk), both `summary.md` re-rendered in the new
+  layout, both `jobs.csv` created. Pre-repair state kept as
+  `summary.json.bak-pagesfix-20261228` / `summary.md.bak-pagesfix-20261228`
+  in each run dir. Script:
+  `tests/agent/report_jobs_csv_20261228/repair_and_regen.py` (idempotent —
+  re-run reports "already clean").
+- **Result:** the S14-S86 `summary.md` is now 282 lines / 46 KB (was 19,666
+  / 2.5 MB) and renders fine; "Pages produced: **38,642**" matches
+  `find targets -name '*.pdf' | wc -l`; the ok split 5,836 with note +
+  13,598 no-note = 19,434 ok.
+- Tests: `tests/agent/testing/test_layout_and_report.py` updated to the new
+  Jobs layout (attention rows, note signatures, dedupe, `jobs.csv`
+  header/rows/notes) + new regression test; the `--resume` e2e
+  (`tests/agent/s105_resume_20261130/test_resume_e2e.py`) stays green.
+  `tests/agent/s105_resume_20261130/test_resume_classification.py` had
+  stale expectations (it froze the 2026-11-30 *interrupted* disk state —
+  4 incomplete incl. 281461138 p3 — but that run was completed by its own
+  resume relaunch, which paged 281461138 p3): updated to the current
+  completed-run disk facts (3 incomplete). Pre-existing red, now green.
+- Docs: `inhouse/README.md`, `inhouse/docs/running_inhouse_pipeline.md`,
+  `inhouse/docs/inhouse_page_wrapper.md` (the per-TCE table now lives in
+  `jobs.csv`).
+
 ## 2026-12-17 (1)
 
 ### Human-readable report: explicit `mixed` target column — Tally rows now sum

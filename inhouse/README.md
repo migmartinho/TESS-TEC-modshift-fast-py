@@ -189,7 +189,7 @@ The document [failure_modes_additional_info.md](docs/failure_modes_additional_in
 - **Run it:** [`inhouse_page_wrapper.py`](inhouse_page_wrapper.py) (batch driver) → [`modshift_tess.py`](modshift_tess.py) → [`modshift_page.py`](modshift_page.py)
 - **Numerical core:** [`smoothn.py`](smoothn.py) (TEC smoothn, vendored) · [`tec_detrend.py`](tec_detrend.py) (edge-detrend) · [`trpz_fit.py`](trpz_fit.py) (trapezoid fit)
 - **Product acquisition:** [`tec_products.py`](tec_products.py) · **config:** [`config.py`](config.py) + [`config.yaml`](config.yaml)
-- **Stats / CSV:** [`modshift_stats_csv.py`](modshift_stats_csv.py) · **Run report:** [`modshift_run_report.py`](modshift_run_report.py) (the `summary.md` companion)
+- **Stats / CSV:** [`modshift_stats_csv.py`](modshift_stats_csv.py) · **Run report:** [`modshift_run_report.py`](modshift_run_report.py) (the `summary.md` companion + the complete per-TCE `jobs.csv` listing)
 - **Porting shim:** [`tec_page_wrapper.py`](tec_page_wrapper.py) (re-exports the CSV contract also used by the [`code/`](../code/) reference wrapper)
 - One-off analysis/reporting tools (page-index builders, bench sampling, SME-50
   one-shot reports) live in **[`tests/agent/`](../tests/agent/)** (organized into folders — see

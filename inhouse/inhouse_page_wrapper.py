@@ -1272,6 +1272,14 @@ def _resume_result_from_disk(result: Dict[str, Any], tic16: str, planet: int,
     rules (``ok`` when >=1 page was produced, ``declined`` otherwise), with
     the per-page reasons read from the decline records.
 
+    Contract: when the job is INCOMPLETE (returns ``None``), the caller's
+    ``result`` is left completely untouched, so the live re-run that
+    follows starts from an empty ``pages`` list.  (Regression fixed
+    2026-12-28: an earlier version appended the already-settled pages to
+    ``result["pages"]`` before the completeness check, so a job interrupted
+    between its alt and med page was re-run and then double-listed its alt
+    page in ``summary.json``.)
+
     Parameters
     ----------
     result : dict
@@ -1290,6 +1298,9 @@ def _resume_result_from_disk(result: Dict[str, Any], tic16: str, planet: int,
     out_dir = result["out_dir"]
     page_status: Dict[str, str] = {}
     page_reasons: Dict[str, str] = {}
+    pages: List[str] = []                 # local: NOT result["pages"] -- the
+                                          # caller's record must stay untouched
+                                          # when the job turns out incomplete
     for det in ("alt", "med"):
         pdf = os.path.join(out_dir,
                            "modshift_%s_%02d_%s_%s.pdf" % (tic16, planet,
@@ -1299,7 +1310,7 @@ def _resume_result_from_disk(result: Dict[str, Any], tic16: str, planet: int,
                             % (tic16, planet, page_tag, det))
         if os.path.exists(pdf):
             page_status[det] = "ok"
-            result["pages"].append(pdf)
+            pages.append(pdf)
         elif os.path.exists(decl):
             page_status[det] = "declined"
             try:
@@ -1311,6 +1322,7 @@ def _resume_result_from_disk(result: Dict[str, Any], tic16: str, planet: int,
             page_status[det] = "absent"
     if any(s == "absent" for s in page_status.values()):
         return None                       # incomplete -> fall through, re-run
+    result["pages"] = pages
     if any(s == "ok" for s in page_status.values()):
         result["status"] = "ok"
     else:
@@ -2123,15 +2135,19 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                          started_iso, ended_iso, args)
     _summarise(results, os.path.join(args.workdir, "summary.json"), run_meta)
     # Human-readable companion to summary.json (setup / tally / timing /
-    # failure categories / per-job table).  Non-fatal: the JSON + pages are
-    # the authoritative record, exactly like the stats CSV below.
+    # failure categories / the triage rows) + the complete one-row-per-TCE
+    # listing jobs.csv.  Non-fatal: the JSON + pages are the authoritative
+    # record, exactly like the stats CSV below.
+    report_path = None
+    jobs_csv_path = None
     try:
         report_path = modshift_run_report.write_run_report(
             args.workdir, results, run_meta)
+        jobs_csv_path = modshift_run_report.write_jobs_csv(
+            args.workdir, results, run_meta)
     except Exception as e:      # noqa: BLE001 - report is a convenience output
-        report_path = None
-        print("warning: summary.md report write failed: %s" % e,
-              file=sys.stderr)
+        print("warning: run report write failed (summary.md / jobs.csv): %s"
+              % e, file=sys.stderr)
     n_ok = sum(1 for r in results if r["status"] == "ok")
     n_declined = sum(1 for r in results if r["status"] == "declined")
     n_error = sum(1 for r in results if r["status"] not in ("ok", "declined"))
@@ -2140,6 +2156,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
              os.path.join(args.workdir, "summary.json")))
     if report_path:
         print("  Human-readable report: %s" % report_path)
+    if jobs_csv_path:
+        print("  Complete per-TCE listing: %s" % jobs_csv_path)
     print("  run took %.1f s (started %s, ended %s, host %s)"
           % (run_end_wall - run_start_wall, started_iso, ended_iso,
              run_meta["host"]))

@@ -229,7 +229,10 @@ workdir/
                                        #   seed XML + dvnum, run DVT choice, pages
   summary.md                           # human-readable companion: setup, target/TCE
                                        #   tally, avg time per TCE, failure categories,
-                                       #   per-job table (see inhouse/modshift_run_report.py)
+                                       #   declined/errored rows + ok-with-note summary
+                                       #   (see inhouse/modshift_run_report.py)
+  jobs.csv                             # complete one-row-per-TCE listing (status,
+                                       #   wall, output dir, note) with # metadata header
   run.config.yaml                      # this run's effective config (defaults + --config)
                                        #   + the CLI invocation in _meta.inputs (nproc,
                                        #     mode, local_only, csv, dirs, ...)
