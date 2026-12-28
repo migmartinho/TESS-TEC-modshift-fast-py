@@ -128,7 +128,7 @@ modshift page (or its absence) from every report —
   derived mark** (`UniqAlt/UniqDV/HasSecAlt/HasSecDV/OEAlt/OEDV` all absent
   across all 81, verified against `prod_flags` + `badge` +
   `prod_alt_{uniq_bad,sigsec,oe}` in
-  `runs/tevmit_1k_20261109/tevmit_1k_master_20261109.csv`).  So the tier of
+  `runs/analysis/tevmit_1k_20261109/tevmit_1k_master_20261109.csv`).  So the tier of
   every silent-void row is set by stages *other than* modshift — which is
   exactly why the void is invisible downstream.
 - **23 known-planet rows are silent**, including 199688472 p1 — the same
@@ -148,7 +148,7 @@ modshift page (or its absence) from every report —
   default (bad-news-only ladder, [`code/rank_tces.py`](../../../code/rank_tces.py) L539-553), exactly as
   argued for the local chain.
 
-Full adjudication record: `runs/tevmit_1k_20261109/SUMMARY.md`.
+Full adjudication record: `runs/analysis/tevmit_1k_20261109/SUMMARY.md`.
 
 ## Related
 
@@ -156,7 +156,7 @@ Full adjudication record: `runs/tevmit_1k_20261109/SUMMARY.md`.
   [`tec_modshift_secplus_clause_bug.md`](tec_modshift_secplus_clause_bug.md), [`tec_tat_oob_bug.md`](tec_tat_oob_bug.md) (defect class of
   the same C++ stage).
 - Adjudication of the 8-row reference run:
-  `runs/tier1_gate_tecref_20261109/ADJUDICATION_20261109.md`.
+  `runs/archive/tier1_gate_tecref_20261109/ADJUDICATION_20261109.md`.
 - Production label schema evidence (Tier-1 = no-adverse-findings default):
   `data/tess-spoc-2min-tces_sample-1k_*.csv` columns
   `sampled_set`/`fail_flags_descr`/`tec_fluxtriage_pass`.

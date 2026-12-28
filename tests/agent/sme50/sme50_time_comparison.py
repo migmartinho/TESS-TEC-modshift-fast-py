@@ -29,11 +29,11 @@ Usage::
 
     ./.venv/bin/python tests/agent/sme50/sme50_time_comparison.py \
         --inhouse-log <driver log of the official in-house pass> \
-        --inhouse-workdir runs/tec_chain_sme50_20261029/inhouse \
-        --tec-summary runs/tec_chain_sme50_20261029/tec/summary.json \
-        --tec-summary-extra runs/tec_chain_sme50_20261029/tec/summary_230013820_p2.json \
+        --inhouse-workdir runs/analysis/tec_chain_sme50_20261029/inhouse \
+        --tec-summary runs/analysis/tec_chain_sme50_20261029/tec/summary.json \
+        --tec-summary-extra runs/analysis/tec_chain_sme50_20261029/tec/summary_230013820_p2.json \
         --batch-csv data/tec_run_sample-spoc-s14s86-from-tev_10-28-2026_0955.csv \
-        --out runs/tec_chain_sme50_20261029/comparison/sme50_time_comparison.csv
+        --out runs/analysis/tec_chain_sme50_20261029/comparison/sme50_time_comparison.csv
 """
 from __future__ import annotations
 
@@ -105,25 +105,25 @@ CSV_HEADER_COMMENT = """# ======================================================
 #
 # Provenance (paths RELATIVE TO THE CODEBASE ROOT):
 #   batch_csv           : data/tec_run_sample-spoc-s14s86-from-tev_10-28-2026_0955.csv
-#   inhouse_run         : runs/tec_chain_sme50_20261029/inhouse/workdir_midtifix_batch.log
+#   inhouse_run         : runs/analysis/tec_chain_sme50_20261029/inhouse/workdir_midtifix_batch.log
 #                         + workdir_midtifix_pending1.log +
 #                         workdir_midtifix_pending5.log (official 2026-11-02
 #                         driver pass; the pending logs carry the same-pass
 #                         completion re-runs of the 6 timed-out rows)
-#   inhouse_jobs        : runs/tec_chain_sme50_20261029/inhouse/<tic>_S14-86_2min/
+#   inhouse_jobs        : runs/analysis/tec_chain_sme50_20261029/inhouse/<tic>_S14-86_2min/
 #                         (per-job run logs: source of n_sectors / span_days)
-#   tec_run             : runs/tec_chain_sme50_20261029/tec/summary.json
+#   tec_run             : runs/analysis/tec_chain_sme50_20261029/tec/summary.json
 #                         (chain run of 2026-10-29; row 230013820 p2 from
 #                         tec/summary_230013820_p2.json)
 #   generated_by        : tests/agent/sme50/sme50_time_comparison.py (moved from
 #                         tests/agent/, 2026-11-02)
 #   regenerate          : ./.venv/bin/python tests/agent/sme50/sme50_time_comparison.py \\
 #                             --inhouse-log <cat of the three inhouse_run logs> \\
-#                             --inhouse-workdir runs/tec_chain_sme50_20261029/inhouse \\
-#                             --tec-summary runs/tec_chain_sme50_20261029/tec/summary.json \\
-#                             --tec-summary-extra runs/tec_chain_sme50_20261029/tec/summary_230013820_p2.json \\
+#                             --inhouse-workdir runs/analysis/tec_chain_sme50_20261029/inhouse \\
+#                             --tec-summary runs/analysis/tec_chain_sme50_20261029/tec/summary.json \\
+#                             --tec-summary-extra runs/analysis/tec_chain_sme50_20261029/tec/summary_230013820_p2.json \\
 #                             --batch-csv data/tec_run_sample-spoc-s14s86-from-tev_10-28-2026_0955.csv \\
-#                             --out runs/tec_chain_sme50_20261029/comparison/sme50_time_comparison.csv
+#                             --out runs/analysis/tec_chain_sme50_20261029/comparison/sme50_time_comparison.csv
 #   batch_50_stats      : tec_stats_50.csv / inhouse_50_stats.csv (this directory)
 # =====================================================================
 """

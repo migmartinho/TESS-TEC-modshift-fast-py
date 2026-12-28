@@ -25,7 +25,7 @@ reference run and classifies them:
                 does not, it is a deployed-gate-semantics question (doc 6.1
                 class) or a true statistic divergence.
 
-Outputs: runs/inhouse_1k_s14_86_dvt_2026-11-08/tier1_gate_26screen_20261109.csv
+Outputs: runs/archive/inhouse_1k_s14_86_dvt_2026-11-08/tier1_gate_26screen_20261109.csv
 (one row per TCE x branch + per-row class) and a console summary.  Read-only.
 """
 

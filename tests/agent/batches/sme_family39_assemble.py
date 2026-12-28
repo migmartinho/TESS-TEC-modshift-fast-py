@@ -3,7 +3,7 @@
 family, with the three reports (in-house port, local as-is TEC chain,
 production) copied in as PDFs plus a per-TCE README.
 
-Layout written under --out-dir (default runs/sme_family39_20261114),
+Layout written under --out-dir (default runs/analysis/sme_family39_20261114),
 grouped by issue type (adjudication bucket):
 
     01_engine_side_port_gap/<tic16>_p<n>/
@@ -29,15 +29,15 @@ file inside the job's ``spocvet/sector14-86/S-1/<ttt>/`` tree (note: the
 ``modshift`` entry in the job root is the C++ *executable*, not a report).
 
 Sources (read-only):
-  * in-house 1k run   runs/inhouse_1k_s14_86_dvt_2026-11-08/
-  * as-is TEC batch 1 runs/tec_asis_flips_20261112/jobs/   (25 of the 27)
-  * as-is TEC batch 2 runs/tec_asis_2tce_20261113/jobs/    (2 anchors)
-  * as-is TEC batch 3 runs/tec_asis_fam12_20261114/jobs/   (the 12 OE rows)
+  * in-house 1k run   runs/archive/inhouse_1k_s14_86_dvt_2026-11-08/
+  * as-is TEC batch 1 runs/tec/tec_asis_flips_20261112/jobs/   (25 of the 27)
+  * as-is TEC batch 2 runs/tec/tec_asis_2tce_20261113/jobs/    (2 anchors)
+  * as-is TEC batch 3 runs/tec/tec_asis_fam12_20261114/jobs/   (the 12 OE rows)
   * production pages  data/tev-mit-tec_1k-tces_s14s86_11-9-2026/
-  * tier table        runs/sme_family39_20261114/tier_change_39.csv
-  * 27 verdict values runs/tec_asis_flips_20261112/README.md (CSV block)
-  * OE-7 values       runs/cpp_oracle_oe7_20261114/oe7_summary.csv
-  * OE-not-run values runs/relerror_1k_tevmit_20261109/onek_tevmit_vetting_flips.csv
+  * tier table        runs/analysis/sme_family39_20261114/tier_change_39.csv
+  * 27 verdict values runs/tec/tec_asis_flips_20261112/README.md (CSV block)
+  * OE-7 values       runs/test/cpp_oracle_oe7_20261114/oe7_summary.csv
+  * OE-not-run values runs/analysis/relerror_1k_tevmit_20261109/onek_tevmit_vetting_flips.csv
 
 Idempotent: re-running after the fam12 batch completes fills in the
 pending local-TEC slots; stale top-level <tic16>_p<n>/ dirs left by the
@@ -139,11 +139,11 @@ NOTED_POINT = {
                     "identical input. Root cause (measured): secondary/sigsec "
                     "path only — transit-window selection (Issue-1 family) "
                     "or secondary localization on a flat chi2 valley. See "
-                    "runs/cpp_oracle_engine5_20261114/README.md."),
+                    "runs/test/cpp_oracle_engine5_20261114/README.md."),
     "ENGINE-SIDE (anchor)": ("Verdict = ENGINE-SIDE (anchor case): the "
                              "canonical port-vs-TEC secondary/sigsec "
                              "discrepancy, root-caused in "
-                             "runs/cpp_oracle_engine5_20261114/."),
+                             "runs/test/cpp_oracle_engine5_20261114/."),
     "NO-ASIS (vetted out)": ("Verdict = NO-ASIS: the unmodified chain "
                              "vetted this TCE out (SES/flux-triage) on this "
                              "input, so there is no as-is statistic; "
@@ -189,7 +189,7 @@ GROUP_BLURB = {
     "01_engine_side_port_gap": (
         "For these TCEs the in-house port is the outlier on the byte-identical "
         "input: the C++ (TEC) secondary/sigsec path disagrees with the port. "
-        "Measured root cause (`runs/cpp_oracle_engine5_20261114/README.md`): "
+        "Measured root cause (`runs/test/cpp_oracle_engine5_20261114/README.md`): "
         "3 of the 5 are transit-window selection (Issue-1 family), 2 of the 5 "
         "are secondary localization on a flat chi-square valley. Tier impact: "
         "**117262738 p1** and **1200080841 p1** (both T2→T3) are the only "
@@ -481,7 +481,7 @@ def main() -> int:
                              "of the OE quirk.")
             else:
                 lines.append("- local TEC report: **PENDING** — as-is TEC "
-                             "batch (`runs/tec_asis_fam12_20261114/`) still "
+                             "batch (`runs/tec/tec_asis_fam12_20261114/`) still "
                              "running; re-run "
                              "`tests/agent/batches/sme_family39_assemble.py` "
                              "after it completes.")
@@ -490,7 +490,7 @@ def main() -> int:
             "## File origins",
             "",
             "- port `*_report.pdf` — in-house port, "
-            "`runs/inhouse_1k_s14_86_dvt_2026-11-08/`",
+            "`runs/archive/inhouse_1k_s14_86_dvt_2026-11-08/`",
             "- `local_tec_*_report.pdf` — unmodified TEC chain (as-is), "
             "same SPOC input as the port",
             "- `production_report.pdf` — TEV/MIT published page, "
@@ -611,7 +611,7 @@ def main() -> int:
     if pending_local:
         idx += ["",
                 f"_local TEC pending ({len(pending_local)} slots): as-is "
-                f"batch `runs/tec_asis_fam12_20261114/`; re-run the "
+                f"batch `runs/tec/tec_asis_fam12_20261114/`; re-run the "
                 f"assembler after it completes._"]
     idx.append("")
     open(os.path.join(out_dir, "README.md"), "w",

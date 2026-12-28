@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """Tier cross-check for the 1k DVT-only parity run (post-run report).
 
-Reads runs/inhouse_1k_s14_86_dvt_2026-11-08/onek_dvt_results_20261108.csv
+Reads runs/archive/inhouse_1k_s14_86_dvt_2026-11-08/onek_dvt_results_20261108.csv
 (one row per sampled TCE row: status paged/flat/error/cached) and reports,
 per sampled_set (the TEC tier the TCE was drawn from: Tier 1 / Tier 2 /
 Tier 3 / Flux Triage no-pass):

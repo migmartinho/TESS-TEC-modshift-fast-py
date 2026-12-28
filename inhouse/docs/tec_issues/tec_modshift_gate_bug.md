@@ -115,7 +115,7 @@ carrier is the gate rule itself:
 ## Evidence D — `102161004` p1 med: a distant transit's baseline point truncates the blob (S14‑86 2‑min, 2026‑11‑13)
 
 New trigger flavor, found in the 1k S14‑86 parity work (SUMMARY §4.5 of
-`runs/relerror_1k_tevmit_20261109/`): a **short-period (P = 0.313253 d),
+`runs/analysis/relerror_1k_tevmit_20261109/`): a **short-period (P = 0.313253 d),
 long-span (1875.9 d), 627-transit** target (TIC 0000000102161004 p1,
 `To = 1683.599555`, depth 508.33 ppm).  Here the model blob crossing phase 0
 is **asymmetric in the shared input** — deviating model samples at
@@ -146,8 +146,8 @@ conditional, consistent with the (P, To)-dependence of evidence A/B.  A
 pure scan-rule behavior, not epoch provenance.
 
 Full same-input oracle diff (in-house vs C++ vs production, Test A/B/C):
-`runs/relerror_1k_tevmit_20261109/SUMMARY.md` §4.5 +
-`runs/cpp_oracle_2tce_20261112/cpp_oracle_0000000102161004_p1_med.csv`;
+`runs/analysis/relerror_1k_tevmit_20261109/SUMMARY.md` §4.5 +
+`runs/test/cpp_oracle_2tce_20261112/cpp_oracle_0000000102161004_p1_med.csv`;
 driver [`tests/agent/parity/cpp_oracle_2tce.py`](../../../tests/agent/parity/cpp_oracle_2tce.py); instrumented engine
 [`tests/agent/modshift_dbg.cpp`](../../../tests/agent/modshift_dbg.cpp) (diff-clean vs [`code/modshift.cpp`](../../../code/modshift.cpp)).
 

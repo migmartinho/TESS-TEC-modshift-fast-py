@@ -12,9 +12,9 @@ Method
 * Family = the documented difference-set (39):
     - 27 decisive (Uniq/HasSec) verdict flips, buckets PROVENANCE /
       ENGINE-SIDE / NO-ASIS from the as-is TEC-chain adjudication
-      (runs/tec_asis_flips_20261112/README.md verdict table);
+      (runs/tec/tec_asis_flips_20261112/README.md verdict table);
     - 7 OE value-band straddles, buckets from the C++ oracle
-      (runs/cpp_oracle_oe7_20261114/oe7_summary.csv);
+      (runs/test/cpp_oracle_oe7_20261114/oe7_summary.csv);
     - 5 OE-not-run (in-house OE sentinel "not run"; SUMMARY.md §4.2).
 * TEC tier = the production page badge tier (what TEC actually assigned).
 * Port tier = the code/rank_tces.py L438-553 tier rule replayed with the
@@ -29,7 +29,7 @@ Method
   Tier 3; else Tier 2.  (The "bypass sweet fail when sole failure"
   clause only demotes a Sweet token to Tier 2; no family row has Sweet.)
 
-Outputs (default --out-dir runs/sme_family39_20261114)
+Outputs (default --out-dir runs/analysis/sme_family39_20261114)
 -------------------------------------------------------
   tier_change_39.csv  -- # metadata header + one row per TCE
   tier_change_39.md   -- paste-ready Markdown table + headline
@@ -37,7 +37,7 @@ Outputs (default --out-dir runs/sme_family39_20261114)
 Usage
 -----
     ./.venv/bin/python tests/agent/parity/tevmit_39_tier_change.py \
-        --out-dir runs/sme_family39_20261114
+        --out-dir runs/analysis/sme_family39_20261114
 """
 from __future__ import annotations
 
@@ -57,7 +57,7 @@ NONMODSHIFT = ("CenOOT", "CenTIC", "Sweet", "OthTCEMtch",
                "PDCsummary", "RpBig", "MoDump")
 
 # bucket, flipped branch, flipped stat (27-decisive family; values from the
-# as-is verdict table, runs/tec_asis_flips_20261112/README.md)
+# as-is verdict table, runs/tec/tec_asis_flips_20261112/README.md)
 DECISIVE: Dict[str, Tuple[str, str, str]] = {
     "0000000105999792:2": ("PROVENANCE", "med", "Pri"),
     "0000000111221574:1": ("PROVENANCE", "med", "Sec"),

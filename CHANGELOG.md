@@ -10,6 +10,43 @@ disallowed (AGENTS.md).
 
 ---
 
+## 2026-12-28 (2)
+
+### `runs/` reorganized into `test/`, `archive/`, `tec/`, `analysis/` buckets
+
+*Owner request (2026-12-28): separate the test runs, the superseded runs,
+the TEC ground‑truth runs, and the derived analysis from the port's own
+output runs.*  `runs/` now has four named buckets plus the port's production
+runs at the root (which are the outputs of this port codebase and stay
+top‑level):
+
+- **`runs/test/`** — diagnostic/verification runs (8): `negtest_7151484`, the
+  two `inhouse_recheck_61724376_*`, the three `cpp_oracle_*`,
+  `inhouse_s86_throughput`, `spotcheck_1k_revalidate`.
+- **`runs/archive/`** — superseded batch runs (3 added; the Oct set was already
+  here): `inhouse_1k_s14_86_2026-11-05` (LC‑fallback original),
+  `inhouse_1k_s14_86_dvt_2026-11-08` (DVT‑parity), `tier1_gate_tecref_20261109`
+  (marked SUPERSEDED in its own adjudication).
+- **`runs/tec/`** — the TEC ground‑truth runs (4): `tec_asis_{2tce,fam12,flips}`,
+  `tec_61724376_s105`.
+- **`runs/analysis/`** — derived comparison/analysis (4):
+  `relerror_1k_tevmit_20261109`, `tevmit_1k_20261109`, `sme_family39_20261114`,
+  and `tec_chain_sme50_20261029` (the canonical SME‑50 parity baseline — mixed
+  `tec/`+`inhouse/`+`comparison/`, so analysis rather than `tec/`).
+
+Each bucket gained a `README.md` explaining what it stores (and the
+"old `runs/<name>` path now reads as `runs/<bucket>/<name>`" note, matching
+the existing `archive/` convention). All **19** moved runs' references were
+updated across the living docs and scripts (`AGENTS.md`, `CHANGELOG.md`,
+`inhouse/**/*.md`, `inhouse/{batch_stats_csv,relerror_report,tec_stats_table}.py`,
+and the `tests/agent/**` scripts) — 0 dangling `runs/<name>` refs remain, no
+`<bucket>/<bucket>/` corruption, and all touched `.py` files still compile.
+Frozen run‑report cross‑refs inside `runs/` were left as‑is (historical
+records; the bucket READMEs document the mapping). The lfe archive script now
+yields 9 tars: `test/`, `archive/`, `tec/`, `analysis/`, `_bin/`, and the four
+port runs (the two ~50 G ones stay individual). No pipeline/statistics code
+changed.
+
 ## 2026-12-28 (1)
 
 ### Report redesign: slim `summary.md` + complete `jobs.csv` listing; `--resume` double-page bug fixed
@@ -410,11 +447,11 @@ from the dagger**.*
   above the base, shown only when ≥1 cell is marked:
   `* = computed with a † (not-run) partner`.  The two prose note lines were
   dropped (`_degenerate_difference_note` → `_degenerate_difference_cells`).
-- Evidence (`runs/inhouse_recheck_61724376_s105_20261203/`): alt page →
+- Evidence (`runs/test/inhouse_recheck_61724376_s105_20261203/`): alt page →
   `*` on all four difference cells (`Pri−Ter/Pri−Pos 1320.3*`,
   `Sec−Ter/Sec−Pos 2.32*`) with `0†` on Ter/Pos/TAT; med page → `*` on
   `Pri−Pos 201.3*`, `Sec−Pos 21.84*` with `0†` on Pos.  Negative test TCE
-  0000000007151484-1 S105 → `runs/negtest_7151484_s105_20261203/`: no
+  0000000007151484-1 S105 → `runs/test/negtest_7151484_s105_20261203/`: no
   markers, no star legend line, base legend only.
 - New checker `tests/agent/panel_presence/degenerate_marker_check.py`
   (span extraction: markers exactly on the expected cells, star legend
@@ -441,7 +478,7 @@ case where Secondary is found but Tertiary and Positive are **not found at
 all** (`Sig(Ter)=Sig(Pos)=0†`, panels blank), so `Sec−Ter = Sec−Pos ≡ SIG(sec)`.*
 - **TEC run (reference):** `code/tec_chain_wrapper.py` on the single row
   `data/tec_61724376_s105.csv` (products from `_mastrace_cache`, dvnum
-  `01146`) → `runs/tec_61724376_s105_20261202/` (93.4 s, 1/1 ok, flux-triage
+  `01146`) → `runs/tec/tec_61724376_s105_20261202/` (93.4 s, 1/1 ok, flux-triage
   `p1 PASS`, `p2/p3 AltDetFail` → genuine TEC veto, no page for p2/p3).
 - **Verdict vs the inhouse S105 batch page (11-30-2026 run):** statistics
   agree (alt page: `Sec` 2.2921 vs 2.3178 = 1.1 %, `Pri` 1316.68 vs 1320.35
@@ -763,7 +800,7 @@ name, CSV path, start time, wall time, nproc, git commit, …):*
 ### 1k spot‑check: the ratified G1/G2/G4 changes do not alter the 1k S14‑86 conclusions
 
 *Verification run (branch `spotcheck-1k-revalidate-20261123`, evidence in
-`runs/spotcheck_1k_revalidate_20261123/` + `tests/agent/spotcheck/README.md`):*
+`runs/test/spotcheck_1k_revalidate_20261123/` + `tests/agent/spotcheck/README.md`):*
 12 diverse S14‑86 TCEs (anchor, 6 with‑secondary, 4 primary‑only incl. p2/p3,
 and the F19 depth≤0 class) were re‑run through the current main wrapper with
 the identical input products as the 2026‑11‑08 1k run (same local run XMLs,
@@ -977,7 +1014,7 @@ committed phase‑by‑phase on `port-review-report-20261119` and merged to
 
 *While answering "where did the tail_framing magnitude × error-band table
 come from?" the cells-CSV measurement (2026-11-17, from
-`runs/relerror_1k_tevmit_20261109/onek_tevmit_fullprec_relerror_cells.csv`)
+`runs/analysis/relerror_1k_tevmit_20261109/onek_tevmit_fullprec_relerror_cells.csv`)
 showed the earlier band-0 wording was wrong: band 0 holds **589 both-zero**
 cells (TEC and in-house both print 0; `inhouse/relerror_report.py` defines
 their relative error as exactly 0.0 → central bin; 87 % of the band's 674
@@ -985,11 +1022,11 @@ defined cells) **plus 85 in-house = 0 / TEC > 0 cells** at exactly −100 %
 (80 in the 10–100 % band, 5 tip just over by float rounding); the genuine
 `denom_zero` class (TEC = 0, relative error undefined) is the 7 cells
 **excluded** from the table (18 353 = 18 360 − 7), not the 85.  Corrected:
-the v3 magstep docstring, `runs/relerror_1k_tevmit_20261109/README.md` §3.4
+the v3 magstep docstring, `runs/analysis/relerror_1k_tevmit_20261109/README.md` §3.4
 (incl. the Ter ≥5-band note, which now credits its 12.3 % to 40 real
 large-value disagreements, both engines at |value| ≥ 5, e.g. 171510762-p1
 med tec 10.38 vs ih 23.42), the v1 magband in-figure footnote (15 figures
-regenerated), and the `runs/sme_family39_20261114/tail_framing.md` note.
+regenerated), and the `runs/analysis/sme_family39_20261114/tail_framing.md` note.
 The figures themselves were always plotting the data correctly — only the
 prose was wrong (the claim first entered the docs with the v3 polish,
 commit b578235).*
@@ -1005,7 +1042,7 @@ tier tokens for all 28 provenance TCEs (27‑decisive PROVENANCE incl. anchor +
 pass‑test flag columns (UniqAlt/UniqDV ← primaryGd; hasSec‑alt/‑med ←
 secondaryGd+override; OE‑alt/‑med ← sigoe vs 2.8/4.0 per the row's `oe_thr`;
 4 of the 27 read from `jobs_retry4/` after the original SES timeouts),
-compared with the port tokens of `runs/sme_family39_20261114/
+compared with the port tokens of `runs/analysis/sme_family39_20261114/
 tier_change_39.csv` under the `rank_tces.py` L436-554 waterfall (context
 tokens held constant on both sides, same convention as that table).
 Result: 23/27 identical token sets AND tier; 4/27 one boundary token
@@ -1014,7 +1051,7 @@ straddle, all tier‑neutral (120422248 p2: port OE‑alt 2.851 > 2.8 > as‑is
 on the as‑is side; 324596129 p1 + 358018612 p1: port's extra hasSec‑alt on
 the non‑flipped alt branch); 219886144 p1: no local‑TEC page
 (flux‑triage `ses2MesFail`) → no local tier vs port T1 (gate‑level).
-Summary note recorded in `runs/relerror_1k_tevmit_20261109/SUMMARY.md` next
+Summary note recorded in `runs/analysis/relerror_1k_tevmit_20261109/SUMMARY.md` next
 to the 27‑family bucket table.*
 
 ---
@@ -1065,7 +1102,7 @@ their panel; band-0 legend entry renamed **"either = 0"**; README §3.4
 now records the measured band-population evidence (10/15 statistics span
 ≥3 bands with the |rel| > 10 % mass in the small bands — odd_evn
 90.6 % → 9.6 % across bands — vs 5 narrow-range statistics where the
-banding is near‑trivial).  Corrected: `runs/relerror_1k_tevmit_20261109/README.md` (§4 rewritten,
+banding is near‑trivial).  Corrected: `runs/analysis/relerror_1k_tevmit_20261109/README.md` (§4 rewritten,
 §1 zero‑class wording, §3.4 v3 description, §5 wording; §4 now cites the
 legacy‑batch log + npy evidence), `runs/inhouse_1k_s14_86_dvt_2026‑11‑08/
 SUMMARY.md` §3 (correction note + per‑TCE batch‑by‑batch table + mechanism),
@@ -1093,7 +1130,7 @@ per‑panel lines of the v2 set.*
 
  - **Generator:** `tests/agent/parity/onek_tevmit_relerror_magstep_figs.py`.
    Outputs (git‑ignored ``runs/`` artifacts in
-   `runs/relerror_1k_tevmit_20261109/`): 30 figures
+   `runs/analysis/relerror_1k_tevmit_20261109/`): 30 figures
    `figures/onek_tevmit_fullprec_relerror_magstep_<Stat>_<alt|med>.png`
    (no new CSV — the bin×band counts are the content of the existing
    `onek_tevmit_fullprec_relerror_magband_fullhist_counts.csv`).
@@ -1111,7 +1148,7 @@ per‑panel lines of the v2 set.*
    2 081** (the `tail_framing.md` grand band sums 12 633 / 2 861 / 778 /
    1 864 / 217 remapped).
 
-### Run README for `runs/relerror_1k_tevmit_20261109/`
+### Run README for `runs/analysis/relerror_1k_tevmit_20261109/`
 
 *New `README.md` indexing the run (population accounting: 612 both‑paged /
 81 silent / 250 flux‑triage no‑pass / 57 unfiled Tier‑3; cell model; the
@@ -1148,7 +1185,7 @@ row).*
    (reuses the exact `REL_EDGES` / severity hex codes of
    ``inhouse/relerror_report.py`` and the magnitude predicates of the
    11‑15 magband script).  Outputs (git‑ignored ``runs/`` artifacts in
-   `runs/relerror_1k_tevmit_20261109/`): 15 figures
+   `runs/analysis/relerror_1k_tevmit_20261109/`): 15 figures
    `figures/onek_tevmit_fullprec_relerror_magband_fullhist_<Stat>.png` +
    `onek_tevmit_fullprec_relerror_magband_fullhist_counts.csv`
    (`#` metadata header: stat × branch × band × bin counts, with
@@ -1170,7 +1207,7 @@ row).*
 `doc/` read‑only; suspected TEC quirks reported, not modified).*
 
 The SME close‑out for the 1k parity adjudication is delivered under
-`runs/sme_family39_20261114/` (git‑ignored disk artifact; the committed
+`runs/analysis/sme_family39_20261114/` (git‑ignored disk artifact; the committed
 artifacts are the two scripts below). The 39 are organized **by issue
 type** for per‑issue SME showcases, each group with its own README
 (description, "how to showcase" with named example TCEs, index table) and
@@ -1216,7 +1253,7 @@ of 14 — the per‑row replay catches 3 T2→T1 drops the aggregate omitted,
   Output: `tier_change_39.{md,csv}` (CSV with `#` metadata header).
 - **As‑is fam12 batch (local TEC reports for the 12 OE rows).**
   `code/tec_chain_wrapper.py --nproc 12 --no-skyline`,
-  `runs/tec_asis_fam12_20261114/` (wall 3.8 h): **11/12 OK, 0 vetted‑out,
+  `runs/tec/tec_asis_fam12_20261114/` (wall 3.8 h): **11/12 OK, 0 vetted‑out,
   1 error** — 420113351 p5 failed at `ses_mes` (rc=None) after 14 457 s.
   All 11 as‑is reports are now in the package (37/39 TCEs have port +
   as‑is + production).
@@ -1235,7 +1272,7 @@ of 14 — the per‑row replay catches 3 T2→T1 drops the aggregate omitted,
 ### tier_change_39 reconciliation — transition matrix + L3/L4/final bridge
 
 `tests/agent/parity/tevmit_39_tier_change.py` regenerates
-`tier_change_39.{md,csv}` (in `runs/sme_family39_20261114/`, git‑ignored)
+`tier_change_39.{md,csv}` (in `runs/analysis/sme_family39_20261114/`, git‑ignored)
 with two SME‑facing additions:
 
  - **Tx→Ty transition matrix** (issue bucket × TEC‑tier→port‑tier; zero
@@ -1272,7 +1309,7 @@ statistic‑magnitude range (the table's rows: 0 / <1 / 1–5 / ≥5).*
 
  - **Generator:** `tests/agent/parity/onek_tevmit_relerror_magband_figs.py`.
    Outputs (git‑ignored ``runs/`` artifacts in
-   `runs/relerror_1k_tevmit_20261109/`): 15 figures
+   `runs/analysis/relerror_1k_tevmit_20261109/`): 15 figures
    `figures/onek_tevmit_fullprec_relerror_magband_<Stat>.png` +
    `onek_tevmit_fullprec_relerror_magband_counts.csv`
    (`#` metadata header + actual header row).
@@ -1319,14 +1356,14 @@ suspected TEC quirks reported, not modified).*
     keep‑set + argmin: `21024436` (depfacsec 0.813 vs 0.405 → sec 13.6 vs 6.9,
     the sharpest), `219865888` (~3–5 %), `1200080841` (~7 %).
   C++ tracks as‑is/production for 4/5 (102161004 is the provenance‑anomaly
-  anchor). Record: `runs/cpp_oracle_engine5_20261114/` (+
+  anchor). Record: `runs/test/cpp_oracle_engine5_20261114/` (+
   `tests/agent/parity/cpp_oracle_2tce.py`).
 - **Window‑root diagnostic: the transit window (tstart/tend) is the common
   root — 3 of 5 are Issue‑1 window‑driven, 2 of 5 are borderline dip‑fits on
   an agreed window.** `tests/agent/parity/cpp_window_root_diag5.py` prints the
   window both engines use on the identical input (C++ via the `POOLSTART`
   stderr probe; in‑house via `g["tstart"]/g["tend"]`) and records
-  `runs/cpp_oracle_engine5_20261114/window_root_diag5.csv` (windows in days):
+  `runs/test/cpp_oracle_engine5_20261114/window_root_diag5.csv` (windows in days):
   * `102161004` ([−0.0376,+0.0693] vs C++ [−0.0375,+0.0375], width 0.70×,
     C++ = 0.57× the fitted transit) and `117262738` ([−0.0402,+0.0632] vs
     C++ [−0.0402,+0.0402], width 0.78×, C++ = 0.67× T14): the C++ window is
@@ -1360,19 +1397,19 @@ suspected TEC quirks reported, not modified).*
   oracle on the **odd/even** statistic `sigoe` for `155005217 p1`,
   `219785632 p1`, `390021939 p2`, `154927164 p1`, `164832748 p1`, `233006700
   p1`, `352284047 p1` (their `_dvt.fits` MAST‑fetched;
-  `runs/cpp_oracle_oe7_20261114/dvt_fetch_manifest.csv`). On **identical in‑house
+  `runs/test/cpp_oracle_oe7_20261114/dvt_fetch_manifest.csv`). On **identical in‑house
   input**, in‑house `sigoe` matches the C++ ground truth to **≤0.3 % in all 7**
   (and the live in‑house value exactly reproduces the 11‑08 port value);
   **production is the outlier in every case** (8–64 %). 6 `PROVENANCE` + 1
   `BORDERLINE` (390021939, sub‑0.3 % threshold straddle at the 2.8 line,
   still faithful); **0 ENGINE‑SIDE**. So the OE path is **not** a port gap —
   these are the same production‑input provenance mechanism as the 21/27
-  decisive family. Record: `runs/cpp_oracle_oe7_20261114/`.
+  decisive family. Record: `runs/test/cpp_oracle_oe7_20261114/`.
 - **Roll-up (the S14‑86 decisive + OE flip family):** 21 `PROVENANCE` /
   5 `ENGINE‑SIDE` (all secondary/`sigsec`, Issue‑1 family) / 1 `NO‑ASIS`
   (219886144, SES veto) for the 27 decisive flips, **+ 7 OE straddles**
   (6 PROV + 1 BORDERLINE) + 5 OE‑not‑run (port OE=0.0) → 39 total.
-  Per‑TCE verdict CSV: `runs/tec_asis_flips_20261112/README.md`.
+  Per‑TCE verdict CSV: `runs/tec/tec_asis_flips_20261112/README.md`.
 
 ## 2026‑11‑13
 
@@ -1387,8 +1424,8 @@ only; suspected TEC quirks reported, not modified).*
   P/To) as the in-house engine for
   **288347732 p1 med** (sec/ter/pos+FRed sign-flip), **102161004 p1 med**
   (FRed-gate flip) and **p1 alt** (same family, control).  Recorded in
-  `runs/relerror_1k_tevmit_20261109/SUMMARY.md` §4.5 (git-ignored evidence)
-  + `runs/cpp_oracle_2tce_20261112/cpp_oracle_*.csv`; driver
+  `runs/analysis/relerror_1k_tevmit_20261109/SUMMARY.md` §4.5 (git-ignored evidence)
+  + `runs/test/cpp_oracle_2tce_20261112/cpp_oracle_*.csv`; driver
   `tests/agent/parity/cpp_oracle_2tce.py`.
 - **Verdict A — 288347732 p1 med: port faithful, flip is 100 %
   input/fit provenance.**  Engines agree to floating point (keep-set
@@ -1421,7 +1458,7 @@ only; suspected TEC quirks reported, not modified).*
 ### As-is TEC chain oracle — the provenance hypothesis, tested and confirmed
 
 *Findings only — the unmodified `code/` chain ran as-is (read-only); no
-in-house code changed.  Artifacts `runs/tec_asis_2tce_20261113/`
+in-house code changed.  Artifacts `runs/tec/tec_asis_2tce_20261113/`
 (git-ignored); comparison driver `tests/agent/parity/
 tec_asis_2tce_compare.py` (committed).*
 
@@ -1450,14 +1487,14 @@ tec_asis_2tce_compare.py` (committed).*
   side) + production input provenance.**
 - Controls (both TCEs alt): all three-way agree to ~0.2–1.4 % — no new
   discrepancy.
-- Recorded in `runs/relerror_1k_tevmit_20261109/SUMMARY.md` §4.5
+- Recorded in `runs/analysis/relerror_1k_tevmit_20261109/SUMMARY.md` §4.5
   "As-is chain confirmation" (git-ignored evidence).
 
 ### As-is flip-family confirmation (25/27 TCEs) + S86 single-sector through‑put (2026-11-12)
 
 *Findings only — unmodified `code/` chain re-run as-is (read-only); no
-in-house code changed.  Artifacts `runs/tec_asis_flips_20261112/` and
-`runs/inhouse_s86_throughput_20261112/` (git-ignored); drivers
+in-house code changed.  Artifacts `runs/tec/tec_asis_flips_20261112/` and
+`runs/test/inhouse_s86_throughput_20261112/` (git-ignored); drivers
 `tests/agent/parity/tec_asis_2tce_compare.py` (generalized `--tces`) and
 `tests/agent/parity/asis_family_verdict.py` (committed).*
 
@@ -1480,7 +1517,7 @@ in-house code changed.  Artifacts `runs/tec_asis_flips_20261112/` and
   12-way contention; retried nproc=4 / 6 h cap → all paged, all
   PROVENANCE (8 927–18 741 s each — long-SES multi-planet cases, not data
   failures).
-- Recorded in `runs/relerror_1k_tevmit_20261109/SUMMARY.md` §4.6 (+ §6
+- Recorded in `runs/analysis/relerror_1k_tevmit_20261109/SUMMARY.md` §4.6 (+ §6
   cross-ref), git-ignored evidence.
 - **S86 single-sector through‑put benchmark (in-house port, full SPOC S86
   population: 706 targets / 900 TCEs):** 880/900 paged (97.8 %; the 20
@@ -1497,7 +1534,7 @@ in-house code changed.  Artifacts `runs/tec_asis_flips_20261112/` and
 ### OE-not-run flips (5 TCEs) — diagnosed: a precision artifact, not a signal
 
 *Findings only — no code changed (diagnose-only).*  Recorded in
-`runs/relerror_1k_tevmit_20261109/SUMMARY.md` §4.2 (git-ignored evidence).
+`runs/analysis/relerror_1k_tevmit_20261109/SUMMARY.md` §4.2 (git-ignored evidence).
 
 - The 5 TEC-strict OE flips with in-house OE = 0.0 (198178340 p2, 230015746
   p1, 357130705 p2, 420113351 p5, 427151794 p2) have **one systemic cause**:
@@ -1524,7 +1561,7 @@ in-house code changed.  Artifacts `runs/tec_asis_flips_20261112/` and
 ### Fit-family (sec/ter/pos + FRed) and OE value tails — root cause
 
 *Findings only — no code changed (diagnose-only).*  Recorded in
-`runs/relerror_1k_tevmit_20261109/SUMMARY.md` §4.3 (git-ignored evidence) +
+`runs/analysis/relerror_1k_tevmit_20261109/SUMMARY.md` §4.3 (git-ignored evidence) +
 `value_tail_diagnosis.csv` (built by
 `tests/agent/parity/tevmit_1k_value_tail_diagnosis.py`).
 
@@ -1613,7 +1650,7 @@ timestamp (UTC), and the port's git commit (version).
   `tests/agent/parity/tevmit_1k_tec_fullprec_table.py`.
 * Regenerated the 15 rel-only SME figures against the full-precision
   reference:
-  `runs/relerror_1k_tevmit_20261109/figures/onek_tevmit_fullprec_relerror_onlyrel_<Stat>.png`
+  `runs/analysis/relerror_1k_tevmit_20261109/figures/onek_tevmit_fullprec_relerror_onlyrel_<Stat>.png`
   (+ `onek_tevmit_fullprec_relerror_{cells,families,hist}.csv`).  5 242 of
   17 724 rel-defined cells move bins (74 % by exactly one bin); every
   visible shift is toward better agreement — Shape within-5 % 56 % → 87 %
@@ -1685,7 +1722,7 @@ timestamp (UTC), and the port's git commit (version).
   vs 4.0), FA2 boundary (121111999 p1 2.9 vs 3.0), class-B (219886144 p1,
   229978252 p2).  Not gate logic (exact per the §4 validation).
 * **PPT-ready tables (copy-paste; `#` provenance headers)** —
-  `runs/relerror_1k_tevmit_20261109/vetting_by_tier_612.csv` (§4.1: flag ×
+  `runs/analysis/relerror_1k_tevmit_20261109/vetting_by_tier_612.csv` (§4.1: flag ×
   prod-tier × direction; Uniq 3/7, HasSec 3/9, OE@2.8 5/8, OE@4.0 4/5 at TCE
   level) and `vetting_hassec_tier3_critical.csv` (the 12 TCEs + differing
   statistic values).
@@ -1763,10 +1800,10 @@ timestamp (UTC), and the port's git commit (version).
   gate-vs-badge disagreements (288347732 p1 — is one of the 27 flips;
   389917532 p1 — in-house and production gates agree, not a flip).
 * **Artifacts** — `tests/agent/parity/tevmit_1k_vetting_flip.py` (read-only
-  over inputs; compiles clean); `runs/relerror_1k_tevmit_20261109/
+  over inputs; compiles clean); `runs/analysis/relerror_1k_tevmit_20261109/
   onek_tevmit_vetting_flips.csv` (612 rows: per-(TCE, variant) gate verdicts
   both sides, flip bits, OE raw values, `flip_detail`); report
-  `runs/relerror_1k_tevmit_20261109/SUMMARY.md` §4 (method, gotcha, results,
+  `runs/analysis/relerror_1k_tevmit_20261109/SUMMARY.md` §4 (method, gotcha, results,
   27-TCE flip list, direction, validation, class-B footnote), §6 verdict
   extended with the Q2 answer, §7 artifacts.
 
@@ -1778,12 +1815,12 @@ timestamp (UTC), and the port's git commit (version).
   as `…_relerror_onlyrel_<Stat>.png`; `abs` analogous with `_onlyabs_`;
   per-branch rel-stats block and all CSV tables (which carry both metrics)
   are unchanged.  Regenerated the 15 figures at
-  `runs/relerror_1k_tevmit_20261109/figures/onek_tevmit_relerror_onlyrel_*.png`
+  `runs/analysis/relerror_1k_tevmit_20261109/figures/onek_tevmit_relerror_onlyrel_*.png`
   (Pri…TAT).  Numbers (18 313 comparable cells) unchanged.
 
 ### Docs: one-per-Tier example TCEs for the silent-void class (relerror §1)
 
-* Added a "one example per Tier" table to `runs/relerror_1k_tevmit_20261109/SUMMARY.md` §1
+* Added a "one example per Tier" table to `runs/analysis/relerror_1k_tevmit_20261109/SUMMARY.md` §1
   (on disk): **Tier 1 → 0000000199688472 p1** (validated known planet, no flags),
   **Tier 2 → 0000000198412165 p2** (`CenOOT_CenTIC_`), **Tier 3 → 0000000232634196 p1**
   (no modshift mark).  All three production-SILENT / in-house-paged, with the
@@ -1801,7 +1838,7 @@ timestamp (UTC), and the port's git commit (version).
   internal `sweetFail` branch). **0 of the 81 carry a modshift-derived mark**
   (`UniqAlt/UniqDV/HasSecAlt/HasSecDV/OEAlt/OEDV` all absent, verified
   against `prod_flags` + `badge` + `prod_alt_{uniq_bad,sigsec,oe}`).
-* Recorded in `runs/relerror_1k_tevmit_20261109/SUMMARY.md` §1 (new flag-
+* Recorded in `runs/analysis/relerror_1k_tevmit_20261109/SUMMARY.md` §1 (new flag-
   breakdown block) and sharpened in
   `inhouse/docs/tec_issues/tec_silent_statrow_void.md` (production-confirmation
   bullet) with the exact composition + the 0-of-81-modshift proof.
@@ -1844,9 +1881,9 @@ timestamp (UTC), and the port's git commit (version).
 
 * Exported the 57 Tier-3 TCEs TEV/MIT did not file (57 distinct targets,
   all S14‑86 2min) to
-  `runs/relerror_1k_tevmit_20261109/unfiled_tier3_57.csv` (uid, mode,
+  `runs/analysis/relerror_1k_tevmit_20261109/unfiled_tier3_57.csv` (uid, mode,
   flux‑triage fields, in-house page status + sigPri/sigSec/FA1 alt).
-* `runs/relerror_1k_tevmit_20261109/SUMMARY.md` §1: new detail block —
+* `runs/analysis/relerror_1k_tevmit_20261109/SUMMARY.md` §1: new detail block —
   all 57 have `tec_fluxtriage_pass=1.0` (PASS), empty
   `fail_flags_bits`/`priority_rank`, blank `known_flag`: identical to the
   193 filed Tier-3 rows in every 1k-table column, so the exclusion is not
@@ -1858,7 +1895,7 @@ timestamp (UTC), and the port's git commit (version).
 
 ### Docs: page-generation cross-tab (port vs production) in the relerror report
 
-* `runs/relerror_1k_tevmit_20261109/SUMMARY.md` §1 + §5: the 2×2 over the
+* `runs/analysis/relerror_1k_tevmit_20261109/SUMMARY.md` §1 + §5: the 2×2 over the
   693 overlapping TCEs — in-house page + production page **612**; in-house
   page + production no page **81** (silent-void class, 47 T1 + 32 T2 + 2
   T3); production page + in-house no page **0**; both flat **0**.  So
@@ -1867,7 +1904,7 @@ timestamp (UTC), and the port's git commit (version).
 
 ### Docs: explicit 963-files vs 1000-rows reconciliation in the relerror report
 
-* Clarifying addendum to `runs/relerror_1k_tevmit_20261109/SUMMARY.md` §1
+* Clarifying addendum to `runs/analysis/relerror_1k_tevmit_20261109/SUMMARY.md` §1
   (user question: why 963 PDFs but 307 rows with "no report"): the
   file set and the 1k sample overlap in exactly 693 (target, candidate)
   planets — 693 + 270 = 963 files, 693 + 307 = 1000 rows — so
@@ -1876,7 +1913,7 @@ timestamp (UTC), and the port's git commit (version).
   Tier-3 rows outside the delivered set; the 270 are all sibling
   candidates of the same 968 targets (19 T1 / 125 T2 / 86 T3 paged +
   40 silent), exported as
-  `runs/relerror_1k_tevmit_20261109/tevmit_outside_1k_270.csv`.
+  `runs/analysis/relerror_1k_tevmit_20261109/tevmit_outside_1k_270.csv`.
   Re-verified with a padding-tolerant join (0 false misses).
 
 ## 2026‑11‑09
@@ -1894,7 +1931,7 @@ timestamp (UTC), and the port's git commit (version).
   The row is also production‑SILENT (no modshift page in the TEV report),
   so all three sides show no page; the last "INCONCLUSIVE / 1 retry in
   flight" item in the 34‑conflict record is now **CLOSED as TEC‑SILENT**.
-* Records updated: `runs/tier1_gate_tecref_20261109/ADJUDICATION_20261109.md`
+* Records updated: `runs/archive/tier1_gate_tecref_20261109/ADJUDICATION_20261109.md`
   (table row + inconclusive bullet), `runs/inhouse_1k_s14_86_dvt_2026‑11‑08/
   SUMMARY.md` (TEC‑silent confirmed row 6/6 → 4 rows incl. 230086768),
   `inhouse/docs/tec_issues/tec_silent_statrow_void.md` +
@@ -1919,7 +1956,7 @@ timestamp (UTC), and the port's git commit (version).
   cross-check 0.319 % vs 0.320 % in the master CSV).
 * `inhouse/relerror_report.py` (unchanged SME-50 machinery; 1k usage added
   to its docstring) run on the 1k tables →
-  `runs/relerror_1k_tevmit_20261109/` (two input tables, cells/families/
+  `runs/analysis/relerror_1k_tevmit_20261109/` (two input tables, cells/families/
   hist CSVs, 15 per-statistic figures, SUMMARY.md):
   - **30 000 cells** over the full 1000-row universe (1000 × 2 branches ×
     15 stats).  Flags: 17 724 ok + 589 both_zero + 47 denom_zero + 11 490
@@ -1943,8 +1980,8 @@ timestamp (UTC), and the port's git commit (version).
     307 no-report-file: 250 flux-triage + 57 Tier-3) are carried as
     `no_tec` cells with the `status` context column; 5 rows are doubly
     flat (no stats on either engine — the documented no-page rows).
-* Summary-report pointer updates: `runs/tevmit_1k_20261109/SUMMARY.md`
-  §4, `runs/inhouse_1k_s14_86_dvt_2026-11-08/SUMMARY.md` §6 + §7.1
+* Summary-report pointer updates: `runs/analysis/tevmit_1k_20261109/SUMMARY.md`
+  §4, `runs/archive/inhouse_1k_s14_86_dvt_2026-11-08/SUMMARY.md` §6 + §7.1
   ("HELD" → "done", with the run location + headline numbers).
 
 ### Milestone: TEV/MIT production modshift pages for the 1k set — extraction, validation, and full adjudication
@@ -1964,7 +2001,7 @@ timestamp (UTC), and the port's git commit (version).
   anchors/consistency checks always run (passed).
 * **Result:** 842 planets paged (1684 alt+med pages), **107 planets with no
   modshift page** (the silent class), 0 modshift-page read failures.
-  Outputs in `runs/tevmit_1k_20261109/` (page CSV, file CSV, 1000-row
+  Outputs in `runs/analysis/tevmit_1k_20261109/` (page CSV, file CSV, 1000-row
   master adjudication CSV, class listings, SUMMARY.md).
 * Adjudication `tests/agent/parity/tevmit_1k_adjudicate.py` (gates +
   tier-ladder replayed from verified ground truth, `code/modshift_test.py`
@@ -2019,7 +2056,7 @@ timestamp (UTC), and the port's git commit (version).
   + the run DV XML via the driver's `--dvt` path; 968/968 products fetched
   from MAST into `/tmp` and removed (per-TCE + final sweep; zero DVT-class
   files remain on disk after the run).
-* **Results** (`runs/inhouse_1k_s14_86_dvt_2026-11-08/`, cross-check
+* **Results** (`runs/archive/inhouse_1k_s14_86_dvt_2026-11-08/`, cross-check
   `tests/agent/onek_tier_crosscheck.py`): **995 paged, 5 flat, 0
   infrastructure errors.**  Tier 1 **250/250** (alt sigpri p10/med/p90 =
   16/43/187), Tier 2 **250/250** (12/33/167), Tier 3 248/250 (17/96/3079),
@@ -2055,7 +2092,7 @@ timestamp (UTC), and the port's git commit (version).
   "flat" (the run's one "error" row reclassified in
   `onek_dvt_results_20261108.csv` + summary, noted there).
 * **Summary + held decision (user, 2026‑11‑09).**  Run summary written to
-  `runs/inhouse_1k_s14_86_dvt_2026-11-08/SUMMARY.md` (context, config,
+  `runs/archive/inhouse_1k_s14_86_dvt_2026-11-08/SUMMARY.md` (context, config,
   results/tier cross-check, the 5 agreed flats, timing, artifacts, held
   items).  Decision: the head-to-head relative-error report on this 1k
   population (`inhouse/relerror_report.py`) is **HELD** — it needs TEC's
@@ -2081,7 +2118,7 @@ timestamp (UTC), and the port's git commit (version).
   same family as the known "secondary/tertiary/positive \u03c7\u00b2" issue
   (the OE gate has no threshold ambiguity).  Decomposition
   (`tests/agent/tier1_gate_decompose.py`; artifacts in
-  `runs/inhouse_1k_s14_86_dvt_2026-11-08/`: `tier1_gate_conflicts_20261109.csv`
+  `runs/archive/inhouse_1k_s14_86_dvt_2026-11-08/`: `tier1_gate_conflicts_20261109.csv`
   + `tier1_gate_decomposition_20261109.csv`): **no stats-formula bug** (OE
   ratios 0.87–1.02 vs the exact \u221a2 half-sample scaling; Uniq/SigSec are
   direct comparisons of stored values) and **no ephemeris drift** (fit
@@ -2102,7 +2139,7 @@ timestamp (UTC), and the port's git commit (version).
   (report-first).
 * **Tier-1 gate: 8-row TEC reference run + adjudication (2026-11-09, the
   "next step" of the decomposition item above, now done).**  Local TEC chain
-  over the shortlist (`runs/tier1_gate_tecref_20261109/`; DVT temp-cache
+  over the shortlist (`runs/archive/tier1_gate_tecref_20261109/`; DVT temp-cache
   cleaned, staged `*_dvt.fits` removed per policy).  Result:
   - **3 rows (199688472 p1 [known planet], 199688420 p1, 229799691 p1) are
     "TEC-SILENT"**: flux-triage PASS, C++ modshift stage returns no stat row
@@ -2137,7 +2174,7 @@ timestamp (UTC), and the port's git commit (version).
   - Action queue: screen the remaining 26 un-run conflict rows for the void
     signature (flat/negative/empty parity sub-samples in our stats); if any
     adjudication is needed, retry 230086768 with a higher `--req-timeout`.
-  Full record: `runs/tier1_gate_tecref_20261109/ADJUDICATION_20261109.md`;
+  Full record: `runs/archive/tier1_gate_tecref_20261109/ADJUDICATION_20261109.md`;
   comparison tool now at `tests/agent/audits/tier1_gate_tecref8_compare.py`.
 * **26 un-run conflict rows screened for the void signature (2026-11-09).**
   `tests/agent/audits/screen_remaining_conflicts_void.py` applies the
@@ -2149,7 +2186,7 @@ timestamp (UTC), and the port's git commit (version).
   mostly ter/pos not-found+flat, the same signature as the SME-50 voids),
   **1 MIXED** (235676989 p1), **18 HEALTHY** (no proxy → deployed-gate /
   true-mismatch adjudication pool).  Screen CSV:
-  `runs/inhouse_1k_s14_86_dvt_2026-11-08/tier1_gate_26screen_20261109.csv`
+  `runs/archive/inhouse_1k_s14_86_dvt_2026-11-08/tier1_gate_26screen_20261109.csv`
   (git-ignored).  1k-run `SUMMARY.md` gains section 7 with the full
   adjudication table + artifacts list.  Retry of 230086768 p1 (local
   required-step wall-cap failure) launched with `--req-timeout 14400`
@@ -2201,7 +2238,7 @@ timestamp (UTC), and the port's git commit (version).
   per-transit significance in the saved batch flux (probe-faithful windows —
   the first draft's ~2×-wide in-transit window diluted clear 3–4σ dips to
   z≈1 and was corrected before the final run).
-  Result (`runs/inhouse_1k_s14_86_2026-11-05/nopage_audit_20261108.csv`):
+  Result (`runs/archive/inhouse_1k_s14_86_2026-11-05/nopage_audit_20261108.csv`):
   Tier 1 60 no-page = **5 STRONG** + 4 MARGINAL + 51 NO-SIGNAL; Tier 2 0
   STRONG; Tier 3 0 STRONG; Flux Triage no-pass 1 (71847068 p1, a noted
   upstream anomaly, outside parity scope).
@@ -2257,7 +2294,7 @@ timestamp (UTC), and the port's git commit (version).
     13900/13200 sigpri 51/47 vs SPOC 13811).  Result: **60/60 of the batch's
     no-page Tier-1 rows page — 250/250 of the whole Tier-1 sample — on
     parity-grade inputs.**  Artifacts:
-    `runs/inhouse_1k_s14_86_2026-11-05/tier1_dvt_rerun_20261108.csv` +
+    `runs/archive/inhouse_1k_s14_86_2026-11-05/tier1_dvt_rerun_20261108.csv` +
     `dvt_run_*.{pdf,stats.json}` per TCE.
   - **Policy (user directive, same day):** never fall back to LC inputs for
     parity work — DVT FITS + DV XML are the only accepted inputs (rows
@@ -2290,7 +2327,7 @@ timestamp (UTC), and the port's git commit (version).
   1 degenerate; wrapper wall min 1.5 / median 503.7 / mean 787.8 /
   max 5517.6 s (max = the p4‑class heavy TCE sharing the node with 8 workers);
   zero infrastructure failures.
-* **Combined stats CSV.** `runs/inhouse_1k_s14_86_2026-11-05/modshift_stats_full.csv`
+* **Combined stats CSV.** `runs/archive/inhouse_1k_s14_86_2026-11-05/modshift_stats_full.csv`
   regenerated with `inhouse/batch_stats_csv.py --workdir …` → **781 rows =
   exactly the 781 paged (TIC,planet) jobs**.
 * **Population timing (all 757 timed jobs, both passes).** 422 289 s =
@@ -2429,7 +2466,7 @@ timestamp (UTC), and the port's git commit (version).
   reference; big case (~2.9e9 gathered elements) exactly equal too — old
   97.4 s vs new 129.5 s (honest cost of banding: ~33% slower single-threaded
   in the hottest regime; memory ~=70 GiB -> <1 GiB). (2) E2E in
-  `runs/inhouse_1k_s14_86_2026-11-05` (old-code backup taken beforehand,
+  `runs/archive/inhouse_1k_s14_86_2026-11-05` (old-code backup taken beforehand,
   md5 digests recorded): `199688420 p1` and `3473481 p2` `stats.json`
   (alt+med each) **byte-identical** to the pre-fix output (md5
   `5c3a0b3b…`, `7bf783cd…`, `21e1dd15…`, `f09b380e…`); the former-OOM
@@ -2714,7 +2751,7 @@ present, `run` block at the top of `summary.json`, CSV-header manifest written.
 * **Artifacts:** `tests/agent/tat_replay_saved_constants.py` (re‑runnable: builds
   the debug oracle, parses the saved constants from the SPOC PDF headers, replays
   both engines, writes the evidence); superseded scripts removed. Evidence:
-  `runs/tec_chain_sme50_20261029/comparison/tat_replay/tat_replay_20261103.txt`.
+  `runs/analysis/tec_chain_sme50_20261029/comparison/tat_replay/tat_replay_20261103.txt`.
 
 ### Fixed: zoom-panel MODEL placement — model now rides its retained data (SME-flagged, 427240420 p1 S14-86 2min flagship)
 
@@ -2744,7 +2781,7 @@ present, `run` block at the top of `summary.json`, CSV-header manifest written.
   used for placement. Placement comments updated with the C++ references;
   `inhouse/docs/modshift_page.md` “Centres” section updated.
 * Evidence
-  (`runs/tec_chain_sme50_20261029/inhouse/0000000427240420_S14-86_2min/phase_diag/`):
+  (`runs/analysis/tec_chain_sme50_20261029/inhouse/0000000427240420_S14-86_2min/phase_diag/`):
   - pre-fix official PDFs + probe arrays archived (`prefix_alt.pdf`,
     `prefix_med.pdf`, `prefix_zoom_phase_diag.json`,
     `prefix_zoom_profiles.json`); official alt+med PDFs re-rendered with the
@@ -2795,9 +2832,9 @@ present, `run` block at the top of `summary.json`, CSV-header manifest written.
     classification row, Case 2c cross-reference, one-line answers, date line.
 * New evidence-harness scripts under `tests/agent/` (stored-artifact only, no
   re-runs of either pipeline): `case5_fit_equivalence.py`, `case5_whydiverge.py`,
-  `case5_ab_chainfit.py`. Outputs: `runs/tec_chain_sme50_20261029/comparison/case5/`
+  `case5_ab_chainfit.py`. Outputs: `runs/analysis/tec_chain_sme50_20261029/comparison/case5/`
   (`case5_fit_equivalence.csv`, `case5_whydiverge.txt`, `case5_ab_chainfit.txt`).
-* Cleanup: `runs/tec_chain_sme50_20261029/comparison/` organized into subfolders —
+* Cleanup: `runs/analysis/tec_chain_sme50_20261029/comparison/` organized into subfolders —
   the 15 per-statistic figures `sme50_relerror_<Stat>.png` moved to
   `comparison/figures/` (and `inhouse/relerror_report.py` now writes figures there by
   default; its CSV outputs stay in `comparison/`) and the three Case-5 A/B outputs
@@ -2885,7 +2922,7 @@ present, `run` block at the top of `summary.json`, CSV-header manifest written.
   normalized (fixed log-scale % bins) and the un-normalized (per-family
   quantile bins) deviations**.
 * Outputs (git-ignored `runs/`, with the standard `#` provenance blocks):
-  `runs/tec_chain_sme50_20261029/comparison/sme50_relerror_cells.csv`,
+  `runs/analysis/tec_chain_sme50_20261029/comparison/sme50_relerror_cells.csv`,
   `sme50_relerror_families.csv`, `sme50_relerror_hist.csv`, and the panel
   figure `sme50_relerror_hist.png` (15 stats x {relative %, absolute}).
 * Verified: 1500 cells — flags ok 1354 / both_zero 55 / denom_zero 1 /
@@ -2988,7 +3025,7 @@ present, `run` block at the top of `summary.json`, CSV-header manifest written.
   `/tmp/opencode/sme_batch/workdir`); it now names the 2026‑11‑02 round as
   the official pass (50/50 = 44 ok + 6 pending-log completions), marks the
   10‑31 re-runs as intermediate rounds, and points at the durable location
-  `runs/tec_chain_sme50_20261029/inhouse/`.
+  `runs/analysis/tec_chain_sme50_20261029/inhouse/`.
 * The §9 reproduction recipe was left as-is: its `--workdir` is a fresh
   output directory for a re-run, which it legitimately is.
 ### Fixed the TEC driver name in the SME-50 parity report
@@ -2997,9 +3034,9 @@ present, `run` block at the top of `summary.json`, CSV-header manifest written.
   mis-named the TEC engine's driver as `inhouse/tec_page_wrapper.py` (the
   in-house page-only wrapper). The TEC chain was driven by
   `code/tec_chain_wrapper.py` — the reference chain wrapper (its per-step
-  `wall_s` in `runs/tec_chain_sme50_20261029/tec/summary.json` is the TEC
+  `wall_s` in `runs/analysis/tec_chain_sme50_20261029/tec/summary.json` is the TEC
   timing source). Bullet corrected, and it now points at the durable job
-  dirs / summaries location (`runs/tec_chain_sme50_20261029/tec/`) after
+  dirs / summaries location (`runs/analysis/tec_chain_sme50_20261029/tec/`) after
   the 2026‑11‑02 reorg.
 * The **In-house** bullet was left untouched (its `inhouse/tec_page_wrapper.py`
   reference is correct; a separate date/workdir imprecision there was
@@ -3019,7 +3056,7 @@ present, `run` block at the top of `summary.json`, CSV-header manifest written.
   - outputs — per-job folder layout, `summary.json`,
     `modshift_stats.csv`, the multi-launch batch re-emitter
     (`inhouse/batch_stats_csv.py`), and the official run-dir layout
-    (`runs/tec_chain_sme50_20261029/inhouse/`);
+    (`runs/analysis/tec_chain_sme50_20261029/inhouse/`);
   - performance headline (median **7.3 s** in-house vs **1529 s** TEC core,
     ~**128×**; per-row: `comparison/sme50_time_comparison.csv`);
   - known-devations pointer (23/50 full parity; confirmed TEC defects in
@@ -3073,7 +3110,7 @@ present, `run` block at the top of `summary.json`, CSV-header manifest written.
 * Verified: `py_compile` 19/19 OK; every input path resolves under
   `runs/archive/` (incl. all seven cited job subdirs); the only
   non-resolving refs are the intended write targets. Refs to the current
-  official run `runs/tec_chain_sme50_20261029` (5 scripts) were already
+  official run `runs/analysis/tec_chain_sme50_20261029` (5 scripts) were already
   correct and are untouched.
 ### Restructured `inhouse/docs/`: how-to + reference docs at top level, worklog under `iterations/`
 
@@ -3140,7 +3177,7 @@ present, `run` block at the top of `summary.json`, CSV-header manifest written.
 
 ### Comparison-CSV headers, codebase-relative paths, builders into the in-house code tree
 
-* Per SME request, every CSV in `runs/tec_chain_sme50_20261029/comparison/` now
+* Per SME request, every CSV in `runs/analysis/tec_chain_sme50_20261029/comparison/` now
   carries a `#` comment header stating what the file is, which script
   generated it, the exact command to regenerate it, and a description of
   every column; all paths inside the CSVs are now relative to the codebase
@@ -3174,7 +3211,7 @@ present, `run` block at the top of `summary.json`, CSV-header manifest written.
 * Comparator re-run on the final CSVs reproduces `sme50_full_comparison.txt`
   byte-for-byte.
 * The three in-house driver logs (`workdir_midtifix_{batch,pending1,pending5}.log`)
-  were persisted under `runs/tec_chain_sme50_20261029/inhouse/` so the
+  were persisted under `runs/analysis/tec_chain_sme50_20261029/inhouse/` so the
   time-comparison provenance no longer points at `/tmp`; the run-dir README
   and the time-CSV header provenance blocks were updated to match.
 * Doc references updated (live ones only; historical commit narratives left
@@ -3186,13 +3223,13 @@ present, `run` block at the top of `summary.json`, CSV-header manifest written.
 ### `comparison/` slimmed to final deliverables — pre-fix snapshots archived
 
 * On SME request, the 7 pre-fix round-trip snapshots of the SME-50 batch (`inhouse_50_stats_{prefitfix,predmmfix,pre20261102}.csv`, `sme50_full_comparison_{prefitfix,predmmfix,pre20261102}.txt`, `tec_stats_50_prefitfix.csv` — the latter byte-identical to the final `tec_stats_50.csv`) were moved (not deleted) to `runs/archive/sme50_20261029_pre_snapshots/`, with a README explaining each.
-* `runs/tec_chain_sme50_20261029/comparison/` now holds exactly 7 files: the two per-pipeline stats CSVs (`tec_stats_50.csv`, `inhouse_50_stats.csv`), `sme50_full_comparison.txt` (official tally), `sme50_time_comparison.csv`, `pages_index_50.csv`, `sme50_metadata.csv`, `sme50_residual_rootcause.csv`.
+* `runs/analysis/tec_chain_sme50_20261029/comparison/` now holds exactly 7 files: the two per-pipeline stats CSVs (`tec_stats_50.csv`, `inhouse_50_stats.csv`), `sme50_full_comparison.txt` (official tally), `sme50_time_comparison.csv`, `pages_index_50.csv`, `sme50_metadata.csv`, `sme50_residual_rootcause.csv`.
 * `inhouse/docs/sme50_modshift_parity_report.md`: the two snapshot path references updated to the archive location.
-### `runs/tec_chain_sme50_20261029/` reorganized — one directory per pipeline
+### `runs/analysis/tec_chain_sme50_20261029/` reorganized — one directory per pipeline
 
 * Per SME request, pipeline results are no longer mixed at the run-dir top level: **`tec/`** now holds the 51 TEC chain job dirs plus the three wrapper summaries (`summary.json`, `summary_230013820_p2.json`, `summary_63126950_p3_retry.json`); **`inhouse/`** holds the 45 in-house job dirs (copied from the volatile `/tmp/opencode` workdir; alt/med PDFs, `.stats.json`, config, timing, logs) plus the in-house batch `summary.json`.
 * `comparison/` stays cross-pipeline (both stats CSVs, full comparison, time comparison, `pages_index_50.csv`, aux + `*_pre*` snapshots). The interim `pages_inhouse/` copy was verified redundant and folded into `inhouse/`, then removed; `pages_index_50.csv` re-pointed at the new `tec/…` / `inhouse/…` paths.
-* New `runs/tec_chain_sme50_20261029/README.md` documents the layout (incl. that `230013820_p2` is the published row and the three summary JSONs' roles).
+* New `runs/analysis/tec_chain_sme50_20261029/README.md` documents the layout (incl. that `230013820_p2` is the published row and the three summary JSONs' roles).
 * References updated: `tests/agent/fit_basin_diff.py`, `tests/agent/secband_clause_probe_219777401.py`, `tests/agent/sme50_time_comparison.py`, `tests/agent/ab_basin_diag.py`, and the provenance line in `sme50_time_comparison.csv`.
 ### `runs/` cleaned up — superseded batch evidence moved to `runs/archive/`
 
@@ -3200,9 +3237,9 @@ present, `run` block at the top of `summary.json`, CSV-header manifest written.
 * Consequence: `runs/<name>/…` paths cited in older docs/scripts now resolve under `runs/archive/<name>/`; quoted numbers are frozen conclusions and unaffected.
 ### Time-comparison CSV: single run per pipeline + documented column header
 
-* `runs/tec_chain_sme50_20261029/comparison/sme50_time_comparison.csv` rebuilt per SME request: **one run per pipeline** per (TIC, planet) row. `inhouse_s` is now the single official 2026-11-02 pass (44 ok rows of `/tmp/opencode/sme_batch/workdir_midtifix_batch.log` + the 6 same-pass timeout completions from `workdir_midtifix_pending1/5.log`). The ad-hoc `inhouse_s_run1`/`inhouse_s_run2` (two 2026-10-31 passes, pre/post DMM fix) and the undefined `inhouse_s_perf`/`speedup_core_perf` columns are dropped; `speedup_core` and `inhouse_s_per_sector` recomputed. A `#`-comment header now documents every column (style-matched to `inhouse_50_stats.csv`).
+* `runs/analysis/tec_chain_sme50_20261029/comparison/sme50_time_comparison.csv` rebuilt per SME request: **one run per pipeline** per (TIC, planet) row. `inhouse_s` is now the single official 2026-11-02 pass (44 ok rows of `/tmp/opencode/sme_batch/workdir_midtifix_batch.log` + the 6 same-pass timeout completions from `workdir_midtifix_pending1/5.log`). The ad-hoc `inhouse_s_run1`/`inhouse_s_run2` (two 2026-10-31 passes, pre/post DMM fix) and the undefined `inhouse_s_perf`/`speedup_core_perf` columns are dropped; `speedup_core` and `inhouse_s_per_sector` recomputed. A `#`-comment header now documents every column (style-matched to `inhouse_50_stats.csv`).
 * `tests/agent/sme50_time_comparison.py` now writes the same documented comment header on regeneration.
-* New artifact: `runs/tec_chain_sme50_20261029/comparison/pages_index_50.csv` (one row per TCE: TEC alt/med + in-house alt/med page paths; all 50 existing pages verified) and durable in-house page copies under `runs/tec_chain_sme50_20261029/pages_inhouse/` (copied out of volatile `/tmp/opencode`); 3 vetted-out rows have in-house pages only (`24059530`, `89281405`, `428735978`).
+* New artifact: `runs/analysis/tec_chain_sme50_20261029/comparison/pages_index_50.csv` (one row per TCE: TEC alt/med + in-house alt/med page paths; all 50 existing pages verified) and durable in-house page copies under `runs/analysis/tec_chain_sme50_20261029/pages_inhouse/` (copied out of volatile `/tmp/opencode`); 3 vetted-out rows have in-house pages only (`24059530`, `89281405`, `428735978`).
 ### Summary report of the TEC‑side issues that block full parity (for SME handoff)
 
 * Consolidates, in plain terms with line‑cited code, all four confirmed TEC‑side
@@ -3258,7 +3295,7 @@ present, `run` block at the top of `summary.json`, CSV-header manifest written.
   gains Evidence C (`427240420` quantified). New provenance script:
   `tests/agent/s1_flux_parity_427240420.py` (A/B engine runs + C++‑faithful
   replay of modshift.cpp main + DO_SHIFT on the published tess arrays).
-* **Artifacts:** `runs/tec_chain_sme50_20261029/comparison/` — canonical
+* **Artifacts:** `runs/analysis/tec_chain_sme50_20261029/comparison/` — canonical
   `inhouse_50_stats.csv` / `sme50_full_comparison.txt` are now the
   2026‑11‑02 round; the previous round kept as `*_pre20261102.*`; batch
   workdir `/tmp/opencode/sme_batch/workdir_midtifix/` (50 job dirs, 100 pages).
@@ -3505,7 +3542,7 @@ trapezoid‑fit basin selection):
   basin comparison, the decisive diagnostic),
   `tests/agent/sme50_row_metadata.py` (per‑row target context from the TEC
   job dirs).
-* Evidence bundle: `runs/tec_chain_sme50_20261029/comparison/`
+* Evidence bundle: `runs/analysis/tec_chain_sme50_20261029/comparison/`
   (`inhouse_50_stats.csv`, `tec_stats_50.csv`, `sme50_full_comparison.txt`,
   `sme50_metadata.csv`; pre‑fix snapshots kept as `*_prefitfix.*`).
 
@@ -3619,7 +3656,7 @@ comparators**, not the engine — now fixed and the real picture recorded in
   (63126950 p1: alt perfect / med off; 198281011: med perfect / alt off)
   pointing at per‑branch **conditioned‑input** differences as the next
   diagnostic target. Comparison bundle saved to
-  `runs/tec_chain_sme50_20261029/comparison/`.
+  `runs/analysis/tec_chain_sme50_20261029/comparison/`.
 * **Two more no‑page TEC rows root‑caused** (§10.3): `428735978` p1 hits
   the same pre‑modshift input gate at `at_valid==0` (DV fit invalid:
   416,099 ppm depth, `at_snr=−1` sentinel — non‑planetary); `230013820` p1

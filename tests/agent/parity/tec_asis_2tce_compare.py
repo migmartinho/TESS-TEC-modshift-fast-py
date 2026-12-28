@@ -32,11 +32,11 @@ Decision fork
 Usage
 -----
     ./.venv/bin/python tests/agent/parity/tec_asis_2tce_compare.py \
-        --jobs-root runs/tec_asis_2tce_20261113/jobs \
+        --jobs-root runs/tec/tec_asis_2tce_20261113/jobs \
         --ih-input /tmp/cpp_oracle/scratch \
-        --ih-stats-root runs/inhouse_1k_s14_86_dvt_2026-11-08 \
-        --prod-csv runs/relerror_1k_tevmit_20261109/tecprod_1k_stats_fullprec.csv \
-        --outdir runs/tec_asis_2tce_20261113
+        --ih-stats-root runs/archive/inhouse_1k_s14_86_dvt_2026-11-08 \
+        --prod-csv runs/analysis/relerror_1k_tevmit_20261109/tecprod_1k_stats_fullprec.csv \
+        --outdir runs/tec/tec_asis_2tce_20261113
 """
 from __future__ import annotations
 

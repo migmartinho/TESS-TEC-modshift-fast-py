@@ -22,7 +22,7 @@ The C++ window is the Issue-1 stride-2 + mirror-scan defect (reported 2026-11-02
 mirror removed).  So the "engine-side" divergence is really: in-house computes
 the model-faithful window, C++ (as-is + production) the Issue-1-fabricated one.
 
-Read-only on `inhouse/`, `code/`.  Writes `runs/cpp_oracle_engine5_20261114/
+Read-only on `inhouse/`, `code/`.  Writes `runs/test/cpp_oracle_engine5_20261114/
 window_root_diag5.csv` (+ a short README is updated by hand).
 """
 from __future__ import annotations

@@ -26,9 +26,9 @@ Both input tables have one row per TCE with the 15 statistics as ``alt_<s>``
 
 Inputs (defaults: the official SME-50 comparison tables)
 --------------------------------------------------------
-- ``runs/tec_chain_sme50_20261029/comparison/inhouse_50_stats.csv``
+- ``runs/analysis/tec_chain_sme50_20261029/comparison/inhouse_50_stats.csv``
     (generator: ``inhouse/batch_stats_csv.py``)
-- ``runs/tec_chain_sme50_20261029/comparison/tec_stats_50.csv``
+- ``runs/analysis/tec_chain_sme50_20261029/comparison/tec_stats_50.csv``
     (generator: ``inhouse/tec_stats_table.py`` — TEC-published values)
 
 The join key is ``(tic, planet)``; the 3 TEC gate (vetted-out) rows carry
@@ -76,9 +76,9 @@ Usage
         --outdir runs/<batch>/comparison/
     # or, for the 1k vs TEV/MIT production batch (2026-11-09):
     ./.venv/bin/python inhouse/relerror_report.py \
-        --inhouse runs/relerror_1k_tevmit_20261109/inhouse_1k_stats.csv \
-        --tec runs/relerror_1k_tevmit_20261109/tecprod_1k_stats.csv \
-        --outdir runs/relerror_1k_tevmit_20261109 --stem onek_tevmit
+        --inhouse runs/analysis/relerror_1k_tevmit_20261109/inhouse_1k_stats.csv \
+        --tec runs/analysis/relerror_1k_tevmit_20261109/tecprod_1k_stats.csv \
+        --outdir runs/analysis/relerror_1k_tevmit_20261109 --stem onek_tevmit
     # (the two tables are built by
     # tests/agent/parity/tevmit_1k_relerror_tables.py; the "--tec" table
     # holds the TEV/MIT production page values as the reference)
@@ -101,7 +101,7 @@ import pandas as pd                      # noqa: E402
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _REPO = os.path.abspath(os.path.join(_HERE, ".."))
-_DEFAULT_CMP = "runs/tec_chain_sme50_20261029/comparison"
+_DEFAULT_CMP = "runs/analysis/tec_chain_sme50_20261029/comparison"
 
 STATS: Sequence[str] = (
     "pri", "sec", "ter", "pos", "fa1", "fa2", "fred",

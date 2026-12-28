@@ -93,13 +93,13 @@ that class, annotate those rows with "engine‑differences pending".
   max(|a|, |b|) (comparator [`tests/agent/parity/compare_inhouse_tec_stats.py`](../../../tests/agent/parity/compare_inhouse_tec_stats.py)).
 * **Ground truth:** the TEC chain's published rows
   (`spoc_modshift_sector-14-86_*.txt` / `..._med_*.txt` in the job dirs under
-  `runs/tec_chain_sme50_20261029/`). Suspected TEC defects are documented, never
+  `runs/analysis/tec_chain_sme50_20261029/`). Suspected TEC defects are documented, never
   ported (AGENTS.md).
 
 ### How each engine was run
 
 * **TEC:** [`code/tec_chain_wrapper.py`](../../../code/tec_chain_wrapper.py) (the reference chain wrapper) — one federate job per row,
-  job dirs + summaries under `runs/tec_chain_sme50_20261029/tec/` (47 of 50 rows produced stats; the 3
+  job dirs + summaries under `runs/analysis/tec_chain_sme50_20261029/tec/` (47 of 50 rows produced stats; the 3
   gate rows in §6.3 produced triage only).
 * **In‑house:** [`inhouse/inhouse_page_wrapper.py`](../../inhouse_page_wrapper.py) per‑row jobs (`--dvt` flux path,
   same detrend/resampling as before). **Official pass: the 2026-11-02 round**
@@ -108,12 +108,12 @@ that class, annotate those rows with "engine‑differences pending".
   The two 2026-10-31 re-runs (after the §4 fit fix, and after the DMM-sign fix)
   were intermediate rounds (their comparison snapshots are kept as `*_pre20261102.*`).
   Durable job dirs, `summary.json` and driver logs:
-  `runs/tec_chain_sme50_20261029/inhouse/`.
+  `runs/analysis/tec_chain_sme50_20261029/inhouse/`.
 * **Comparison harness:**
   [`inhouse/batch_stats_csv.py`](../../batch_stats_csv.py) (in‑house table),
   [`inhouse/tec_stats_table.py`](../../tec_stats_table.py) (TEC table in the same layout),
   [`tests/agent/parity/compare_inhouse_tec_stats.py`](../../../tests/agent/parity/compare_inhouse_tec_stats.py) (join + diff).
-* **Persistent evidence copies:** `runs/tec_chain_sme50_20261029/comparison/`
+* **Persistent evidence copies:** `runs/analysis/tec_chain_sme50_20261029/comparison/`
   (`inhouse_50_stats.csv`, `tec_stats_50.csv`, `sme50_full_comparison.txt`,
   `sme50_metadata.csv`, plus the `*_pre*.*` round snapshots (now in
   `runs/archive/sme50_20261029_pre_snapshots/`).
@@ -419,7 +419,7 @@ samples on a 51-ppm-depth row), and in-house tracks every face (0 ↔ 0, finite
 (fit-choice face + depsig family) per Case‑5 (d) of
 [`inhouse/docs/iterations/sme50_discrepancy_cases.md`](sme50_discrepancy_cases.md). Provenance:
 [`tests/agent/probes/tat_replay_saved_constants.py`](../../../tests/agent/probes/tat_replay_saved_constants.py); evidence
-`runs/tec_chain_sme50_20261029/comparison/tat_replay/tat_replay_20261103.txt`.
+`runs/analysis/tec_chain_sme50_20261029/comparison/tat_replay/tat_replay_20261103.txt`.
 
 ### 5.3 Odd‑Evn — zero‑side cells are C++ stale state (measured) (see §6.2)
 
@@ -717,12 +717,12 @@ residual — see report", consistent with the *not‑ported* gate disposition.
 
 # tables + comparison
 ./.venv/bin/python inhouse/batch_stats_csv.py \
-  --workdir runs/tec_chain_sme50_20261029/inhouse --cache <shared MAST product cache> \
-  -o runs/tec_chain_sme50_20261029/comparison/inhouse_50_stats.csv
+  --workdir runs/analysis/tec_chain_sme50_20261029/inhouse --cache <shared MAST product cache> \
+  -o runs/analysis/tec_chain_sme50_20261029/comparison/inhouse_50_stats.csv
 ./.venv/bin/python inhouse/tec_stats_table.py \
-  --tec-workdir runs/tec_chain_sme50_20261029/tec \
+  --tec-workdir runs/analysis/tec_chain_sme50_20261029/tec \
   --csv data/tec_run_sample-spoc-s14s86-from-tev_10-28-2026_0955.csv \
-  --out runs/tec_chain_sme50_20261029/comparison/tec_stats_50.csv
+  --out runs/analysis/tec_chain_sme50_20261029/comparison/tec_stats_50.csv
 ./.venv/bin/python tests/agent/parity/compare_inhouse_tec_stats.py \
   --inhouse /tmp/opencode/sme_batch/inhouse_50_stats.csv \
   --tec /tmp/opencode/sme_batch/tec_stats_50.csv

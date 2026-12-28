@@ -15,7 +15,7 @@ Run inputs (per TCE, shared across its planets):
                (the run XML both pipelines consume)
   * run DVT : same basename with _dvt.fits, fetched from MAST (2 retries);
                on miss the next-lower-numbered run XML's DVT is tried
-Outputs: runs/inhouse_1k_s14_86_dvt_2026-11-08/per-target-results/
+Outputs: runs/archive/inhouse_1k_s14_86_dvt_2026-11-08/per-target-results/
          <tic16>_S14-86_2min/dvt_<tic16>_p<pn>_{alt,med}.{pdf,stats.json}
          + dvt_..._timing.json
 

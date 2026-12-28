@@ -31,7 +31,7 @@ the SME decisions are made.
 
 Official 2026-11-02 round on the 50-row SME batch (S14–86 federate, 2-min, DV 00971;
 inputs `data/tec_run_sample-spoc-s14s86-from-tev_10-28-2026_0955.csv`; durable
-evidence `runs/tec_chain_sme50_20261029/{inhouse,tec,comparison}/`):
+evidence `runs/analysis/tec_chain_sme50_20261029/{inhouse,tec,comparison}/`):
 
 | Outcome | Rows | Note |
 |---|---|---|
@@ -69,7 +69,7 @@ The flux conditioning is provably identical to the TEC fit inputs (element-wise
 In-house **7.3 s** per TCE (range 3–82 s, nearly flat) vs TEC core **1529 s**
 (range 26–7229 s) — **~128× median speedup**; in-house faster on all 50 rows. The
 speedups are verified bit-identical statistics. Per-row detail:
-`runs/tec_chain_sme50_20261029/comparison/sme50_time_comparison.csv`.
+`runs/analysis/tec_chain_sme50_20261029/comparison/sme50_time_comparison.csv`.
 
 ### 2.5 TEC-side issues documented and reported (not ported)
 

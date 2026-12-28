@@ -37,9 +37,9 @@ with a ``status`` of ``vetted-out`` and empty stat blocks.
 
 Run (after a ``tec_chain_wrapper.py`` batch):
     ./.venv/bin/python inhouse/tec_stats_table.py \
-        --tec-workdir runs/tec_chain_sme50_20261029/tec \
+        --tec-workdir runs/analysis/tec_chain_sme50_20261029/tec \
         --csv data/tec_run_sample-spoc-s14s86-from-tev_10-28-2026_0955.csv \
-        --out runs/tec_chain_sme50_20261029/comparison/tec_stats_50.csv
+        --out runs/analysis/tec_chain_sme50_20261029/comparison/tec_stats_50.csv
 
 Optionally compare against the in-house table:
         --inhouse stats_csv_from_sme_batch
@@ -68,7 +68,7 @@ CSV_HEADER_COMMENT = """# ======================================================
 # (sme50_full_comparison.txt).
 #
 # Source: the per-job C++ stat rows written by the TEC chain (2026-10-29
-# run) into its job dirs under runs/tec_chain_sme50_20261029/tec/<row>/:
+# run) into its job dirs under runs/analysis/tec_chain_sme50_20261029/tec/<row>/:
 #   spoc_modshift_<file>.txt      -- ALT page (iteration 2)
 #   spoc_modshift_med_<file>.txt  -- MED page (iteration 1)
 # Values are taken at full source precision.  The four difference
@@ -78,9 +78,9 @@ CSV_HEADER_COMMENT = """# ======================================================
 # generated_by  : inhouse/tec_stats_table.py (moved from
 #                 inhouse/tec_stats_table.py, 2026-11-02)
 # regenerate    : ./.venv/bin/python inhouse/tec_stats_table.py \\
-#                     --tec-workdir runs/tec_chain_sme50_20261029/tec \\
+#                     --tec-workdir runs/analysis/tec_chain_sme50_20261029/tec \\
 #                     --csv data/tec_run_sample-spoc-s14s86-from-tev_10-28-2026_0955.csv \\
-#                     --out runs/tec_chain_sme50_20261029/comparison/tec_stats_50.csv
+#                     --out runs/analysis/tec_chain_sme50_20261029/comparison/tec_stats_50.csv
 # n_rows        : 50 (47 ok; 3 vetted-out by TEC flux triage -- empty stat
 #                 blocks, verdict in the flux_triage column)
 #

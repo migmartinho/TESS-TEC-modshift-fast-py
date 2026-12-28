@@ -82,7 +82,7 @@ Related history (unchanged, in `runs/archive/`):
 |---|---|
 | `tier1_flat_audit.py` | audits the "flat" (zero-depth) verdict rows of the 1k run |
 | `tier1_gate_decompose.py` | decomposes the 34 Tier-1 gate-conflict rows into their stored inputs + buckets (2026‑11‑09, report-only) |
-| `tier1_gate_tecref8_compare.py` | adjudicates those conflicts against an 8-row TEC reference chain run (output in `runs/tier1_gate_tecref_20261109/`) |
+| `tier1_gate_tecref8_compare.py` | adjudicates those conflicts against an 8-row TEC reference chain run (output in `runs/archive/tier1_gate_tecref_20261109/`) |
 | `onek_tier_crosscheck.py` | cross-checks our tiering vs the production `fail_flags_descr` over the 1k run |
 
 ### `sme50/` — SME-50 batch reporting tools (one-shot)

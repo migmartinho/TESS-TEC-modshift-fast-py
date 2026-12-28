@@ -4,7 +4,7 @@
 Combines the two existing 1k figure sets in one:
 
 * the *full-histogram* style of
-  ``runs/relerror_1k_tevmit_20261109/figures/onek_tevmit_fullprec_relerror_onlyrel_*.png``
+  ``runs/analysis/relerror_1k_tevmit_20261109/figures/onek_tevmit_fullprec_relerror_onlyrel_*.png``
   (generator ``inhouse/relerror_report.py``): fine relative-error
   distributions on the shared log-ish bin edges (−inf … inf), bins colored
   green ≤1 % / amber ≤10 % / red >10 %, every non-empty bin count-labeled,

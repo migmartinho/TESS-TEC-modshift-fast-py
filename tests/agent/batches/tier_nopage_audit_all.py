@@ -5,7 +5,7 @@ Extends the 5-row Tier-1 audit (tier1_flat_audit.py) to EVERY no-page row in
 all four sampled sets (Tier 1 / Tier 2 / Tier 3 / Flux Triage no-pass).
 
 Question answered per row: does the saved batch flux (the exact input our
-driver consumed -- runs/inhouse_1k_s14_86_2026-11-05/<dir>/lc_*.npy) carry a
+driver consumed -- runs/archive/inhouse_1k_s14_86_2026-11-05/<dir>/lc_*.npy) carry a
 real, recurrent in-transit dip at the SPOC TCE geometry, or is the flat/no-
 signal verdict consistent with a signal-less flux?
 
@@ -28,7 +28,7 @@ Classification:
   MARGINAL      some transits with z>=2 but no STRONG
   NO-SIGNAL     otherwise (or a solid feature clearly off the TCE geometry)
 
-Output: runs/inhouse_1k_s14_86_2026-11-05/nopage_audit_20261108.csv +
+Output: runs/archive/inhouse_1k_s14_86_2026-11-05/nopage_audit_20261108.csv +
 a per-set summary table (which sets need a deeper fitting-level audit).
 """
 

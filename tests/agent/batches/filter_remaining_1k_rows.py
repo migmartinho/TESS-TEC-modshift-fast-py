@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """Build the "remaining rows" CSV for the post-restart 1000-TCE re-run (2026-11-06).
 
-The full 1000-TCE pass (``runs/inhouse_1k_s14_86_2026-11-05``) was killed by a
+The full 1000-TCE pass (``runs/archive/inhouse_1k_s14_86_2026-11-05``) was killed by a
 server restart before writing its final ``summary.json`` /
 ``modshift_stats.csv``.  Per the established multi-launch practice (and the
 front-door README's "Stopping & re-running" note), the in-house wrapper
@@ -30,7 +30,7 @@ Usage (from the repo root):
 
   ./.venv/bin/python tests/agent/batches/filter_remaining_1k_rows.py \
       --src  data/tess-spoc-2min-tces_sample-1k_uniform-sampling-250-per-set_11-3-2026_1517.csv \
-      --workdir runs/inhouse_1k_s14_86_2026-11-05 \
+      --workdir runs/archive/inhouse_1k_s14_86_2026-11-05 \
       -o     data/remaining_1k_after_restart_20261106.csv
 """
 

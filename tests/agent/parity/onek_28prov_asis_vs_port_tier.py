@@ -23,7 +23,7 @@ these pass-test flags onto the `spoc_modshift_*.txt` rows (`code/modshift.cpp`
 `main()` terminal output + `code/modshift_test.py` L576-626 flags: trailing
 6 flag columns + 2 albedo columns; 27 whitespace tokens per row).
 Port-side flags are read off the `port_tokens` column of
-`runs/sme_family39_20261114/tier_change_39.csv` (the port's own modshift
+`runs/analysis/sme_family39_20261114/tier_change_39.csv` (the port's own modshift
 verdicts).  Context (non-modshift) tokens come from the same SPOC TCE
 products on every side; where present they are identical on both sides of a
 row (the `context` column) and are held constant in both waterfalls — the

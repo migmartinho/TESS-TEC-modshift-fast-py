@@ -69,7 +69,7 @@ counts):
   / 217 remapped onto <=1 % / (1, 10] % / >10 %).
 
 Outputs (git-ignored ``runs/`` disk artifacts in
-``runs/relerror_1k_tevmit_20261109/``):
+``runs/analysis/relerror_1k_tevmit_20261109/``):
 * ``figures/onek_tevmit_fullprec_relerror_magstep_<Stat>_<alt|med>.png``
   (30).
 

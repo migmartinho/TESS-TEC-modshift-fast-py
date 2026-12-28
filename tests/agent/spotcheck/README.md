@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """1k spot-check: re-run 12 S14-86 TCEs on current main (2026-11-23) and compare
-against (a) the recorded 2026-11-08 1k run (`runs/inhouse_1k_s14_86_dvt_2026-11-08`)
-and (b) the 1k vs-TEC baseline (`runs/relerror_1k_tevmit_20261109/`)
+against (a) the recorded 2026-11-08 1k run (`runs/archive/inhouse_1k_s14_86_dvt_2026-11-08`)
+and (b) the 1k vs-TEC baseline (`runs/analysis/relerror_1k_tevmit_20261109/`)
 
 Purpose
 -------
@@ -35,7 +35,7 @@ How to reproduce
     # and run the batch wrapper (4 workers, 10% core headroom kept):
     .venv/bin/python inhouse/inhouse_page_wrapper.py \
         --csv <spot-12-csv> \
-        --workdir runs/spotcheck_1k_revalidate_20261123 \
+        --workdir runs/test/spotcheck_1k_revalidate_20261123 \
         --cache-dir /tmp/opencode/spotcheck1k_cache \
         --xml-dir /nobackupp19/msaragoc/work_dir/Kepler-TESS_exoplanet/data/FITS_files/TESS/spoc_2min/dv/xml_files/sector_runs/multi-sector/multisector_s0014-s0086 \
         --label spotcheck-1k --nproc 4 --timeout-s 3600 --retries 2

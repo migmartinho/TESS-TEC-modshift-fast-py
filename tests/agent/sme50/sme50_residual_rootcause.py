@@ -26,11 +26,11 @@ per-row classification table (CSV + printed) that the SME report can embed.
 Usage::
 
     ./.venv/bin/python tests/agent/sme50/sme50_residual_rootcause.py \
-        --tec-workdir runs/tec_chain_sme50_20261029/tec \
-        --inhouse-workdir runs/tec_chain_sme50_20261029/inhouse \
-        --comparison runs/tec_chain_sme50_20261029/comparison/sme50_full_comparison.txt \
+        --tec-workdir runs/analysis/tec_chain_sme50_20261029/tec \
+        --inhouse-workdir runs/analysis/tec_chain_sme50_20261029/inhouse \
+        --comparison runs/analysis/tec_chain_sme50_20261029/comparison/sme50_full_comparison.txt \
         --batch-csv data/tec_run_sample-spoc-s14s86-from-tev_10-28-2026_0955.csv \
-        --out runs/tec_chain_sme50_20261029/comparison/sme50_residual_rootcause.csv
+        --out runs/analysis/tec_chain_sme50_20261029/comparison/sme50_residual_rootcause.csv
 """
 from __future__ import annotations
 
@@ -178,11 +178,11 @@ CSV_HEADER_COMMENT = """# ======================================================
 # generated_by : tests/agent/sme50/sme50_residual_rootcause.py (moved from
 #                tests/agent/sme50/sme50_residual_rootcause.py, 2026-11-02)
 # regenerate   : ./.venv/bin/python tests/agent/sme50/sme50_residual_rootcause.py \\
-#                    --tec-workdir runs/tec_chain_sme50_20261029/tec \\
-#                    --inhouse-workdir runs/tec_chain_sme50_20261029/inhouse \\
-#                    --comparison runs/tec_chain_sme50_20261029/comparison/sme50_full_comparison.txt \\
+#                    --tec-workdir runs/analysis/tec_chain_sme50_20261029/tec \\
+#                    --inhouse-workdir runs/analysis/tec_chain_sme50_20261029/inhouse \\
+#                    --comparison runs/analysis/tec_chain_sme50_20261029/comparison/sme50_full_comparison.txt \\
 #                    --batch-csv data/tec_run_sample-spoc-s14s86-from-tev_10-28-2026_0955.csv \\
-#                    --out runs/tec_chain_sme50_20261029/comparison/sme50_residual_rootcause.csv
+#                    --out runs/analysis/tec_chain_sme50_20261029/comparison/sme50_residual_rootcause.csv
 #
 # Columns:
 #   tic             : TIC ID, zero-padded to 16 digits

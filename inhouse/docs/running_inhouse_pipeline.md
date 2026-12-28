@@ -21,7 +21,7 @@ chain (no gather / resample / SES / flux triage / federation, no C++
 > The 6 rows that hit the driver's per-job wall timeout completed in the
 > **same pass** by re-running exactly the failed rows (logs
 > `workdir_midtifix_pending1.log` / `pending5.log`). Durable in-house
-> artifacts live at `runs/tec_chain_sme50_20261029/inhouse/` (see that
+> artifacts live at `runs/analysis/tec_chain_sme50_20261029/inhouse/` (see that
 > directory's README); full reproduction steps in
 > [`inhouse/docs/iterations/sme50_modshift_parity_report.md`](iterations/sme50_modshift_parity_report.md) §9.
 
@@ -202,7 +202,7 @@ no‑page, `status: declined`, counted in `n_declined`); `1` some job failed
 exactly the failed rows in the same pass, keep the re-run logs with the run's
 artifacts, and use the re-run completion times — not the timeout — for any
 per-row timing analysis (see the `workdir_midtifix_*` logs in
-`runs/tec_chain_sme50_20261029/inhouse/`).
+`runs/analysis/tec_chain_sme50_20261029/inhouse/`).
 
 ### 3a. Prefetch the MAST products first (recommended for large / multi-sector batches)
 
@@ -349,15 +349,15 @@ workdir/
 
   ```bash
   uv run python inhouse/batch_stats_csv.py \
-      --workdir runs/tec_chain_sme50_20261029/inhouse \
+      --workdir runs/analysis/tec_chain_sme50_20261029/inhouse \
       --cache <shared MAST product cache> \
-      -o  runs/tec_chain_sme50_20261029/comparison/inhouse_50_stats.csv
+      -o  runs/analysis/tec_chain_sme50_20261029/comparison/inhouse_50_stats.csv
   ```
 
-- **Official batch layout:** `runs/tec_chain_sme50_20261029/` —
+- **Official batch layout:** `runs/analysis/tec_chain_sme50_20261029/` —
   [`inhouse/`](../) (45 job dirs + `summary.json` + persisted driver logs),
   `tec/` (the TEC chain), `comparison/` (cross-pipeline deliverables).
-  See `runs/tec_chain_sme50_20261029/README.md`.
+  See `runs/analysis/tec_chain_sme50_20261029/README.md`.
 
 ## 5. Performance (headline)
 
@@ -369,7 +369,7 @@ Official parity report, warm MAST cache, same SPOC products:
 | per observed sector | 0.9 s | 123 s | — |
 
 Per-row detail (one run per pipeline per row, all columns described in the
-CSV header): `runs/tec_chain_sme50_20261029/comparison/sme50_time_comparison.csv`.
+CSV header): `runs/analysis/tec_chain_sme50_20261029/comparison/sme50_time_comparison.csv`.
 Why the gap exists (architecture, not Python-vs-C++):
 [`inhouse/docs/iterations/speed_inhouse_vs_tec.md`](iterations/speed_inhouse_vs_tec.md). The heavy, serial TEC
 part is the `ses_mes` step (133–591 s uncontended) —
