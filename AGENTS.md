@@ -66,6 +66,19 @@ When writing logic or evaluating signals, prioritize the following:
   tally; average wall time per TCE; failure counts per category; one row per
   TCE) via `inhouse/modshift_run_report.py`.  `summary.json` remains the
   authoritative record; pre‑2026‑11‑24 run folders are untouched.
+ - **Slim `summary.md` + `jobs.csv` (2026‑12‑28, `feat-jobs-csv-report-20261228`):**
+   population-scale runs made the old one‑row‑per‑TCE table unrenderable
+   (S14‑S86: 19.7k lines / 2.5 MB). `summary.md` now keeps only the triage
+   rows (declined/errored TCEs full; ok‑with‑note summarized by note
+   signature; no‑note count) and the **complete one‑row‑per‑TCE listing is
+   `jobs.csv`** next to it (`#`‑metadata header + `TIC, planet, run, mode,
+   status, wall_s, output_dir, n_pages, resumed_from_disk, note`), both via
+   `inhouse/modshift_run_report.py`.  Same change fixed a `--resume` bug:
+   `_resume_result_from_disk` used to pre‑populate a re‑run job's `pages`
+   list, double‑listing the alt page for jobs interrupted between alt and
+   med (5 jobs × 2 runs; repaired in place with `.bak-pagesfix-20261228`
+   backups, S14‑S86 n_pages 38,647→38,642 = PDF count on disk). Regression:
+   `tests/agent/testing/test_resume_pages_sideeffect.py`.
 - **`run.config.yaml` CLI provenance (2026‑11‑30, `fix-runcfg-cli-inputs-20261130`):**
   the run-level snapshot now embeds the invocation (`nproc`, `mode`,
   `local_only`, `retries`, `timeout_s`, CSV, workdir/cache-dir/extra dirs) in

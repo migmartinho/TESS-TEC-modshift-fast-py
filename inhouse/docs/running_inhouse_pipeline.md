@@ -303,8 +303,12 @@ workdir/
   by **target** and by **TCE** (ok / declined / failed), the **average
   processing time per TCE** (and the ok-TCEs-only average), **failure counts
   per category** (decline reasons; setup-error categories with the affected
-  TICS), and a one-row-per-TCE table (status, wall time, output dir, note).
-  It is a convenience view — `summary.json` remains the authoritative record.
+  TICS), and the Jobs section (declined/errored TCEs as full rows; ok TCEs
+  with a note summarized by note signature; no-note ok count).  The
+  **complete one-row-per-TCE listing** (status, wall time, output dir, note)
+  is the companion **`jobs.csv`** in the same folder (with the project's
+  `#`-metadata CSV header).  Both are convenience views — `summary.json`
+  remains the authoritative record.
 - `summary.json` records **per job**: the data sectors used, seed XML path +
   SPOC `pipelineTaskId` + **dvnum** (+ the `dvnum-stale` / `dvnum-upgraded`
   F2 note when it fired), the run **DVT** choice (path, name/dvnum) —

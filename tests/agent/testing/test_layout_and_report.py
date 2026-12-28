@@ -12,8 +12,10 @@ Locks the two owner-feedback items implemented in
    next to ``summary.json``: setup (run name + path, CSV path, start /
    wall time, host, nproc, git commit, config), target- AND TCE-level
    ok/declined/failed tally, average processing time per TCE, failure
-   counts per category (decline reasons + error categories), and a
-   one-row-per-TCE table.
+   counts per category (decline reasons + error categories), and the Jobs
+   section (declined/errored TCEs as full rows; ok TCEs with a note
+   summarized by note signature; the complete one-row-per-TCE listing in
+   the companion ``jobs.csv`` with the project's ``#``-metadata header).
 
 All offline; the engine driver is not run.
 
@@ -155,12 +157,19 @@ check("REPORT: failure section counts the decline by reason",
       "**1** -- flat/zero-depth model" in md)
 check("REPORT: failure section categorises the seed-XML error (with TICS)",
       "seed DV XML unresolvable" in md and "-- 105734821" in md)
-check("REPORT: jobs table has one row per TCE with status + output dir",
-      md.count("| 2min |") == 4 and "targets/64214215_S55-82_2min" in md and
+check("REPORT: attention table lists declined + errored TCEs (full rows only)",
+      md.count("| 2min |") == 2 and "targets/105734821_S14-86_2min" in md and
       "| declined |" in md and "| error |" in md)
-check("REPORT: ok note = page count, declined note = reason, error note = err",
-      "2 page(s)" in md and "declined: flat/zero-depth" in md
+check("REPORT: declined note = reason, error note = error text",
+      "declined: flat/zero-depth" in md
       and "ERROR: setup/download failed: no DV XML" in md)
+check("REPORT: ok TCEs carry no full rows in summary.md",
+      "targets/64214215_S55-82_2min" not in md)
+check("REPORT: no-note ok TCEs are counted (2 here)",
+      "ok TCEs with no note: **2**" in md)
+check("REPORT: full per-TCE listing is pointed at the companion jobs.csv",
+      "Complete one-row-per-TCE listing (all 4 TCEs" in md
+      and "jobs.csv" in md)
 
 # dirty git -> flagged
 md_dirty = rr.render_run_report(syn_results, {**syn_meta,
@@ -225,7 +234,49 @@ md_note = rr.render_run_report([r2], None, note="backfilled 2026-11-25")
 check("REPORT: optional operator note renders under the header",
       "> **Note:** backfilled 2026-11-25" in md_note)
 
-# write path
+# ok TCE whose med page declined -> one note-signature line in the Jobs
+# section (the TCE itself is "ok": the alt page was still produced)
+r_okpdecl = {"tic": "654818096", "planet": 1, "run": "6", "mode": "2min",
+             "status": "ok", "wall_s": 4.0,
+             "out_dir": "/x/targets/0000654818096_S6_2min",
+             "pages": ["/x/targets/0000654818096_S6_2min/p1_alt.pdf"],
+             "page_status": {"alt": "ok", "med": "declined"},
+             "page_reasons": {"med": "flat/zero-depth model: no in-transit "
+                                     "signal; modshift statistics are undefined"}}
+mmd5 = rr.render_run_report([r_okpdecl], None)
+check("REPORT: ok-with-note TCEs are summarized by note signature",
+      "- **1** -- med declined" in mmd5
+      and "ok TCEs with no note: **0**" in mmd5
+      and "targets/0000654818096_S6_2min" not in mmd5)
+
+# ok TCE with a DEGENERATE red flag (needs a real stats file on disk) ->
+# the flagged cells appear in the signature (e.g. Sec-Ter, Sec-Pos)
+wd_deg = tempfile.mkdtemp(prefix="degstats_")
+try:
+    stats_path = os.path.join(wd_deg, "p1_alt.stats.json")
+    with open(stats_path, "w") as fh:
+        json.dump({"flags": {"Sec-Ter": True, "Sec-Pos": True},
+                   "stats": {"na_sigter": True, "na_sigpos": True}}, fh)
+    r_okdeg = dict(r_okpdecl, tic="77777777",
+                   page_status={"alt": "ok", "med": "ok"}, page_reasons=None,
+                   pages=[os.path.join(wd_deg, "p1_alt.pdf"),
+                          os.path.join(wd_deg, "p1_med.pdf")],
+                   stats={"alt": stats_path, "med": os.path.join(wd_deg, "p1_med.stats.json")})
+    mmd6 = rr.render_run_report([r_okdeg], None)
+    check("REPORT: degenerate red flags summarized with the flagged cells",
+          "- **1** -- alt: Sec-Ter, Sec-Pos flagged (degenerate: partner not "
+          "found)" in mmd6)
+finally:
+    shutil.rmtree(wd_deg, ignore_errors=True)
+
+# a duplicated pages entry (the --resume bookkeeping noise) counts once
+r_dup = dict(r_okpdecl, pages=["/x/targets/0000654818096_S6_2min/p1_alt.pdf",
+                               "/x/targets/0000654818096_S6_2min/p1_alt.pdf"])
+mmd7 = rr.render_run_report([r_dup], None)
+check("REPORT: duplicated pages entries count as one page (dedupe)",
+      "Pages produced: **1**" in mmd7)
+
+# write path (summary.md + the jobs.csv companion)
 wd2 = tempfile.mkdtemp(prefix="rpt_")
 try:
     p = rr.write_run_report(wd2, syn_results, syn_meta)
@@ -235,6 +286,45 @@ try:
         check("REPORT: written file == rendered text",
               fh.read() == rr.render_run_report(syn_results, syn_meta,
                                                 workdir=wd2))
+
+    p_csv = rr.write_jobs_csv(wd2, syn_results, syn_meta)
+    check("REPORT: write_jobs_csv creates <workdir>/jobs.csv",
+          os.path.basename(p_csv) == "jobs.csv" and os.path.isfile(p_csv),
+          p_csv)
+    with open(p_csv) as fh:
+        raw = fh.read()
+    meta = []
+    for line in raw.splitlines():
+        if not line.strip():
+            break
+        meta.append(line)
+    check("REPORT: jobs.csv header: every metadata line starts with '#'",
+          len(meta) >= 6 and all(l.startswith("#") for l in meta),
+          meta[:3])
+    check("REPORT: jobs.csv header names the script, the run and the columns",
+          any("inhouse/modshift_run_report.py" in l for l in meta)
+          and any("# run: my_run" in l for l in meta)
+          and sum(1 for l in meta if l.startswith("#   ")) == 10)
+    data = raw.split("\n\n", 1)[1]
+    rows = list(_csv.reader(data.splitlines()))
+    check("REPORT: jobs.csv column order TIC..note",
+          rows[0] == ["TIC", "planet", "run", "mode", "status", "wall_s",
+                      "output_dir", "n_pages", "resumed_from_disk", "note"])
+    body = rows[1:]
+    check("REPORT: jobs.csv has one row per TCE (4 synthetic jobs)",
+          len(body) == 4, body)
+    check("REPORT: jobs.csv rows carry status + relative output dir",
+          {r[4] for r in body} == {"ok", "declined", "error"}
+          and all("targets/" in r[6] for r in body))
+    check("REPORT: jobs.csv ok note = page count; declined = FULL reason"
+          " (no 90-char cut)",
+          any(r[9] == "2 page(s)" for r in body)
+          and any(r[9] == ("declined: flat/zero-depth model: no in-transit "
+                           "signal; modshift statistics are undefined (...)")
+                  for r in body))
+    check("REPORT: jobs.csv error note = full error text",
+          any(r[9].startswith("ERROR: setup/download failed: no DV XML")
+              for r in body))
 finally:
     shutil.rmtree(wd2, ignore_errors=True)
 
@@ -299,7 +389,9 @@ try:
         check("E2E: report has setup / tally / timing / failures / jobs",
               all(h in text for h in ("## Setup", "## Tally",
                                       "## Processing time", "## Failures",
-                                      "## Jobs (one row per TCE)")))
+                                      "## Jobs",
+                                      "### Declined / errored TCEs",
+                                      "jobs.csv")))
         check("E2E: report names the run dir + the CSV actually used",
               ("-- run_out" in text or "# Modshift batch run -- run_out" in text)
               and csv_path in text)

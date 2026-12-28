@@ -7,13 +7,17 @@ For every (tic, planet) task in the source CSV it asks
 resume) to classify the job as COMPLETE (skip, re-derived from disk) or
 INCOMPLETE (re-run).  We then assert:
 
-- exactly 4 jobs are INCOMPLETE -- the 3 one-page jobs whose sibling lacks
-  both a .pdf and a .declined.json, plus the 1 never-started TCE
-  (281461138-p3, which has no folder at all);
+- exactly 3 jobs are INCOMPLETE -- the 3 one-page jobs whose sibling lacks
+  both a .pdf and a .declined.json;
 - every COMPLETE job is re-derived with the correct status
   (ok when >=1 page, declined otherwise) and the right per-page reasons;
 - no COMPLETE job is mis-labelled, and no INCOMPLETE job has a page it
   would need to keep.
+
+Historical note (2026-12-28): the run was COMPLETED on 2026-11-30 by the
+``--resume`` relaunch itself (the 4th job of the then-interrupted set,
+281461138-p3, was re-run and paged), so the expectation moved from 4 to 3
+incomplete -- the disk state this test reads is now the completed run's.
 
 This does NOT launch the driver / write anything; it is read-only.
 """
@@ -73,12 +77,11 @@ def main() -> int:
         for w in wrong:
             print("   " + w)
 
-    expected_missing = {"0000000281461138 p3"}
     have_set = {"%s p%d" % c for c in incomplete}
     expected = {"0000000061965938 p2", "0000000144495867 p3",
-                "0000000209405585 p2", "0000000281461138 p3"}
+                "0000000209405585 p2"}
     print("expected run set : %s" % sorted(expected))
-    ok = (len(incomplete) == 4 and have_set == expected and not wrong)
+    ok = (len(incomplete) == 3 and have_set == expected and not wrong)
     n_ok = sum(1 for c in complete if c[2] == "ok")
     n_decl = sum(1 for c in complete if c[2] == "declined")
     print("complete: %d ok / %d declined" % (n_ok, n_decl))

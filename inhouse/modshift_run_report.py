@@ -19,23 +19,35 @@ report is the first thing an operator should read after a batch:
    their ``declined.json`` reason, and errored jobs grouped by setup
    category (seed-XML / run-DVT resolution, timeout, worker exception,
    driver failure, other);
-5. **Jobs** — one row per TCE (status, wall time, output directory
-   relative to the run dir, and a short note: pages / decline reason /
-   error / degenerate red flags — a difference cell flagged although its
-   partner significance was never found (``e.g. Sec-Ter, Sec-Pos flagged
-   (degenerate: partner not found)``).
+5. **Jobs** — the rows an operator triages: every **declined / errored**
+   TCE as a full row (status, wall time, output directory relative to the
+   run dir, note), the **ok TCEs that carry a note** (a sibling page
+   declined, or a degenerate red flag — a difference cell flagged although
+   its partner significance was never found, e.g. ``Sec-Ter, Sec-Pos
+   flagged (degenerate: partner not found)``) summarized by note
+   signature, and the no-note ok count.  For population-scale runs the
+   full one-row-per-TCE table would make ``summary.md`` unrenderable (the
+   1k S14-S86 run: 19,521 rows / 2.5 MB), so the **complete listing is the
+   companion ``jobs.csv``** (written next to ``summary.md`` by
+   ``write_jobs_csv``): one row per TCE with status, wall time, output
+   dir, page count and note, under the project's ``#``-metadata CSV
+   header.
 
 Standard library only; the inputs are the batch's ``results`` and
 ``run_meta`` dicts exactly as written into ``summary.json``.
 """
 from __future__ import annotations
 
+import csv
+import io
 import json
 import os
 import statistics
-from typing import Any, Dict, List, Mapping, Optional, Sequence
+from datetime import datetime, timezone
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 REPORT_NAME = "summary.md"
+JOBS_CSV_NAME = "jobs.csv"
 
 
 def _err_cat(error: str) -> str:
@@ -117,6 +129,83 @@ def _degenerate_flags(stats_json_path: str) -> List[str]:
     return out
 
 
+def _unique_pages(result: Mapping[str, Any]) -> List[str]:
+    """A job's page paths, deduplicated (first-seen order preserved).
+
+    Parameters
+    ----------
+    result : mapping
+        A per-job result dict (``pages`` optional).
+
+    Returns
+    -------
+    list of str
+        The unique page paths (a TCE pages at most two, ``alt`` + ``med``,
+        so any repeat is bookkeeping noise, never a third page).
+    """
+    return list(dict.fromkeys(result.get("pages") or []))
+
+
+def _ok_job_note_parts(r: Mapping[str, Any]) -> List[str]:
+    """An ok job's per-page note parts (empty list = no note).
+
+    A part per detrend, in ``alt``, ``med`` order: a declined sibling
+    page (``"med declined"``) or its degenerate red flags (``"alt: Sec-Ter,
+    Sec-Pos flagged (degenerate: partner not found)"``).  The same text is
+    used for the ``summary.md`` note-signature summary and the ``jobs.csv``
+    note column.
+
+    Parameters
+    ----------
+    r : mapping
+        A per-job result dict (``page_status`` / ``stats`` optional).
+
+    Returns
+    -------
+    list of str
+        The note parts (``[]`` when the job carries no note).
+    """
+    ps = r.get("page_status") or {}
+    stats_by_det = r.get("stats") or {}
+    parts: List[str] = []
+    for det in ("alt", "med"):
+        if ps.get(det) == "declined":
+            parts.append("%s declined" % det)
+            continue
+        path = stats_by_det.get(det)
+        if path:
+            deg = _degenerate_flags(path)
+            if deg:
+                parts.append("%s: %s flagged (degenerate: partner not found)"
+                             % (det, ", ".join(deg)))
+    return parts
+
+
+def _job_note(r: Mapping[str, Any]) -> str:
+    """The one-line note for a TCE (the ``jobs.csv`` note column).
+
+    Parameters
+    ----------
+    r : mapping
+        A per-job result dict.
+
+    Returns
+    -------
+    str
+        ok: ``"<n> page(s)``" + note parts; declined: ``"declined: <reason>"``
+        (full reason); anything else: ``"ERROR: <error>"`` (full error).
+    """
+    status = r.get("status")
+    if status == "ok":
+        note = "%d page(s)" % len(_unique_pages(r))
+        for part in _ok_job_note_parts(r):
+            note += "; " + part
+        return note
+    if status == "declined":
+        return "declined: %s" % str(r.get("decline_reason") or "-")
+    return "ERROR: %s" % str(r.get("error") or "-")
+
+
 def render_run_report(results: Sequence[Mapping[str, Any]],
                       run_meta: Optional[Mapping[str, Any]] = None,
                       workdir: Optional[str] = None,
@@ -152,8 +241,11 @@ def render_run_report(results: Sequence[Mapping[str, Any]],
     n_decl = sum(1 for r in results if r.get("status") == "declined")
     n_err = sum(1 for r in results
                 if r.get("status") not in ("ok", "declined"))
-    n_pages = sum(len(r.get("pages", []) or []) for r in results)
-    n_pages_ok = sum(len(r.get("pages", []) or []) for r in results
+    # unique page paths: a TCE has at most two pages (alt + med) by name,
+    # so a repeated path is bookkeeping noise, not a third page (defends
+    # against the --resume side-effect fixed 2026-12-28).
+    n_pages = sum(len(_unique_pages(r)) for r in results)
+    n_pages_ok = sum(len(_unique_pages(r)) for r in results
                      if r.get("status") == "ok")
     n_pages_other = n_pages - n_pages_ok
     n_targets = len({r.get("tic") for r in results if r.get("tic") is not None})
@@ -360,51 +452,75 @@ def render_run_report(results: Sequence[Mapping[str, Any]],
             add("")
 
     # ----------------------------------------------------------------- jobs
-    add("## Jobs (one row per TCE)")
-    add("")
-    add("| TIC | planet | run | mode | status | wall (s) | output dir | note |")
-    add("|---|---|---|---|---|---|---|---|")
+    # summary.md keeps only the rows an operator triages; the complete
+    # one-row-per-TCE listing is the companion jobs.csv (write_jobs_csv) --
+    # a 19,521-row table made summary.md unrenderable for the 1k S14-S86
+    # run (19.7k lines / 2.5 MB, mostly plain-ok rows).
     ordered = sorted(results,
                      key=lambda r: (str(r.get("tic")), str(r.get("run")),
                                     int(r.get("planet", 0) or 0),
                                     r.get("mode", "")))
+    attention = [r for r in ordered if r.get("status") != "ok"]
+    note_sigs: Dict[str, int] = {}
+    n_ok_plain = 0
     for r in ordered:
-        rel = "-"
-        out = r.get("out_dir")
-        if out and workdir:
-            try:
-                rel = os.path.relpath(out, workdir)
-            except ValueError:
-                rel = out
-        ps = r.get("page_status") or {}
-        stats_by_det = r.get("stats") or {}
-        if r.get("status") == "ok":
-            note = "%d page(s)" % len(r.get("pages", []) or [])
-            for det in ("alt", "med"):
-                if ps.get(det) == "declined":
-                    note += "; %s declined" % det
-                    continue
-                deg = _degenerate_flags(
-                    stats_by_det.get(det) or "") if stats_by_det.get(det) \
-                    else []
-                if deg:
-                    note += ("; %s: %s flagged (degenerate: partner not "
-                             "found)" % (det, ", ".join(deg)))
-        elif r.get("status") == "declined":
-            note = "declined: %s" % str(
-                r.get("decline_reason") or "-")[:90]
+        if r.get("status") != "ok":
+            continue
+        parts = _ok_job_note_parts(r)
+        if parts:
+            sig = "; ".join(parts)
+            note_sigs[sig] = note_sigs.get(sig, 0) + 1
         else:
-            note = "ERROR: %s" % str(r.get("error") or "-")[:90]
-        add("| %s | p%s | %s | %s | %s | %s | `%s` | %s |"
-            % (r.get("tic"), r.get("planet"), r.get("run"),
-               r.get("mode", "-"), r.get("status"),
-               r.get("wall_s") if r.get("wall_s") is not None else "-",
-               rel, note))
+            n_ok_plain += 1
+
+    add("## Jobs")
+    add("")
+    add("Complete one-row-per-TCE listing (all %d TCEs: status, wall time,"
+        " output dir, note): `%s` (written next to this file)."
+        % (len(results), JOBS_CSV_NAME))
+    add("")
+    add("### Declined / errored TCEs (full rows -- triage these)")
+    add("")
+    if attention:
+        add("| TIC | planet | run | mode | status | wall (s) | output dir | note |")
+        add("|---|---|---|---|---|---|---|---|")
+        for r in attention:
+            rel = "-"
+            out = r.get("out_dir")
+            if out and workdir:
+                try:
+                    rel = os.path.relpath(out, workdir)
+                except ValueError:
+                    rel = out
+            note = _job_note(r)
+            if r.get("status") != "ok":
+                note = note[:90]
+            add("| %s | p%s | %s | %s | %s | %s | `%s` | %s |"
+                % (r.get("tic"), r.get("planet"), r.get("run"),
+                   r.get("mode", "-"), r.get("status"),
+                   r.get("wall_s") if r.get("wall_s") is not None else "-",
+                   rel, note))
+    else:
+        add("None -- every TCE produced at least one page.")
+    add("")
+    add("### ok TCEs with a note (a sibling page declined, or a degenerate"
+        " red flag)")
+    add("")
+    if note_sigs:
+        for sig, n in sorted(note_sigs.items(), key=lambda kv: (-kv[1], kv[0])):
+            add("- **%d** -- %s" % (n, sig))
+        add("")
+        add("<sub>Per-TCE detail (which cells were flagged, on which page):"
+            " the note column of `%s`.</sub>" % JOBS_CSV_NAME)
+    else:
+        add("None.")
+    add("")
+    add("ok TCEs with no note: **%d**." % n_ok_plain)
     add("")
     add("---")
     add("*Generated by `inhouse/modshift_run_report.py` from the batch's "
-    "results + run manifest; `summary.json` remains the authoritative "
-    "record.*")
+    "results + run manifest; the complete per-TCE listing is in `%s`; "
+    "`summary.json` remains the authoritative record.*" % JOBS_CSV_NAME)
     add("")
     return "\n".join(L) + "\n" if L else ""
 
@@ -436,6 +552,124 @@ def write_run_report(workdir: str,
     abs_wd = os.path.abspath(workdir)
     path = os.path.join(abs_wd, REPORT_NAME)
     text = render_run_report(results, run_meta, workdir=abs_wd, note=note)
+    with open(path, "w") as fh:
+        fh.write(text)
+    return path
+
+
+# jobs.csv columns (name, definition) -- the definition lines also form the
+# file's ``#``-metadata header (project convention: CSV files carry a header
+# with the timestamp, the generating script, parameters, and column
+# definitions, all header lines starting with ``#``).
+JOBS_CSV_COLUMNS: List[Tuple[str, str]] = (
+    ("TIC", "target ID (unpadded, as in the TCE list)"),
+    ("planet", "candidate planet number (1-based; p<planet> on the page)"),
+    ("run", "sector run label (e.g. 14-86; single or multi-sector run)"),
+    ("mode", "SPOC mode (2min / ffi)"),
+    ("status", "ok (>=1 page produced) | declined (no page) | error"),
+    ("wall_s", "wall seconds for the job (blank for --resume jobs re-derived from disk)"),
+    ("output_dir", "job folder relative to the run dir (targets/<tic16>_S<run>_<mode>)"),
+    ("n_pages", "pages produced for the TCE (0-2, unique paths)"),
+    ("resumed_from_disk", "true when the record was re-derived from pre-existing outputs (--resume)"),
+    ("note", "page count + per-page declines + degenerate red-flag notes (see the summary.md legend)"),
+)
+
+
+def render_jobs_csv(results: Sequence[Mapping[str, Any]],
+                    run_meta: Optional[Mapping[str, Any]] = None,
+                    workdir: Optional[str] = None) -> str:
+    """Render the ``jobs.csv`` companion text (the full per-TCE listing).
+
+    Parameters
+    ----------
+    results : sequence of dict
+        The per-job result dicts (``run_one_page`` outputs, any order).
+    run_meta : dict or None
+        The run-level manifest (``summary.json["run"]``); used for the run
+        name in the ``#`` header.
+    workdir : str or None
+        The run workdir, used to relativise job output directories.
+
+    Returns
+    -------
+    str
+        The complete CSV text (``#``-metadata header + one row per TCE,
+        ending in a newline).
+    """
+    name = "(unknown)"
+    inputs = (run_meta or {}).get("inputs", {}) or {}
+    if inputs.get("workdir"):
+        name = os.path.basename(os.path.normpath(inputs["workdir"])) or name
+    elif workdir:
+        name = os.path.basename(os.path.normpath(workdir)) or name
+
+    L: List[str] = []
+    L.append("# %s -- the complete one-row-per-TCE listing for this run"
+             % JOBS_CSV_NAME)
+    L.append("# generated: %s"
+             % datetime.now(timezone.utc).isoformat(timespec="seconds"))
+    L.append("# generated by: inhouse/modshift_run_report.py (write_jobs_csv)")
+    L.append("# run: %s" % name)
+    L.append("# source: the batch's results + run manifest (summary.json "
+             "remains the authoritative record)")
+    L.append("# rows: %d (one per TCE/job)" % len(results))
+    L.append("# columns:")
+    for col, desc in JOBS_CSV_COLUMNS:
+        L.append("#   %s: %s" % (col, desc))
+    L.append("")
+
+    ordered = sorted(results,
+                     key=lambda r: (str(r.get("tic")), str(r.get("run")),
+                                    int(r.get("planet", 0) or 0),
+                                    r.get("mode", "")))
+    buf = io.StringIO()
+    wcsv = csv.writer(buf)
+    wcsv.writerow([col for col, _ in JOBS_CSV_COLUMNS])
+    for r in ordered:
+        out = r.get("out_dir") or ""
+        rel = out
+        if out and workdir:
+            try:
+                rel = os.path.relpath(out, workdir)
+            except ValueError:
+                rel = out
+        wall = r.get("wall_s")
+        wcsv.writerow([
+            r.get("tic"), r.get("planet"), r.get("run"),
+            r.get("mode", "-") or "-", r.get("status"),
+            "" if wall is None else wall,
+            rel,
+            len(_unique_pages(r)),
+            "true" if r.get("resumed_from_disk") else "false",
+            _job_note(r),
+        ])
+    L.append(buf.getvalue().rstrip("\n"))
+    return "\n".join(L) + "\n"
+
+
+def write_jobs_csv(workdir: str,
+                   results: Sequence[Mapping[str, Any]],
+                   run_meta: Optional[Mapping[str, Any]] = None) -> str:
+    """Render and write the listing to ``<workdir>/jobs.csv``.
+
+    Parameters
+    ----------
+    workdir : str
+        The run workdir (created if absent).
+    results : sequence of dict
+        The per-job result dicts.
+    run_meta : dict or None
+        The run-level manifest (``summary.json["run"]``).
+
+    Returns
+    -------
+    str
+        The absolute path of the written listing.
+    """
+    os.makedirs(workdir, exist_ok=True)
+    abs_wd = os.path.abspath(workdir)
+    path = os.path.join(abs_wd, JOBS_CSV_NAME)
+    text = render_jobs_csv(results, run_meta, workdir=abs_wd)
     with open(path, "w") as fh:
         fh.write(text)
     return path
