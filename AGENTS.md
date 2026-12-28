@@ -98,17 +98,27 @@ When writing logic or evaluating signals, prioritize the following:
   "; <det> declined". Statistics unchanged (fits were always independent);
   forward-looking only (no historical `runs/…` touched — e.g. the 9 S105
   "alt-only" jobs will now report `ok` + 1 page + a per-page `med` decline).
-   **Two-level model (clarified 2026‑12‑28):** independence holds at the
-   **page** level (a per-page decline — flat model, no usable fit — never
-   short-circuits the sibling). It does **not** hold at the **conditioning**
-   level: the smoothn/MES input preparation is a single SHARED step both
-   independent pages consume (one DVT → two consumers), and when it declines
-   (the DVT exposes no usable out-of-transit span → smoothn underflow) the
-   job declines before either page is built. That is a shared-INPUT
-   limitation, **not** a page-to-page dependence — each page independently
-   cannot be computed on that input (alt: smoothn needs an OOT band; med:
-   zero OOT pool → FRed = 0 → TEC forces "bad"/r8). The report's per-page
-   column is "not built" (neutral), with a footnote stating exactly this.
+    **Conditioning independence (2026‑12‑28,
+    `feat-independent-page-conditioning-20261228`):** independence now holds
+    at **both** levels. Previously the smoothn/MES input preparation was a
+    single SHARED step: a smoothn underflow (DVT exposes no usable
+    out‑of‑transit span) aborted the whole call, so the med page was
+    “not built” merely because the alt page ran first. Now the two pages'
+    *conditioning* is independent too — the med flux is `1 + LC_DETREND`
+    (needs no out‑of‑transit band) and is always computed, so a smoothn
+    underflow declines **only the alt page** (its own
+    `<alt>.declined.json`) and the med page is still built and evaluated on
+    its own merits. Verified on 159169838‑p2 S14‑S86 (0‑OOT DVT):
+    alt now `declined` (smoothn) + med now **`ok`** (paged; the 0‑OOT med
+    page is the same degenerate class — `tdepth=0`, FRed=0, all‑zero
+    significance, Pri/Pri‑Ter/Pri‑Pos red, “degenerate: partner not
+    found” note — as the 437 pages already paged ok in the S14‑S86 run,
+    so it is paged, not declined). No FRed==0 decline gate was added (it
+    would wrongly flip those 437 ok pages). The report’s per‑page
+    “not built” column is therefore now 0 on healthy inputs and means
+    only “the job errored before this page was built” (infra failure),
+    not a conditioning decline. Statistics for valid pages are unchanged
+    (bit‑identical except ~1e‑11 BLAS thread‑reorder wobble).
 - **`--resume` + `--fits-dir` fix (2026-12-01, `feat-resume-interrupted-batches-20261201`):**
   added `--resume` to the wrapper for recovering an **interrupted batch**:
   re-launch the same `--csv` + `--workdir`; a job whose outputs are already

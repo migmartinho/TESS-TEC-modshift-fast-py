@@ -407,25 +407,44 @@ def _per_visit(file: str, period: float, epoch_reduced: float,
     durat = int(np.ceil(cadPerHr * searchDurationHours))
 
     c = cond_cfg or {}
-    flux_alt, bad_edge = td.detrend_with_smoothn_edgefix(
-        pdc, vd, ootvd, durat,
-        fixEdge=bool(c.get("fix_edge", True)),
-        medfiltScaleFac=int(c.get("median_filter_scale", 10)),
-        gapThreshold=int(c.get("gap_threshold_cadences", 5)),
-        edgeExamWindow=int(c.get("edge_examine_window_cadences", 8)),
-        edgeSig=float(c.get("edge_outlier_sigma", 6.0)),
-        edgeMinCad=int(c.get("edge_min_cadences", 50)),
-        filterCircularShift=int(c.get("smoothing_circular_shift", 20)),
-        edgeResmoothDivisor=float(c.get("edge_resmooth_divisor", 100.0)),
-        debug=False, secNum=secnum)
+    # Independent page conditioning (ratified 2026-12-28): the two pages are
+    # INDEPENDENT -- a decline on the alt page must not prevent the med page
+    # from being built.  The alt conditioning is the smoothn detrend (it needs
+    # a usable out-of-transit band to estimate a smoothing parameter); the med
+    # flux below is 1 + LC_DETREND and needs no such band.  So when smoothn
+    # underflows we decline ONLY the alt page (record the reason, leave
+    # flux_alt None) and still compute flux_med -- the driver then declines
+    # just the alt page and builds the med page on its own merits.  (Previously
+    # the underflow aborted the whole call, so the med page was "not built"
+    # merely because it ran after the alt page -- a dependence the design
+    # rejects.)
+    alt_declined = None
+    try:
+        flux_alt, bad_edge = td.detrend_with_smoothn_edgefix(
+            pdc, vd, ootvd, durat,
+            fixEdge=bool(c.get("fix_edge", True)),
+            medfiltScaleFac=int(c.get("median_filter_scale", 10)),
+            gapThreshold=int(c.get("gap_threshold_cadences", 5)),
+            edgeExamWindow=int(c.get("edge_examine_window_cadences", 8)),
+            edgeSig=float(c.get("edge_outlier_sigma", 6.0)),
+            edgeMinCad=int(c.get("edge_min_cadences", 50)),
+            filterCircularShift=int(c.get("smoothing_circular_shift", 20)),
+            edgeResmoothDivisor=float(c.get("edge_resmooth_divisor", 100.0)),
+            debug=False, secNum=secnum)
+    except td.SmoothnUnderflow as _su:
+        flux_alt = None
+        alt_declined = str(_su)
 
     # iteration 1: modshift_test L416  altDetrend = lc_med_detrend + 1.0
+    # (independent of the alt conditioning above: computed from the DVT's own
+    # LC_DETREND, always available, whether or not smoothn could run)
     flux_med = 1.0 + lc_det
 
     return {
         "time": time, "vd": vd, "flux_med": flux_med, "flux_alt": flux_alt,
         "phi": phi, "half": half, "durat": durat,
         "searchDurationHours": searchDurationHours,
+        "alt_declined": alt_declined,   # None, or the smoothn underflow reason
     }
 
 
@@ -550,7 +569,16 @@ def make_fluxes(dvt_files: str | list[str], period: float, epoch_reduced: float,
         return np.concatenate([parts[i][key] for i in order])
 
     time, vd = cat("time"), cat("vd")
-    flux_med, flux_alt = cat("flux_med"), cat("flux_alt")
+    flux_med = cat("flux_med")
+    # Independent conditioning: if ANY visit's smoothn conditioning declined
+    # (no usable out-of-transit band), the concatenated alt flux cannot be
+    # built -> the alt page declines.  The med flux (1 + LC_DETREND) is always
+    # available and is built independently of the alt conditioning.  (In
+    # practice the underflow is a property of the whole DVT, so it is
+    # all-or-nothing across visits; the any() keeps the logic safe.)
+    alt_declined = next((p["alt_declined"] for p in parts
+                         if p.get("alt_declined")), None)
+    flux_alt = None if alt_declined else cat("flux_alt")
 
     phi = phase_data(time, period, epoch_reduced)
     n_intransit = int(np.sum(vd & (np.abs(phi) < parts[order[0]]["half"])))
@@ -563,17 +591,23 @@ def make_fluxes(dvt_files: str | list[str], period: float, epoch_reduced: float,
               % (float(p["time"][0]), float(p["time"][-1]), len(p["time"]),
                  int(np.sum(p["vd"])), p["durat"], p["searchDurationHours"]))
     for tag, f in (("med (1+LC_DETREND)", flux_med), ("alt (smoothn PDCSAP)", flux_alt)):
+        if f is None:
+            continue
         gv = f[vd & np.isfinite(f)]
         if len(gv):
             print("dvt_fluxes: %-22s median=%.6g  MAD=%.4g"
                   % (tag, float(np.median(gv)),
                      1.4826 * float(np.median(np.abs(gv - np.median(gv))))))
+    if alt_declined:
+        print("dvt_fluxes:   ALT conditioning declined (smoothn underflow) -- "
+              "med page will still be built independently")
     # times arrive in the TEC native reference (BJD-2457000); keep them there
     return {
         "time": time,
         "vd": vd,
         "flux_med": flux_med,
         "flux_alt": flux_alt,
+        "alt_declined": alt_declined,
         "resamp": resamp,
         "n_visits": len(parts),
     }
