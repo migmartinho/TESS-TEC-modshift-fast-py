@@ -36,7 +36,7 @@ is wrong; when equal to the TEC value, the geometry difference is the cause.
 Usage::
 
     .venv/bin/python tests/agent/sme50/sme50_dmm_geometry_probe.py \
-        --tec-workdir runs/tec_chain_sme50_20261029 \
+        --tec-workdir runs/analysis/tec_chain_sme50_20261029 \
         --inhouse-workdir /tmp/opencode/sme_batch/workdir \
         --batch-csv data/tec_run_sample-spoc-s14s86-from-tev_10-28-2026_0955.csv \
         [--only-diff]

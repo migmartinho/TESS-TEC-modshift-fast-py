@@ -50,7 +50,7 @@ def check(label: str, ok: bool, detail: str = "") -> None:
 # ---------------------------------------------------------------------------
 # A real population seed XML (dvnum 971, planet 1) for the wrapper scenarios
 # ---------------------------------------------------------------------------
-XML_DIR = os.path.join(ROOT, "runs/tec_asis_2tce_20261113/jobs",
+XML_DIR = os.path.join(ROOT, "runs/tec/tec_asis_2tce_20261113/jobs",
                        "0000000102161004_p1_S14-86_2min/spoc-data/sector-014-086",
                        "dv-results")
 SEED_XML = os.path.join(XML_DIR,

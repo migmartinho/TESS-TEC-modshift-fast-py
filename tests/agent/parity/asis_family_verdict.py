@@ -16,7 +16,7 @@ production) produced by ``tec_asis_2tce_compare.py`` and classifies each
 Usage
 -----
     ./.venv/bin/python tests/agent/parity/asis_family_verdict.py \
-        --csv runs/tec_asis_flips_20261112/tec_asis_vs_port_vs_prod.csv \
+        --csv runs/tec/tec_asis_flips_20261112/tec_asis_vs_port_vs_prod.csv \
         [--band 0.03]
 """
 from __future__ import annotations

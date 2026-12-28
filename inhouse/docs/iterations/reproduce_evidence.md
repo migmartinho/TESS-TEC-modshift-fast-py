@@ -287,7 +287,7 @@ remaining differences.
 
 ### 10.2 SME‑50 head‑to‑head classification (after the mapping fix)
 
-Tables: `runs/tec_chain_sme50_20261029/comparison/` (in‑house 50‑row
+Tables: `runs/analysis/tec_chain_sme50_20261029/comparison/` (in‑house 50‑row
 table, TEC 50‑row table, full per‑stat diff listing).
 
 **Perfect parity — all 30 stats within tolerance (15‑stat × alt+med):**
@@ -435,7 +435,7 @@ few‑transit signals the two optimizers settle in different local minima.
   [`inhouse/docs/iterations/sme50_modshift_parity_report.md`](sme50_modshift_parity_report.md) §5–§6 (systematic
   DMM‑up/TAT‑down bias in off‑anchor/multi‑dip systems; OE boundary;
   EB‑like multi‑stat clusters; TEC‑degenerate 0.0 stats). Evidence bundle:
-  `runs/tec_chain_sme50_20261029/comparison/` (post‑fix stats tables + full
+  `runs/analysis/tec_chain_sme50_20261029/comparison/` (post‑fix stats tables + full
   comparison; `*_prefitfix.*` snapshots kept for before/after).
 * Artifacts: [`tests/agent/probes/branch_flux_diff.py`](../../../tests/agent/probes/branch_flux_diff.py) (flux‑array diff) and
   [`tests/agent/probes/fit_basin_diff.py`](../../../tests/agent/probes/fit_basin_diff.py) (chain‑vs‑in‑house minimizer
@@ -471,7 +471,7 @@ exposed the C++ internal DO_SHIFT states.
   `441808642` med 1 vs 0.0); total stat diffs 206 -> 183; full parity 18 ->
   21 rows (recovered `187685079 p1`, `198384864 p3`, `298783705 p1`);
   residual 29 -> 26 rows. Comparator outputs:
-  `runs/tec_chain_sme50_20261029/comparison/` (`sme50_full_comparison.txt`
+  `runs/analysis/tec_chain_sme50_20261029/comparison/` (`sme50_full_comparison.txt`
   post-fix, `*(_predmmfix.*` snapshots, post-fix `inhouse_50_stats.csv`; the
   `*_predmmfix.csv` CSVs were also retained in `/tmp/opencode/sme_batch`).
 * **TAT (e.g. `427240420` p1, TEC siglr = 0.0 vs in-house 190): C++ stale
@@ -530,7 +530,7 @@ on it) -- the same values the old `np.sort` produced, the same
 `(up + dn) / 2.0` arithmetic. Bit-identical for ANY band size; the band is
 resource policy, not a parity knob (no config.yaml entry).
 
-E2E (runs/inhouse_1k_s14_86_2026-11-05): `199688420 p1` and `3473481 p2`
+E2E (runs/archive/inhouse_1k_s14_86_2026-11-05): `199688420 p1` and `3473481 p2`
 stats.json (alt+med) byte-identical to pre-fix output (md5 5c3a0b3b...,
 7bf783cd..., 21e1dd15..., f09b380e...); `383648251 p4` -- the former OOM
 TCE -- completes (6264 s) with both pages and zero non-finite stats among the

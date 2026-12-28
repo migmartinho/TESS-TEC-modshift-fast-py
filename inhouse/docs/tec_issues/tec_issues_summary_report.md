@@ -340,7 +340,7 @@ internally consistent stat set on the same flux. Filed per report‑first
 policy; no in‑house or TEC code changed.
 
 Full detail + suggestions: [`inhouse/docs/tec_issues/tec_silent_statrow_void.md`](tec_silent_statrow_void.md);
-adjudication context: `runs/tier1_gate_tecref_20261109/ADJUDICATION_20261109.md`.
+adjudication context: `runs/archive/tier1_gate_tecref_20261109/ADJUDICATION_20261109.md`.
 
 ## Evidence index
 
@@ -351,5 +351,5 @@ adjudication context: `runs/tier1_gate_tecref_20261109/ADJUDICATION_20261109.md`
 - Reproduction scripts: [`tests/agent/`](../../../tests/agent/) (per section above; [`tests/agent/README.md`](../../../tests/agent/README.md)
   carries the provenance list). The instrumented OE‑stale build source:
   [`tests/agent/modshift_dbg.cpp`](../../../tests/agent/modshift_dbg.cpp).
-- Canonical 50‑row numbers: `runs/tec_chain_sme50_20261029/comparison/`
+- Canonical 50‑row numbers: `runs/analysis/tec_chain_sme50_20261029/comparison/`
   (`tec_stats_50.csv`, `inhouse_50_stats.csv`, `sme50_full_comparison.txt`).

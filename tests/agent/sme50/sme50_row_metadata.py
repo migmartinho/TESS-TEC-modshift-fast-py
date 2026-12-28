@@ -18,8 +18,8 @@ Usage::
 
     ./.venv/bin/python tests/agent/sme50/sme50_row_metadata.py \
         --csv data/tec_run_sample-spoc-s14s86-from-tev_10-28-2026_0955.csv \
-        --tec-workdir runs/tec_chain_sme50_20261029/tec \
-        -o runs/tec_chain_sme50_20261029/comparison/sme50_metadata.csv
+        --tec-workdir runs/analysis/tec_chain_sme50_20261029/tec \
+        -o runs/analysis/tec_chain_sme50_20261029/comparison/sme50_metadata.csv
 """
 
 from __future__ import annotations
@@ -47,15 +47,15 @@ CSV_HEADER_COMMENT = """# ======================================================
 #                 tests/agent/sme50/sme50_row_metadata.py, 2026-11-02)
 # regenerate    : ./.venv/bin/python tests/agent/sme50/sme50_row_metadata.py \\
 #                     --csv data/tec_run_sample-spoc-s14s86-from-tev_10-28-2026_0955.csv \\
-#                     --tec-workdir runs/tec_chain_sme50_20261029/tec \\
-#                     -o runs/tec_chain_sme50_20261029/comparison/sme50_metadata.csv
+#                     --tec-workdir runs/analysis/tec_chain_sme50_20261029/tec \\
+#                     -o runs/analysis/tec_chain_sme50_20261029/comparison/sme50_metadata.csv
 #
 # Columns (paths, where present, RELATIVE TO THE CODEBASE ROOT):
 #   uid          : batch row id '<tic>-<planet>-S14-86'
 #   tic16        : TIC ID, zero-padded to 16 digits
 #   planet       : TCE planet number (zero-padded to 2 digits)
 #   jobdir       : TEC chain job dir for the row
-#                  (runs/tec_chain_sme50_20261029/tec/<row>)
+#                  (runs/analysis/tec_chain_sme50_20261029/tec/<row>)
 #   period_d     : DV-TCE transit period (days)
 #   depth_ppm    : DV-TCE transit depth (parts per million)
 #   rp_over_rs   : implied companion/star radius ratio (empty when the

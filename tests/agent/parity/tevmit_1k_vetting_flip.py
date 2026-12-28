@@ -16,7 +16,7 @@ tier-3-dominant.  ``code/rank_tces.py`` L550-551 writes only
 "significant-secondary" (hasSec) verdict is **NOT present in the
 ``fail_flags_descr`` token column** (that column is only populated for Tier 1/2
 rows).  The page badge
-(``runs/tevmit_1k_20261109/tevmit_1k_pages_20261109.csv`` -> ``tier``) carries
+(``runs/analysis/tevmit_1k_20261109/tevmit_1k_pages_20261109.csv`` -> ``tier``) carries
 the real verdict: ``"Tier 3 True False"`` = hasSec (514 pages),
 ``"Tier 3 True True"`` = hasSec+sweetFail (22), ``"Tier 3 False True"`` =
 sweetFail (18), ``Tier 1`` (444), ``Tier 2 <tokens>_`` (rest).  Any count of a
@@ -66,7 +66,7 @@ apples-to-apples: the gate reproduces production's verdicts exactly except
 for those two known production-internal boundary cases.
 
 Read-only against all inputs; writes a per-TCE verdict table to
-``runs/relerror_1k_tevmit_20261109/onek_tevmit_vetting_flips.csv``.
+``runs/analysis/relerror_1k_tevmit_20261109/onek_tevmit_vetting_flips.csv``.
 """
 
 from __future__ import annotations

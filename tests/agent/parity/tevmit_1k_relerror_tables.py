@@ -4,19 +4,19 @@
 The 1k head-to-head (in-house vs **TEV/MIT production** modshift stats over
 the full 1000-row S14-S86 sample) is computed by the existing
 ``inhouse/relerror_report.py`` — the same two-table machinery used for the
-SME-50 head-to-head (``runs/tec_chain_sme50_20261029/comparison/``).  That
+SME-50 head-to-head (``runs/analysis/tec_chain_sme50_20261029/comparison/``).  That
 reporter wants two CSVs, one row per (TIC, planet), with the 15 statistics
 as ``alt_<s>`` / ``med_<s>`` columns; this tool builds exactly those tables
 for the 1k population from the already-extracted artifacts:
 
   * in-house 1k stats  — the per-row ``dvt_*_{alt,med}.stats.json`` under
-    ``runs/inhouse_1k_s14_86_dvt_2026-11-08/per-target-results/
+    ``runs/archive/inhouse_1k_s14_86_dvt_2026-11-08/per-target-results/
     <tic16>_S14-86_2min/``
     (995/1000 rows carry a full alt+med stat set; the 5 flat/No-page rows
     are carried as empty rows with a ``failures`` note, mirroring the SME-50
     convention);
   * production stats   — the extracted TEV/MIT modshift pages
-    ``runs/tevmit_1k_20261109/tevmit_1k_pages_20261109.csv`` (612/1000 rows
+    ``runs/analysis/tevmit_1k_20261109/tevmit_1k_pages_20261109.csv`` (612/1000 rows
     paged, alt+med; values **as printed on the page**, i.e. at page display
     precision);
   * row universe + context — the 1k sample table
@@ -32,7 +32,7 @@ the production table as empty rows so that ``relerror_report.py`` reports
 them as ``no_tec`` cells; the ``status`` column keeps the three
 populations distinct.
 
-Outputs (default outdir ``runs/relerror_1k_tevmit_20261109/``)
+Outputs (default outdir ``runs/analysis/relerror_1k_tevmit_20261109/``)
 --------------------------------------------------------------
 - ``inhouse_1k_stats.csv``   — 1000 rows: tic, planet, sector_run,
   dvt_fits, dv_xml, alt_<15>, med_<15>, failures
@@ -72,12 +72,12 @@ INH_KEYS: Dict[str, str] = {
     "sec_ter": "sigsec_sigter", "sec_pos": "sigsec_sigpos",
     "odd_evn": "sigoe", "dmm": "dmm", "shape": "shape", "tat": "siglr",
 }
-# the 5 documented no-stats rows (runs/inhouse_1k_s14_86_dvt_2026-11-08/
+# the 5 documented no-stats rows (runs/archive/inhouse_1k_s14_86_dvt_2026-11-08/
 # SUMMARY.md, section 3) — notes carried in the `failures` column
 # Notes reworded 2026-11-16 from measured evidence (LC-batch driver logs +
 # folded-npy baseline structure + the shallow-fit controls): the
 # discriminator is dip-vs-baseline contrast (non-transit EB-like structure),
-# not absolute depth.  See runs/relerror_1k_tevmit_20261109/README.md §4.
+# not absolute depth.  See runs/analysis/relerror_1k_tevmit_20261109/README.md §4.
 NO_STATS_NOTES: Dict[Tuple[str, str], str] = {
     ("359677968", "1"): "no stats page: 297 ppm dip on a ~3 %-variable "
                         "baseline; flat on DVT inputs (LC-batch fit clamped "

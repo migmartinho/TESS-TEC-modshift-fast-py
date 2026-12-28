@@ -49,7 +49,7 @@ Validation anchors (built in, always run on every invocation):
     within 0.5 in absolute when the difference is ~0).
   * Header tic/planet must equal the file-name tic/planet.
 
-Output (runs/tevmit_1k_20261109/):
+Output (runs/analysis/tevmit_1k_20261109/):
 
   * tevmit_1k_pages_20261109.csv  -- one row per modshift page extracted
     (file, variant, P, E, 15 stats, tier badge, 1k-set join, in-house

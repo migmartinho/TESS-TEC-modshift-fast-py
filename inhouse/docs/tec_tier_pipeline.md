@@ -235,7 +235,7 @@ otherwise.
 > 3–4σ dips to z≈1 (417646390 p1 read 0.86 that way vs 2.9–4.3 per transit
 > under the probe-faithful window).  All numbers below are post-fix.
 
-**Result** (219 rows; `runs/inhouse_1k_s14_86_2026-11-05/nopage_audit_20261108.csv`):
+**Result** (219 rows; `runs/archive/inhouse_1k_s14_86_2026-11-05/nopage_audit_20261108.csv`):
 
 | set | no-page | STRONG | MARGINAL | NO-SIGNAL | fit-level audit needed? |
 |---|---|---|---|---|---|
@@ -373,12 +373,12 @@ the run XML's `TCE_2`), and 428251130 has no S59 per-sector DVT.
 batch's substitute LC input; on parity-grade inputs the port pages all five
 with sigpri 59–226.**  Extending the same re-run to the *remaining 55*
 Tier-1 no-page rows of the batch (4 MARGINAL + 51 NO-SIGNAL,
-[`tests/agent/batches/tier1_dvt_rerun.py`](../../tests/agent/batches/tier1_dvt_rerun.py), `runs/inhouse_1k_s14_86_2026-11-05/
+[`tests/agent/batches/tier1_dvt_rerun.py`](../../tests/agent/batches/tier1_dvt_rerun.py), `runs/archive/inhouse_1k_s14_86_2026-11-05/
 tier1_dvt_rerun_20261108.csv`) → **all 55 also page on both fluxes
 (sigpri 10–226, depths 10–14 kppm consistent with SPOC) — i.e. 60/60 of
 the batch's no-page Tier-1 rows, and hence 250/250 of the entire Tier-1
 sample, produce pages on parity-grade inputs.**  Artifacts:
-`runs/inhouse_1k_s14_86_2026-11-05/<tic>_S14-86_2min/dvt_run_*.{pdf,
+`runs/archive/inhouse_1k_s14_86_2026-11-05/<tic>_S14-86_2min/dvt_run_*.{pdf,
 stats.json}`; scripts `tests/agent/batches/dvt_retest_anomaly_rows.py` (per-sector
 DVTs) and [`tests/agent/batches/dvt_retest_runlevel.py`](../../tests/agent/batches/dvt_retest_runlevel.py) (canonical run products).
 
@@ -398,7 +398,7 @@ DVTs) and [`tests/agent/batches/dvt_retest_runlevel.py`](../../tests/agent/batch
 3. Tiers 2, 3 and the flux-triage rejection side do **not** show that pattern
    with the corrected metric (on the LC-fallback inputs).
 4. **Full 1k DVT-only parity run (2026-11-09;
-   `runs/inhouse_1k_s14_86_dvt_2026-11-08/`).**  All 1000 rows re-run on
+   `runs/archive/inhouse_1k_s14_86_dvt_2026-11-08/`).**  All 1000 rows re-run on
    run-level DVT FITS + run XML only (no LC fallback anywhere; DVTs
    downloaded temporarily and deleted after use): **995 paged, 5 flat, 0
    infrastructure errors** — Tier 1 250/250, Tier 2 250/250, Tier 3 248/250,

@@ -29,7 +29,7 @@ When writing logic or evaluating signals, prioritize the following:
 ## Current Project Status & TODOs
 - **Status: pre‑deployment parity achieved (2026‑11‑23) — the port is complete
   for the modshift stage.** The 1k S14‑S86 population study
-  (`runs/relerror_1k_tevmit_20261109/`) closed with statistic agreement
+  (`runs/analysis/relerror_1k_tevmit_20261109/`) closed with statistic agreement
   holding on all 612 both‑paged cells (verified against local **and**
   production TEC); the 27‑finding audit
   (`inhouse/docs/port_review_20261119.md`) is closed, and every M‑class
@@ -50,7 +50,7 @@ When writing logic or evaluating signals, prioritize the following:
     `--retries` threading, F9 BLAS/OMP cap (`floor(cores×0.9/nproc)`),
     F10 worker‑exception → per‑job error (batch + summary survive), F22
     `smoothn` matplotlib import moved to `__main__`, F27 `timing_p<nn>.json`.
-- **Re‑validation (2026‑11‑23, `runs/spotcheck_1k_revalidate_20261123/` +
+- **Re‑validation (2026‑11‑23, `runs/test/spotcheck_1k_revalidate_20261123/` +
   `tests/agent/spotcheck/`):** 12 diverse TCEs re‑run on current main with the
   identical 1k inputs — 11 ok / 1 declined / 0 error; statistics reproduced at
   the last‑digit level (0…6e‑10 relative, BLAS thread‑reorder wobble only);
@@ -152,7 +152,7 @@ When writing logic or evaluating signals, prioritize the following:
   **not** replicate the TEC sesMes / flux‑triage vetoes — ratified
   documentation‑only); a handful of fit‑basin TCEs where the two chains'
   trapezoid fits settle seconds apart in To (TEC reference behaviour,
-  quantified in `runs/relerror_1k_tevmit_20261109/`); report‑only items F20
+  quantified in `runs/analysis/relerror_1k_tevmit_20261109/`); report‑only items F20
   (TEC `BIN_NOERR` display quirk — not ported) and F25 (`_fmt` stays
   in‑house, pinned by the P3 battery).
 - **TODO: nothing blocking the port.** Optional: (a) a full 1k re‑run if

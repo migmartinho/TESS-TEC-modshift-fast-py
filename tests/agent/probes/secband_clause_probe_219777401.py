@@ -16,7 +16,7 @@ import numpy as np
 from scipy.optimize import least_squares
 import s1_flux_parity_427240420 as b  # noqa:  reuse loader only
 
-RUN = "runs/tec_chain_sme50_20261029/tec/0000000219777401_p1_S14-86_2min"
+RUN = "runs/analysis/tec_chain_sme50_20261029/tec/0000000219777401_p1_S14-86_2min"
 TIC = "0000000219777401"
 fmed = glob.glob(RUN + "/spocvet/sector14-86/S-1/*/%s*01_1*.txt" %
                  ("tess_trpzdfit_" + TIC))[0]

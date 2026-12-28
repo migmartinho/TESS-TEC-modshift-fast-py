@@ -44,7 +44,7 @@ classify WHERE the divergence from production most likely sits:
     <=15 % -> "HS-thin" (near-boundary; threshold quirk candidate);
     >15 % -> "HS-fat" (genuine significant-secondary claim).
 
-Outputs: runs/inhouse_1k_s14_86_dvt_2026-11-08/tier1_gate_decomposition_
+Outputs: runs/archive/inhouse_1k_s14_86_dvt_2026-11-08/tier1_gate_decomposition_
 20261109.csv (one row per TCE x branch) + a bucket summary.
 """
 

@@ -61,7 +61,7 @@ def _fds() -> int:
 # F6 -- _open_xml: no fd leak; gz + plain both work
 # ---------------------------------------------------------------------------
 print("== F6: _open_xml fd leak (was: sniff handle never closed) ==")
-_plain_xml = os.path.join(ROOT, "runs/tec_asis_2tce_20261113/jobs",
+_plain_xml = os.path.join(ROOT, "runs/tec/tec_asis_2tce_20261113/jobs",
                           "0000000102161004_p1_S14-86_2min/spoc-data/sector-014-086",
                           "dv-results/tess2019199201929-s0014-s0086-0000000102161004-00971_dvr.xml")
 _src = open(_plain_xml, "rb").read()
@@ -149,7 +149,7 @@ finally:
 # ---------------------------------------------------------------------------
 print("\n== F9: driver env BLAS/OMP cap = floor((cores x 0.9) / nproc) ==")
 print("\n== F27: per-stage timing is planet-named (no shared-out_dir clobber) ==")
-XML_DIR2 = os.path.join(ROOT, "runs/tec_asis_fam12_20261114/jobs",
+XML_DIR2 = os.path.join(ROOT, "runs/tec/tec_asis_fam12_20261114/jobs",
                         "0000000390021939_p2_S14-86_2min/spoc-data/sector-014-086",
                         "dv-results")
 XML2 = os.path.join(XML_DIR2,

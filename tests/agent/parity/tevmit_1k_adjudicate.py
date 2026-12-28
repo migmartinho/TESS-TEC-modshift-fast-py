@@ -14,7 +14,7 @@ This tool joins those with
   * the production tier/flags the 1k sample CSV records
     (``data/tess-spoc-2min-tces_sample-1k_*.csv``: sampled_set,
     fail_flags_descr, known_flag, tec_fluxtriage_*),
-  * our in-house 1k-run stats (``runs/inhouse_1k_s14_86_dvt_2026-11-08``),
+  * our in-house 1k-run stats (``runs/archive/inhouse_1k_s14_86_dvt_2026-11-08``),
   * the deployed gate + tier-ladder definitions (verified ground truth,
     read-only):
       - stage gates (code/modshift_test.py L576-626):
@@ -42,7 +42,7 @@ Consistency classes audited per 1k row:
   D  page presence: NO-MODSHIFT-PAGE rows vs (a) our in-house claims
      and (b) any flag recorded in the 1k CSV   (the silent class)
 
-Outputs (runs/tevmit_1k_20261109/):
+Outputs (runs/analysis/tevmit_1k_20261109/):
   tevmit_1k_master_20261109.csv  -- one row per 1k TCE, all of the above
   tevmit_1k_adjudication_20261109.md  -- counts + per-class listings
 Read-only against all inputs.

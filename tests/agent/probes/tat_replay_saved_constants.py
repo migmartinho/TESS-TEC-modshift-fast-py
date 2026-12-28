@@ -25,7 +25,7 @@ Verdict per row:
   * TAT residual        : == depsig-denominator residual (documented family)
   * official residual   : == saved-constants (fit choice) face + same family
 
-Evidence: runs/tec_chain_sme50_20261029/comparison/tat_replay/
+Evidence: runs/analysis/tec_chain_sme50_20261029/comparison/tat_replay/
 Usage:    ./.venv/bin/python tests/agent/probes/tat_replay_saved_constants.py
 """
 from __future__ import annotations

@@ -13,7 +13,7 @@ Questions answered
    342332827‑p2 must be `declined` (no stats), matching TEC's non-paging.
 
 Run: ``.venv/bin/python tests/agent/spotcheck/compare_1k_spot.py [new_workdir]``
-(default new_workdir = runs/spotcheck_1k_revalidate_20261123)
+(default new_workdir = runs/test/spotcheck_1k_revalidate_20261123)
 """
 
 import csv
@@ -24,14 +24,14 @@ import sys
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                    os.pardir, os.pardir, os.pardir))
-OLD = os.path.join(ROOT, "runs/inhouse_1k_s14_86_dvt_2026-11-08/per-target-results")
-BASE_CSV = os.path.join(ROOT, "runs/relerror_1k_tevmit_20261109/onek_tevmit_fullprec_relerror_cells.csv")
+OLD = os.path.join(ROOT, "runs/archive/inhouse_1k_s14_86_dvt_2026-11-08/per-target-results")
+BASE_CSV = os.path.join(ROOT, "runs/analysis/relerror_1k_tevmit_20261109/onek_tevmit_fullprec_relerror_cells.csv")
 _PICK_LOCAL = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                            "spot_pick.json")
 _PICK_TMP = "/tmp/opencode/spot_pick.json"
 PICKS = json.load(open(_PICK_LOCAL if os.path.exists(_PICK_LOCAL) else _PICK_TMP))
 NEW = sys.argv[1] if len(sys.argv) > 1 else \
-    os.path.join(ROOT, "runs/spotcheck_1k_revalidate_20261123")
+    os.path.join(ROOT, "runs/test/spotcheck_1k_revalidate_20261123")
 
 # baseline 'stat' column -> new stats.json 'stats' key
 KEYMAP = {"pri": "sigpri", "sec": "sigsec", "ter": "sigter",

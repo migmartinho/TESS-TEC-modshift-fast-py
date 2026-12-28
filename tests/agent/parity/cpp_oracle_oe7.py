@@ -28,7 +28,7 @@ Test semantics (identical in-house input to BOTH engines, main pass):
   BORDERLINE   : all three within ~7 % (a threshold straddle inside tolerance).
 
 Read-only on inhouse/ and code/.  Artifacts (``#``-header'd CSVs) go under
-``runs/cpp_oracle_oe7_20261114/``.
+``runs/test/cpp_oracle_oe7_20261114/``.
 """
 from __future__ import annotations
 

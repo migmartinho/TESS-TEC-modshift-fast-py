@@ -26,7 +26,7 @@ per-class depth difference), i.e. small-signal tail divergence, not a central
 value error.
 
 Run:  ./.venv/bin/python tests/agent/parity/tevmit_1k_value_tail_diagnosis.py
-Writes:  runs/relerror_1k_tevmit_20261109/value_tail_diagnosis.csv
+Writes:  runs/analysis/relerror_1k_tevmit_20261109/value_tail_diagnosis.csv
 """
 from __future__ import annotations
 

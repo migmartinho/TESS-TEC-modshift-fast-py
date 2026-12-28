@@ -100,7 +100,7 @@ def install_wrappers() -> None:
 def main() -> int:
     os.makedirs("/tmp/opencode/p4_prof", exist_ok=True)
     prof = os.path.join("/tmp/opencode/p4_prof")
-    base = os.path.join(REPO, "runs/inhouse_1k_s14_86_2026-11-05",
+    base = os.path.join(REPO, "runs/archive/inhouse_1k_s14_86_2026-11-05",
                         "0000000383648251_S14-86_2min")
     lc = os.path.join(
         base, ("lc_fallback_0000000383648251_"

@@ -2,7 +2,7 @@
 """Adjudicate the 8 Tier-1 gate-conflict rows: TEC reference vs in-house.
 
 Reads the TEC reference-chain output for the 8 rows under
-``runs/tier1_gate_tecref_20261109/tec/`` (the ``code/tec_chain_wrapper.py``
+``runs/archive/tier1_gate_tecref_20261109/tec/`` (the ``code/tec_chain_wrapper.py``
 jobs write the production modshift tables per job dir):
 
   spoc_modshift_<tecfile>.txt      alt page  (iteration 2)
@@ -26,7 +26,7 @@ Then, for each of the 8 rows x {alt,med}:
        sec/ter/pos level    (a gate-relevant level stat differs >5 %)
        oe/odd-even          (sigoe differs by a factor or more)
        consistent           (all close; then the flag inputs agree)
-Outputs: runs/tier1_gate_tecref_20261109/tier1_gate_tecref8_comparison.
+Outputs: runs/archive/tier1_gate_tecref_20261109/tier1_gate_tecref8_comparison.
 20261109.csv + stdout report.  Read-only.
 """
 

@@ -13,7 +13,7 @@ The DVT name is the seed DV-XML basename with ``_dvr.xml`` -> ``_dvt.fits``
 (deterministic DV number 00971 for the S14-86 2-min run).
 
 Outputs a small manifest CSV (with ``#`` metadata header) under
-``runs/cpp_oracle_oe7_20261114/`` recording name / local path / size / status.
+``runs/test/cpp_oracle_oe7_20261114/`` recording name / local path / size / status.
 """
 from __future__ import annotations
 

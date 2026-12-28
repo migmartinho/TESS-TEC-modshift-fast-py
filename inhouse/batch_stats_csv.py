@@ -21,9 +21,9 @@ Per-job identity/bookkeeping:
 
 Run (official SME-50 batch):
     ./.venv/bin/python inhouse/batch_stats_csv.py \
-        --workdir runs/tec_chain_sme50_20261029/inhouse \
+        --workdir runs/analysis/tec_chain_sme50_20261029/inhouse \
         --cache   <shared MAST product cache> \
-        -o        runs/tec_chain_sme50_20261029/comparison/inhouse_50_stats.csv
+        -o        runs/analysis/tec_chain_sme50_20261029/comparison/inhouse_50_stats.csv
 """
 from __future__ import annotations
 
@@ -187,9 +187,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         "completed <tic16>_S<run>_<mode> job dir under --workdir and "
         "merges one row per (tic, planet) through this same writer)",
         "# regenerate        : ./.venv/bin/python inhouse/batch_stats_csv.py "
-        "--workdir runs/tec_chain_sme50_20261029/inhouse "
+        "--workdir runs/analysis/tec_chain_sme50_20261029/inhouse "
         "--cache <shared MAST product cache> "
-        "-o runs/tec_chain_sme50_20261029/comparison/inhouse_50_stats.csv",
+        "-o runs/analysis/tec_chain_sme50_20261029/comparison/inhouse_50_stats.csv",
     ]
     _, n = mcsv.write_stats_csv(results, out, extra_header=extra)
     print("wrote %d row(s) from %d (TIC,planet) job(s) -> %s" % (n, len(results), out))

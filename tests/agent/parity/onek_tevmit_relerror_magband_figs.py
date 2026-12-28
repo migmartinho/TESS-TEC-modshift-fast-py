@@ -3,7 +3,7 @@
 
 Companion figure set to the in-house vs TEC relative-error histograms
 (`inhouse/relerror_report.py`,
-``runs/relerror_1k_tevmit_20261109/figures/onek_tevmit_*_relerror_onlyrel_*.png``):
+``runs/analysis/relerror_1k_tevmit_20261109/figures/onek_tevmit_*_relerror_onlyrel_*.png``):
 same cells, same per-statistic / per-branch layout, but each panel shows the
 distribution of relative error *across the 5 error bands of the
 ``tail_framing.md`` table (x-axis) separately for each statistic-magnitude

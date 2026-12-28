@@ -59,7 +59,7 @@ sys.path.insert(0, os.path.join(REPO, "inhouse"))
 os.chdir(REPO)
 
 TIC = "0000000427240420"
-RUN = os.path.join(REPO, "runs/tec_chain_sme50_20261029",
+RUN = os.path.join(REPO, "runs/analysis/tec_chain_sme50_20261029",
                    "%s_p1_S14-86_2min" % TIC)
 CACHE = "/tmp/opencode/sme_batch/cache"
 DVT_FITS = os.path.join(CACHE, "tess_phot_%s" % TIC,

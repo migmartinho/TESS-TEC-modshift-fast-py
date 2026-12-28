@@ -207,7 +207,7 @@ documented TEC defects (Case 2). On 2026-11-03 the per-row A/B vs the published
 `tess_trpzdfit` was run on all of them, and the old "fit-level residual on well-posed
 single-dip targets" framing is **retired**: these targets are multi-dip / long-period, and
 the residual decomposes into four sub-buckets below. Every number comes from stored,
-reproducible artifacts in `runs/tec_chain_sme50_20261029/comparison/case5/` (scripts in
+reproducible artifacts in `runs/analysis/tec_chain_sme50_20261029/comparison/case5/` (scripts in
 [`tests/agent/`](../../../tests/agent/)): `case5_fit_equivalence.csv`, `case5_whydiverge.txt`,
 `case5_ab_chainfit.txt`.
 
@@ -293,7 +293,7 @@ reproducible artifacts in `runs/tec_chain_sme50_20261029/comparison/case5/` (scr
    2053.997864 = E_save + 1·P6) — so no unexplained in-house cell remains on this row:
    everything sits in documented, decision-gated classes. Provenance:
    [`tests/agent/probes/tat_replay_saved_constants.py`](../../../tests/agent/probes/tat_replay_saved_constants.py), evidence
-   `runs/tec_chain_sme50_20261029/comparison/tat_replay/tat_replay_20261103.txt`.
+   `runs/analysis/tec_chain_sme50_20261029/comparison/tat_replay/tat_replay_20261103.txt`.
 - **(d) TAT rows — RESOLVED (2026‑11‑03): mechanism bit-faithful; residuals = saved
    6-decimal face + depsig denominator (documented family).** All TAT-diff
    row/pages were replayed at the chain's own saved constants (P, E parsed from the C++

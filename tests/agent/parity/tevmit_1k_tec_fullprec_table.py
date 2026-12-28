@@ -5,7 +5,7 @@ Context (2026-11-11).  The TEV/MIT SMEs shipped the production modshift
 statistics in full precision
 (``data/tev-mit-tec_1k-tces_s14s86_11-9-2026/modshift_sweet_stats/``).
 Cross-validation (see CHANGELOG 2026-11-11) showed that every page-extracted
-value in ``runs/relerror_1k_tevmit_20261109/tecprod_1k_stats.csv`` matches
+value in ``runs/analysis/relerror_1k_tevmit_20261109/tecprod_1k_stats.csv`` matches
 the full-precision values to the page's own display digits (0 deviations),
 i.e. the two tables are the same statistic set at different precision.
 

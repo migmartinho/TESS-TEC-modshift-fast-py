@@ -10,11 +10,11 @@ have in-house pages only).
 Usage::
 
     ./.venv/bin/python tests/agent/sme50/modshift_pages_index.py \
-        --tec-dir runs/tec_chain_sme50_20261029/tec \
-        --inhouse-dir runs/tec_chain_sme50_20261029/inhouse \
+        --tec-dir runs/analysis/tec_chain_sme50_20261029/tec \
+        --inhouse-dir runs/analysis/tec_chain_sme50_20261029/inhouse \
         --batch-csv data/tec_run_sample-spoc-s14s86-from-tev_10-28-2026_0955.csv \
-        --tec-stats runs/tec_chain_sme50_20261029/comparison/tec_stats_50.csv \
-        --out runs/tec_chain_sme50_20261029/comparison/pages_index_50.csv
+        --tec-stats runs/analysis/tec_chain_sme50_20261029/comparison/tec_stats_50.csv \
+        --out runs/analysis/tec_chain_sme50_20261029/comparison/pages_index_50.csv
 """
 from __future__ import annotations
 
@@ -47,11 +47,11 @@ CSV_HEADER_COMMENT = """# ======================================================
 # generated_by : tests/agent/sme50/modshift_pages_index.py (new 2026-11-02; the
 #                earlier CSV was produced by an ad-hoc script)
 # regenerate   : ./.venv/bin/python tests/agent/sme50/modshift_pages_index.py \\
-#                    --tec-dir runs/tec_chain_sme50_20261029/tec \\
-#                    --inhouse-dir runs/tec_chain_sme50_20261029/inhouse \\
+#                    --tec-dir runs/analysis/tec_chain_sme50_20261029/tec \\
+#                    --inhouse-dir runs/analysis/tec_chain_sme50_20261029/inhouse \\
 #                    --batch-csv data/tec_run_sample-spoc-s14s86-from-tev_10-28-2026_0955.csv \\
-#                    --tec-stats runs/tec_chain_sme50_20261029/comparison/tec_stats_50.csv \\
-#                    --out runs/tec_chain_sme50_20261029/comparison/pages_index_50.csv
+#                    --tec-stats runs/analysis/tec_chain_sme50_20261029/comparison/tec_stats_50.csv \\
+#                    --out runs/analysis/tec_chain_sme50_20261029/comparison/pages_index_50.csv
 #
 # Columns:
 #   tic              : TIC ID, zero-padded to 16 digits

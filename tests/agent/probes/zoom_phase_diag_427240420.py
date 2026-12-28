@@ -22,7 +22,7 @@ absent from the TEC pages.  This script QUANTIFIES exactly that:
     offset -- for comparison.
 
 Everything is written under
-runs/tec_chain_sme50_20261029/inhouse/0000000427240420_S14-86_2min/phase_diag/
+runs/analysis/tec_chain_sme50_20261029/inhouse/0000000427240420_S14-86_2min/phase_diag/
 
 Usage:
     ./.venv/bin/python tests/agent/probes/zoom_phase_diag_427240420.py
