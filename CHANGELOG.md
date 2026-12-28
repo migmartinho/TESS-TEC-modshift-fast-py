@@ -79,6 +79,23 @@ but `find` shows 38,642 (19,343 `alt.pdf` + 19,299 `med.pdf`).*
    `N/A` (not `0`), and the footnote says *mixed* does not apply to a TCE
    (it has exactly one status).  Both runs re-rendered; battery pins the
    `N/A` cell + the footnote wording.
+ - **Per-page column reframed "not reached" -> "not built"** (owner
+   feedback 2026-12-28: "not reached" wrongly implies the med page is
+   absent *because* the alt page failed -- a dependence the design
+   rejects): the per-page table column is now the neutral *not built*, and
+   the footnote states the two-level model explicitly -- the two PAGES are
+   independent (a per-page decline never short-circuits the sibling), but
+   the CONDITIONING (smoothn/MES input prep) is a single SHARED step both
+   pages consume; when it declines (DVT has no usable OOT span) the job
+   declines before either page is built -- a shared-INPUT limitation, not a
+   page-to-page dependence (each page independently can't be computed on
+   that input: alt smoothn needs an OOT band; med zero OOT pool -> FRed=0 ->
+   TEC forces "bad"/r8).  Ground truth verified from the DVT
+   (159169838-p2: 0 valid OOT points, med flux shares the mask) + the TEC
+   reference (`code/fluxts_conditioning.py` unguarded `smthresult[2]`;
+   FRed=0->r8).  AGENTS.md two-level-model note +
+   `running_inhouse_pipeline.md` updated; battery pins the independence
+   footnote; both runs re-rendered.
 - **Result:** the S14-S86 `summary.md` is now 288 lines / 46 KB (was 19,666
   / 2.5 MB) and renders fine; "Pages produced: **38,642**" matches
   `find targets -name '*.pdf' | wc -l`; the ok split 5,836 with note +

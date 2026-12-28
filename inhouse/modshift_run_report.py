@@ -391,10 +391,13 @@ def render_run_report(results: Sequence[Mapping[str, Any]],
     # Per-page breakdown (the two pages are INDEPENDENT -- a TCE can page one
     # and decline the other, so the TCE-level "ok" row above hides the alt/med
     # split).  Per TCE, each page is: paged, declined (its own
-    # <stem>.declined.json), or not reached (the job declined/errored before
-    # that page).
+    # <stem>.declined.json), or not built (the job declined/errored before the
+    # page was built).  "Not built" is NOT a page-to-page dependence: in this
+    # run it is the single SHARED conditioning step (the smoothn/MES input
+    # preparation both independent pages consume) declining because the DVT
+    # exposes no usable out-of-transit span -- a shared-INPUT limitation.
     add("")
-    add("| page | paged | declined | not reached |")
+    add("| page | paged | declined | not built |")
     add("|---|---|---|---|")
     for det in ("alt", "med"):
         paged = sum(1 for r in results
@@ -404,8 +407,17 @@ def render_run_report(results: Sequence[Mapping[str, Any]],
         add("| **%s** | %d | %d | %d |"
             % (det, paged, decl, len(results) - paged - decl))
     add("<sub>Per TCE, a page is *paged* (a `.pdf`), *declined* (its own "
-        "`<stem>.declined.json`), or *not reached* (the job declined/errored "
-        "before it).  A TCE-level `ok` means at least ONE page was paged -- "
+        "`<stem>.declined.json`), or *not built* (never reached the build "
+        "step).  The two pages are independent -- a decline on one never "
+        "prevents the other -- so *not built* is **not** one page causing the "
+        "other's absence.  In this run it is the single SHARED conditioning "
+        "step (the smoothn/MES input preparation that both independent pages "
+        "consume) declining because the DVT exposes no usable out-of-transit "
+        "span: a shared-INPUT limitation, not a page-to-page dependence.  Each "
+        "page independently cannot be computed on that input (alt: smoothn "
+        "needs an out-of-transit band to estimate a smoothing parameter; med: "
+        "a zero out-of-transit pool gives FRed = 0, which TEC forces "
+        "\"bad\"/r8).  A TCE-level `ok` means at least ONE page was paged -- "
         "TCEs with one declined page are ok with `n_pages = 1` in "
         "`jobs.csv`.</sub>")
     modes: Dict[str, int] = {}
