@@ -12,7 +12,9 @@ report is the first thing an operator should read after a batch:
    overrides, snapshot) and the Git identity of the code that produced the
    run;
 2. **Tally** — by **target** (distinct TIC) and by **TCE** (job), split
-   ok / declined / failed / mixed, plus the page count;
+   ok / declined / failed / mixed, the page count, and a per-page
+   (``alt`` / ``med``) paged / declined / not-reached table -- the two
+   pages are independent, so a TCE can be ok with one page declined
 3. **Processing time** — average wall time per TCE (with median/min/max,
    and the ok-TCEs-only average, which is the realistic per-TCE cost);
 4. **Failures** — counts per failure category: declined jobs grouped by
@@ -367,6 +369,26 @@ def render_run_report(results: Sequence[Mapping[str, Any]],
         add("<sub>plus %d page(s) on non-ok jobs (landed before the job's "
         "final declined/error status) -- recorded for provenance.</sub>"
         % n_pages_other)
+    # Per-page breakdown (the two pages are INDEPENDENT -- a TCE can page one
+    # and decline the other, so the TCE-level "ok" row above hides the alt/med
+    # split).  Per TCE, each page is: paged, declined (its own
+    # <stem>.declined.json), or not reached (the job declined/errored before
+    # that page).
+    add("")
+    add("| page | paged | declined | not reached |")
+    add("|---|---|---|---|")
+    for det in ("alt", "med"):
+        paged = sum(1 for r in results
+                    if (r.get("page_status") or {}).get(det) == "ok")
+        decl = sum(1 for r in results
+                   if (r.get("page_status") or {}).get(det) == "declined")
+        add("| **%s** | %d | %d | %d |"
+            % (det, paged, decl, len(results) - paged - decl))
+    add("<sub>Per TCE, a page is *paged* (a `.pdf`), *declined* (its own "
+        "`<stem>.declined.json`), or *not reached* (the job declined/errored "
+        "before it).  A TCE-level `ok` means at least ONE page was paged -- "
+        "TCEs with one declined page are ok with `n_pages = 1` in "
+        "`jobs.csv`.</sub>")
     modes: Dict[str, int] = {}
     for r in results:
         m = r.get("mode", "-") or "-"
