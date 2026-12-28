@@ -12,9 +12,10 @@ report is the first thing an operator should read after a batch:
    overrides, snapshot) and the Git identity of the code that produced the
    run;
 2. **Tally** — by **target** (distinct TIC) and by **TCE** (job), split
-   ok / declined / failed / mixed, the page count, and a per-page
-   (``alt`` / ``med``) paged / declined / not-reached table -- the two
-   pages are independent, so a TCE can be ok with one page declined
+   ok (both pages) / ok (one page) / declined / failed / mixed, the page
+   count, and a per-page (``alt`` / ``med``) paged / declined /
+   not-reached table -- the two pages are independent, so a TCE can be
+   ok with one page declined
 3. **Processing time** — average wall time per TCE (with median/min/max,
    and the ok-TCEs-only average, which is the realistic per-TCE cost);
 4. **Failures** — counts per failure category: declined jobs grouped by
@@ -239,7 +240,6 @@ def render_run_report(results: Sequence[Mapping[str, Any]],
     config = rm.get("config", {}) or {}
     git = rm.get("git", {}) or {}
 
-    n_ok = sum(1 for r in results if r.get("status") == "ok")
     n_decl = sum(1 for r in results if r.get("status") == "declined")
     n_err = sum(1 for r in results
                 if r.get("status") not in ("ok", "declined"))
@@ -254,20 +254,36 @@ def render_run_report(results: Sequence[Mapping[str, Any]],
 
     # per-target outcomes (worst-status priority): a target is failed when
     # any TCE errored; declined when all declined; ok when all ok; otherwise
-    # mixed (e.g. one TCE ok + another declined).
-    by_tic: Dict[str, set] = {}
+    # mixed (e.g. one TCE ok + another declined).  The ok bucket is split by
+    # page completeness (owner feedback 2026-12-28): ok (both pages) = every
+    # TCE paged both _alt and _med; ok (one page) = every TCE ok but at
+    # least one paged only one page (its sibling declined).
+    by_tic: Dict[str, List[tuple]] = {}
     for r in results:
-        by_tic.setdefault(r.get("tic", "?"), set()).add(r.get("status"))
-    tgt_ok = tgt_decl = tgt_fail = tgt_mixed = 0
+        by_tic.setdefault(r.get("tic", "?"), []).append(
+            (r.get("status"), len(_unique_pages(r))))
+    tgt_ok_both = tgt_ok_one = tgt_decl = tgt_fail = tgt_mixed = 0
     for s in by_tic.values():
-        if any(x not in ("ok", "declined") for x in s):
+        statuses = {st for st, _ in s}
+        if any(x not in ("ok", "declined") for x in statuses):
             tgt_fail += 1
-        elif s == {"declined"}:
+        elif statuses == {"declined"}:
             tgt_decl += 1
-        elif s == {"ok"}:
-            tgt_ok += 1
+        elif statuses == {"ok"}:
+            if any(n != 2 for _, n in s):
+                tgt_ok_one += 1
+            else:
+                tgt_ok_both += 1
         else:
             tgt_mixed += 1
+
+    # TCE-level ok split: ok with both pages paged vs ok with exactly one
+    # (the sibling page declined).  An ok job has >=1 page by construction,
+    # so these two buckets exhaust the ok column.
+    n_ok_both = sum(1 for r in results
+                    if r.get("status") == "ok" and len(_unique_pages(r)) == 2)
+    n_ok_one = sum(1 for r in results
+                   if r.get("status") == "ok" and len(_unique_pages(r)) == 1)
 
     # wall time: resumed jobs (``--resume``) carry ``wall_s: null`` -- the
     # output pre-existed, so there was no run to time.  They are excluded
@@ -350,18 +366,21 @@ def render_run_report(results: Sequence[Mapping[str, Any]],
     # exactly one status, so its mixed column is always 0.
     add("## Tally")
     add("")
-    add("| unit | total | ok | declined | failed | mixed |")
-    add("|---|---|---|---|---|---|")
-    add("| **targets** (distinct TICs) | %d | %d | %d | %d | %d |"
-        % (n_targets, tgt_ok, tgt_decl, tgt_fail, tgt_mixed))
-    add("| **TCEs** (jobs) | %d | %d | %d | %d | %d |"
-        % (len(results), n_ok, n_decl, n_err, 0))
-    add("<sub>Target status is folded from its TCEs: *ok* = every TCE ok, "
-        "*failed* = any TCE errored, *declined* = every TCE declined, "
-        "*mixed* = some TCEs ok and some declined (no errors) — e.g. a TIC "
-        "with two candidates, one paged, one declined.  A TCE has exactly "
-        "one status, so its *mixed* column is always 0.  Both rows sum to "
-        "their totals.</sub>")
+    add("| unit | total | ok (both pages) | ok (one page) | declined |"
+        " failed | mixed |")
+    add("|---|---|---|---|---|---|---|")
+    add("| **targets** (distinct TICs) | %d | %d | %d | %d | %d | %d |"
+        % (n_targets, tgt_ok_both, tgt_ok_one, tgt_decl, tgt_fail, tgt_mixed))
+    add("| **TCEs** (jobs) | %d | %d | %d | %d | %d | 0 |"
+        % (len(results), n_ok_both, n_ok_one, n_decl, n_err))
+    add("<sub>Target status is folded from its TCEs: *ok (both pages)* = "
+        "every TCE ok with both `_alt` + `_med` paged, *ok (one page)* = "
+        "every TCE ok but at least one paged only one page (its sibling "
+        "declined), *failed* = any TCE errored, *declined* = every TCE "
+        "declined, *mixed* = some TCEs ok and some declined (no errors) "
+        "— e.g. a TIC with two candidates, one paged, one declined.  A TCE "
+        "has exactly one status, so its *mixed* column is always 0.  Both "
+        "rows sum to their totals.</sub>")
     add("")
     add("Pages produced: **%d** (%d from ok TCEs; each TCE pages up to two "
         "independent pages, `_alt` + `_med`)." % (n_pages, n_pages_ok))

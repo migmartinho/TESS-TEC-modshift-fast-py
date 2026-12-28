@@ -63,6 +63,17 @@ but `find` shows 38,642 (19,343 `alt.pdf` + 19,299 `med.pdf`).*
   `*_alt.pdf`/`*_med.pdf` and `*_alt.declined.json`/`*_med.declined.json`
   counts (S14-S86: alt 19,343/178/0, med 19,299/204/18; S1-S96:
   alt 20,018/189/0, med 19,941/248/18). Both runs re-rendered.
+ - **Tally ok split** (owner feedback 2026-12-28, same session: the Tally
+   should show, for targets AND TCEs, the cases where both alt and med are
+   ok rather than merely one): the single `ok` column is split into
+   `ok (both pages)` (every TCE paged both `_alt` + `_med`) and
+   `ok (one page)` (every TCE ok but at least one paged only one page —
+   its sibling declined), so both rows stay mutually exclusive +
+   exhaustive and sum to their totals.  Verified against pre-computed
+   expectations and disk in both runs (S14-S86: targets 10,125 + 194, TCEs
+   19,208 + 226; S1-S96: targets 9,940 + 268, TCEs 19,827 + 305; both sum
+   to the totals).  Both runs re-rendered; the test battery pins the new
+   columns + a one-page synthetic TCE.
 - **Result:** the S14-S86 `summary.md` is now 288 lines / 46 KB (was 19,666
   / 2.5 MB) and renders fine; "Pages produced: **38,642**" matches
   `find targets -name '*.pdf' | wc -l`; the ok split 5,836 with note +
