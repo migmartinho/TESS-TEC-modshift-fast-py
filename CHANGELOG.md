@@ -74,6 +74,11 @@ but `find` shows 38,642 (19,343 `alt.pdf` + 19,299 `med.pdf`).*
    19,208 + 226; S1-S96: targets 9,940 + 268, TCEs 19,827 + 305; both sum
    to the totals).  Both runs re-rendered; the test battery pins the new
    columns + a one-page synthetic TCE.
+ - **TCE mixed = N/A** (owner feedback 2026-12-28, same session): the
+   structurally-impossible `mixed` value on the TCE row is now shown as
+   `N/A` (not `0`), and the footnote says *mixed* does not apply to a TCE
+   (it has exactly one status).  Both runs re-rendered; battery pins the
+   `N/A` cell + the footnote wording.
 - **Result:** the S14-S86 `summary.md` is now 288 lines / 46 KB (was 19,666
   / 2.5 MB) and renders fine; "Pages produced: **38,642**" matches
   `find targets -name '*.pdf' | wc -l`; the ok split 5,836 with note +

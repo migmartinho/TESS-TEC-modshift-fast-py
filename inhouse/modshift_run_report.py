@@ -363,7 +363,7 @@ def render_run_report(results: Sequence[Mapping[str, Any]],
     # ok = all ok; failed = any errored; declined = all declined;
     # mixed = split ok/declined with no error.  The columns are mutually
     # exclusive and exhaustive, so each row sums to its total.  A TCE has
-    # exactly one status, so its mixed column is always 0.
+    # exactly one status, so its mixed column is N/A (not 0).
     add("## Tally")
     add("")
     add("| unit | total | ok (both pages) | ok (one page) | declined |"
@@ -371,7 +371,7 @@ def render_run_report(results: Sequence[Mapping[str, Any]],
     add("|---|---|---|---|---|---|---|")
     add("| **targets** (distinct TICs) | %d | %d | %d | %d | %d | %d |"
         % (n_targets, tgt_ok_both, tgt_ok_one, tgt_decl, tgt_fail, tgt_mixed))
-    add("| **TCEs** (jobs) | %d | %d | %d | %d | %d | 0 |"
+    add("| **TCEs** (jobs) | %d | %d | %d | %d | %d | N/A |"
         % (len(results), n_ok_both, n_ok_one, n_decl, n_err))
     add("<sub>Target status is folded from its TCEs: *ok (both pages)* = "
         "every TCE ok with both `_alt` + `_med` paged, *ok (one page)* = "
@@ -379,8 +379,8 @@ def render_run_report(results: Sequence[Mapping[str, Any]],
         "declined), *failed* = any TCE errored, *declined* = every TCE "
         "declined, *mixed* = some TCEs ok and some declined (no errors) "
         "— e.g. a TIC with two candidates, one paged, one declined.  A TCE "
-        "has exactly one status, so its *mixed* column is always 0.  Both "
-        "rows sum to their totals.</sub>")
+        "has exactly one status, so *mixed* does not apply to it (shown as "
+        "N/A on the TCE row).  Both rows sum to their totals.</sub>")
     add("")
     add("Pages produced: **%d** (%d from ok TCEs; each TCE pages up to two "
         "independent pages, `_alt` + `_med`)." % (n_pages, n_pages_ok))
