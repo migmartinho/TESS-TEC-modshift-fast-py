@@ -142,13 +142,14 @@ check("REPORT: target tally = 2 targets, 1 ok(both), 0 ok(one), 0 declined,"
       "| **targets** (distinct TICs) | 2 | 1 | 0 | 0 | 1 | 0 |" in md,
       [l for l in md.splitlines() if "targets" in l])
 check("REPORT: TCE tally = 4 jobs, 2 ok(both), 0 ok(one), 1 declined,"
-      " 1 failed, 0 mixed (row sums)",
-      "| **TCEs** (jobs) | 4 | 2 | 0 | 1 | 1 | 0 |" in md)
-check("REPORT: footnote defines the ok split + the four other buckets",
+      " 1 failed, mixed N/A (row sums)",
+      "| **TCEs** (jobs) | 4 | 2 | 0 | 1 | 1 | N/A |" in md)
+check("REPORT: footnote defines the ok split + buckets, mixed N/A on TCE row",
       "*ok (both pages)* = every TCE ok with both" in md
       and "*ok (one page)* = every TCE ok but at least one paged only one"
       in md
       and "*mixed* = some TCEs ok and some declined" in md
+      and "shown as N/A on the TCE row" in md
       and "Both rows sum to their totals." in md)
 check("REPORT: page count = 4 (all from ok TCEs)",
       "Pages produced: **4** (4 from ok TCEs; each TCE pages up to two "
@@ -411,7 +412,7 @@ try:
         check("E2E: report categorises the setup failure (seed DV XML)",
               "seed DV XML unresolvable" in text)
         check("E2E: tally shows the single failed TCE / target (ok cols 0)",
-              "| **TCEs** (jobs) | 1 | 0 | 0 | 0 | 1 | 0 |" in text
+              "| **TCEs** (jobs) | 1 | 0 | 0 | 0 | 1 | N/A |" in text
               and "| **targets** (distinct TICs) | 1 | 0 | 0 | 0 | 1 | 0 |"
               in text)
     check("E2E: exit code 1 for the all-error batch", rc == 1, "rc=%r" % rc)
